@@ -10,10 +10,11 @@ export type ItemId = string;
 export type ReceiptId = string;
 export type AllocationId = string;
 
-/** New UUID identifier; prefix is optional and cosmetic (used in tests). */
-export function newId(prefix?: string): string {
-  const id = randomUUID();
-  return prefix ? `${prefix}_${id}` : id;
+/** New UUID identifier. The prefix is accepted for call-site readability but
+ * is intentionally ignored so identifiers stay valid `uuid` column values in
+ * Postgres (the plan treats IDs as opaque UUID strings). */
+export function newId(_prefix?: string): string {
+  return randomUUID();
 }
 
 export function isValidId(value: unknown): value is string {

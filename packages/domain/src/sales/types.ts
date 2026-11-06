@@ -57,6 +57,8 @@ export interface Invoice {
   supplyType: SupplyType;
   invoiceDate: BusinessDate;
   dueDate?: BusinessDate;
+  /** Free text shown on the printed invoice (document metadata, not ledger). */
+  notes?: string;
   lines: InvoiceLine[];
   totals: InvoiceTotals;
   journalIds: string[];

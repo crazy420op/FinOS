@@ -36,6 +36,7 @@ export interface CreateInvoiceDraftInput {
   placeOfSupply: string;
   supplyType: "INTRASTATE" | "INTERSTATE";
   lines: InvoiceLineInput[];
+  notes?: string;
   createdBy?: string;
 }
 
@@ -136,6 +137,7 @@ export class SalesService {
       supplyType: input.supplyType,
       invoiceDate: input.invoiceDate,
       dueDate: input.dueDate,
+      notes: input.notes,
       lines,
       totals: this.totals(lines),
       journalIds: [],
@@ -169,6 +171,7 @@ export class SalesService {
       supplyType: input.supplyType,
       invoiceDate: input.invoiceDate,
       dueDate: input.dueDate,
+      notes: input.notes,
       lines,
       totals: this.totals(lines),
       version: existing.version + 1,

@@ -1,0 +1,158 @@
+// Per-business workspace: a hydrated in-memory domain working set (the
+// synchronous domain stays untouched) guarded by an optimistic-concurrency
+// version from `finos.business_state`.
+//
+// Read path (plan §4.2):  loadWorkspace → cache hit / hydrate from Postgres.
+// Write path (plan §4.3): runCommand → domain command (sync) → drain the store
+// change log → flush + bump version in one transaction → 409 on mismatch.
+import {
+  BankReconciliationService,
+  CatalogueService,
+  GstService,
+  IdempotencyService,
+  InventoryService,
+  LedgerService,
+  MemoryStore,
+  MigrationService,
+  PaymentsService,
+  PartyService,
+  PurchasingService,
+  ReportService,
+  SalesService,
+  TaxService,
+  bankAccount,
+  standardChart,
+  systemClock,
+  type MemoryState,
+} from "@finos/domain";
+import { VersionConflictError } from "@finos/database";
+import { workspaceRepo } from "./pg";
+
+/** Domain application services wired to one business working set. */
+export interface WorkspaceServices {
+  ledger: LedgerService;
+  tax: TaxService;
+  inventory: InventoryService;
+  catalogue: CatalogueService;
+  parties: PartyService;
+  sales: SalesService;
+  purchasing: PurchasingService;
+  payments: PaymentsService;
+  migration: MigrationService;
+  reports: ReportService;
+  gst: GstService;
+  banking: BankReconciliationService;
+  idempotency: IdempotencyService;
+}
+
+/** A business working set plus the version it was loaded at. */
+export interface Workspace {
+  businessId: string;
+  version: bigint;
+  store: MemoryStore;
+  services: WorkspaceServices;
+}
+
+export interface CommandOutcome<T> {
+  result: T;
+  version: bigint;
+}
+
+/** Version-check failure surfaced to route handlers as HTTP 409. */
+export { VersionConflictError };
+
+// One Node instance per business for v1 (plan §2 decision 4). The map keeps the
+// working set warm; `runCommand` bumps the stored version after every flush.
+const cache = new Map<string, Workspace>();
+
+function makeServices(store: MemoryStore): WorkspaceServices {
+  const ledger = new LedgerService({ store, audit: store, outbox: store, clock: systemClock });
+  const tax = new TaxService(store);
+  const inventory = new InventoryService(store);
+  const catalogue = new CatalogueService(store);
+  const parties = new PartyService(store);
+  return {
+    ledger,
+    tax,
+    inventory,
+    catalogue,
+    parties,
+    sales: new SalesService({ store, ledger, tax, inventory, clock: systemClock }),
+    purchasing: new PurchasingService({ store, ledger, tax, inventory, clock: systemClock }),
+    payments: new PaymentsService({ store, ledger, clock: systemClock }),
+    migration: new MigrationService({ store, ledger, inventory, clock: systemClock }),
+    reports: new ReportService({ store }),
+    gst: new GstService({ store, clock: systemClock }),
+    banking: new BankReconciliationService({ store, ledger: store, clock: systemClock }),
+    idempotency: new IdempotencyService({ store, clock: systemClock }),
+  };
+}
+
+function buildWorkspace(businessId: string, version: bigint, hydration: MemoryState): Workspace {
+  const store = new MemoryStore();
+  store.hydrate(hydration);
+  return { businessId, version, store, services: makeServices(store) };
+}
+
+/**
+ * Load the business working set, hydrating from Postgres when the cached copy
+ * is missing or stale (another writer bumped `finos.business_state`).
+ */
+export async function loadWorkspace(businessId: string, expectedVersion?: bigint | null): Promise<Workspace> {
+  const repo = workspaceRepo();
+  const version = await repo.getVersion(businessId);
+  const cached = cache.get(businessId);
+  if (cached && cached.version === version) {
+    if (expectedVersion != null && expectedVersion !== cached.version) {
+      throw new VersionConflictError(businessId, cached.version, expectedVersion);
+    }
+    return cached;
+  }
+  const workspace = buildWorkspace(businessId, version, await repo.hydrate(businessId));
+  cache.set(businessId, workspace);
+  if (expectedVersion != null && expectedVersion !== version) {
+    throw new VersionConflictError(businessId, version, expectedVersion);
+  }
+  return workspace;
+}
+
+/** Drop the cached working set (version conflict, admin reset). */
+export function invalidateWorkspace(businessId: string): void {
+  cache.delete(businessId);
+}
+
+/** Drop every cached working set (national patch, migration). */
+export function invalidateAllWorkspaces(): void {
+  cache.clear();
+}
+
+/**
+ * Run a domain command and durably persist its effects.
+ *
+ * `expectedVersion` pins the version the caller saw (null/undefined: "latest
+ * known"). A mismatch throws {@link VersionConflictError} and the cache is
+ * invalidated so the next load re-hydrates the authoritative state.
+ */
+export async function runCommand<T>(
+  businessId: string,
+  expectedVersion: bigint | null | undefined,
+  fn: (workspace: Workspace) => T,
+): Promise<CommandOutcome<T>> {
+  const workspace = await loadWorkspace(businessId, expectedVersion ?? null);
+  const result = fn(workspace);
+  const changes = workspace.store.drainChanges();
+  const version = await workspaceRepo().persist(businessId, workspace.version, changes);
+  cache.set(businessId, { ...workspace, version });
+  return { result, version };
+}
+
+/**
+ * Seed wiring helper for scripts/tests: chart of accounts + bank ledger
+ * account for a business id. Not exported from routes; seeded businesses
+ * already have their chart and this is only needed for a brand-new tenant.
+ */
+export function seedChartForBusiness(store: MemoryStore, businessId: string, bankName: string): string {
+  const bank = bankAccount(businessId, "bank-1", bankName);
+  store.seedAccounts([...standardChart(businessId), bank]);
+  return bank.code;
+}
