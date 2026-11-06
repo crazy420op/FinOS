@@ -1,0 +1,4 @@
+import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
+import { jsonSafe } from "@/lib/server/commands";
+import { loadWorkspace } from "@/lib/server/workspace";
+export async function GET(request: Request) { try { const { businessId } = await requireApiOrSession(request, "gst.view", { mutation: false }); const url = new URL(request.url); const from = url.searchParams.get("from") ?? `${new Date().getUTCFullYear()}-04-01`; const to = url.searchParams.get("to") ?? new Date().toISOString().slice(0, 10); const workspace = await loadWorkspace(businessId); const kind = url.searchParams.get("kind") ?? "gstr3b"; const result = kind === "gstr1" ? workspace.services.gst.gstr1(businessId, from, to) : kind === "purchase" ? workspace.services.gst.purchaseRegister(businessId, from, to) : workspace.services.gst.gstr3b(businessId, from, to); return setCors(apiOk(jsonSafe(result), { from, to })); } catch (error) { return setCors(handleApiError(error)); } }

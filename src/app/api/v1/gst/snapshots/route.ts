@@ -1,0 +1,6 @@
+import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
+import { expectedVersion, jsonBody, requiredString } from "@/lib/server/commands";
+import { jsonSafe } from "@/lib/server/commands";
+import { loadWorkspace, runCommand } from "@/lib/server/workspace";
+export async function GET(request: Request) { try { const { businessId } = await requireApiOrSession(request, "gst.view", { mutation: false }); const url = new URL(request.url); return setCors(apiOk(jsonSafe((await loadWorkspace(businessId)).services.gst.listSnapshots(businessId, url.searchParams.get("period") ?? undefined)))); } catch (error) { return setCors(handleApiError(error)); } }
+export async function POST(request: Request) { try { const { businessId, auth } = await requireApiOrSession(request, "gst.prepare"); const body = await jsonBody(request); const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => ({ snapshot: workspace.services.gst.createSnapshot({ businessId, kind: requiredString(body, "kind").toUpperCase() as "GSTR1" | "GSTR3B", from: requiredString(body, "from"), to: requiredString(body, "to"), generatedBy: auth?.userId, review: body.review === true }) })); return setCors(apiOk(jsonSafe(outcome.result), { version: outcome.version.toString() })); } catch (error) { return setCors(handleApiError(error)); } }

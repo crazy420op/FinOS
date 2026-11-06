@@ -1,0 +1,15 @@
+import { createHash } from "node:crypto";
+import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
+import { expectedVersion, jsonBody, money, requiredString } from "@/lib/server/commands";
+import { jsonSafe } from "@/lib/server/commands";
+import { loadWorkspace, runCommand } from "@/lib/server/workspace";
+import { parseBankStatementCSV } from "@/lib/payments";
+export async function GET(request: Request) { try { const { businessId } = await requireApiOrSession(request, "bank.view", { mutation: false }); const state = (await loadWorkspace(businessId)).store.snapshot(); return setCors(apiOk(jsonSafe({ accounts: state.bankAccounts, imports: state.statementImports, rows: state.statementRows }))); } catch (error) { return setCors(handleApiError(error)); } }
+export async function POST(request: Request) { try { const { businessId } = await requireApiOrSession(request, "bank.reconcile"); const body = await jsonBody(request);
+  const csv = typeof body.csv === "string" ? body.csv : undefined;
+  const format = body.bankFormat;
+  if (csv && !["hdfc", "icici", "sbi", "axis"].includes(String(format))) throw new Error("bankFormat must be hdfc, icici, sbi, or axis");
+  const rows = csv ? parseBankStatementCSV(csv, format as "hdfc" | "icici" | "sbi" | "axis").map((row) => ({ valueDate: row.date, reference: row.reference || row.description, amount: ((row.credit - row.debit) / 100).toFixed(2), balance: (row.balance / 100).toFixed(2) })) : body.rows;
+  if (!Array.isArray(rows) || !rows.length) throw new Error("Statement must contain at least one valid row");
+  const raw = csv ?? JSON.stringify(rows);
+  const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => ({ imported: workspace.services.banking.importStatement({ businessId, bankAccountId: requiredString(body, "bankAccountId"), parserVersion: csv ? `finos-csv-${format}-v1` : "finos-json-v1", contentHash: createHash("sha256").update(raw).digest("hex"), rows: rows.map((row) => { const r = row as Record<string, unknown>; return { valueDate: requiredString(r, "valueDate"), reference: requiredString(r, "reference"), amount: money(r.amount), balance: r.balance === undefined ? undefined : money(r.balance) }; }) }) })); return setCors(apiOk(jsonSafe(outcome.result), { version: outcome.version.toString() })); } catch (error) { return setCors(handleApiError(error)); } }
