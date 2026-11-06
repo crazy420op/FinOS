@@ -39,7 +39,68 @@ import type { IdempotencyStore } from "../idempotency/types.js";
 import type { IdempotencyRecord } from "../idempotency/types.js";
 import { deepClone } from "./clone.js";
 
-interface MemoryState {
+/**
+ * Every persistence operation the in-memory store can emit. The workspace
+ * repository in `@finos/database` maps exactly these ops to normalized SQL;
+ * any op without a mapper must throw (strict mode) so a write is never
+ * silently lost on restart.
+ */
+export type ChangeOp =
+  | "accounts_seed"
+  | "period_upsert"
+  | "journal_insert"
+  | "audit_insert"
+  | "outbox_insert"
+  | "party_insert"
+  | "party_update"
+  | "beneficiary_insert"
+  | "beneficiary_update"
+  | "item_insert"
+  | "item_update"
+  | "tax_category_insert"
+  | "unit_conversion_insert"
+  | "tax_rule_insert"
+  | "tax_fact_insert"
+  | "gst_snapshot_insert"
+  | "gst_snapshot_update"
+  | "location_insert"
+  | "costing_upsert"
+  | "movement_insert"
+  | "invoice_insert"
+  | "invoice_update"
+  | "series_upsert"
+  | "credit_note_insert"
+  | "purchase_order_insert"
+  | "purchase_order_update"
+  | "bill_insert"
+  | "supplier_adjustment_insert"
+  | "bill_payment_insert"
+  | "purchase_return_insert"
+  | "bank_account_insert"
+  | "bank_account_update"
+  | "statement_import_insert"
+  | "statement_row_insert"
+  | "statement_row_update"
+  | "payment_request_insert"
+  | "payment_request_update"
+  | "receipt_insert"
+  | "receipt_update"
+  | "allocation_insert"
+  | "allocation_update"
+  | "refund_insert"
+  | "settlement_insert"
+  | "payout_proposal_insert"
+  | "payout_attempt_insert"
+  | "opening_item_insert"
+  | "idempotency_put";
+
+/** A single write the store must persist. `record` carries the domain object. */
+export interface StoreChange {
+  op: ChangeOp;
+  record: unknown;
+}
+
+export interface MemoryState {
   accounts: Account[];
   periods: AccountingPeriod[];
   journals: Journal[];
@@ -88,6 +149,11 @@ export type { JournalSource };
  * same invariants the Postgres store enforces: source/action financial
  * uniqueness, journal immutability (no update API), and optimistic-version
  * conflicts on mutable records.
+ *
+ * Every write method appends a {@link StoreChange} to an internal change log.
+ * The workspace repository drains this log after each command and flushes it
+ * to Postgres (write-through), so reads can stay in memory while persistence
+ * remains complete and strict.
  */
 export class MemoryStore
   implements
@@ -107,6 +173,12 @@ export class MemoryStore
 {
   private state: MemoryState = this.emptyState();
   private staged: MemoryState | undefined;
+  /** Append-only change log, drained by the persistence layer after a command. */
+  private changes: StoreChange[] = [];
+  /** Snapshot of `changes.length` at `begin()`; rollback truncates back to it. */
+  private changeBase = 0;
+  /** When true, write methods skip `recordChange` (used by `hydrate`). */
+  private suppressLog = false;
 
   private emptyState(): MemoryState {
     return {
@@ -151,21 +223,69 @@ export class MemoryStore
     };
   }
 
+  // ---- change log ---------------------------------------------------------
+  private recordChange(op: ChangeOp, record: unknown): void {
+    if (this.suppressLog) return;
+    this.changes.push({ op, record });
+  }
+
+  /** Return and clear the accumulated change log. */
+  drainChanges(): StoreChange[] {
+    const out = this.changes;
+    this.changes = [];
+    this.changeBase = 0;
+    return out;
+  }
+
+  /** Number of un-drained changes (for coverage checks and debugging). */
+  pendingChangeCount(): number {
+    return this.changes.length;
+  }
+
+  /**
+   * Replace the entire working set, e.g. when the workspace repository hydrates
+   * the store from Postgres. No change log is emitted. Derived indexes
+   * (outbox sequence, opening-posted flag) are rebuilt from the records.
+   */
+  hydrate(state: MemoryState): void {
+    const cloned = deepClone(state);
+    cloned.outboxSequence = {};
+    for (const message of cloned.outbox) {
+      const sequence = message.sequence ?? 0n;
+      if (sequence > (cloned.outboxSequence[message.businessId] ?? 0n)) {
+        cloned.outboxSequence[message.businessId] = sequence;
+      }
+    }
+    cloned.openingPosted = new Set<string>();
+    for (const journal of cloned.journals) {
+      if (journal.source.kind === "OPENING_BALANCE") cloned.openingPosted.add(journal.businessId);
+    }
+    this.state = cloned;
+    this.staged = undefined;
+    this.changes = [];
+    this.changeBase = 0;
+  }
+
   // ---- transactions -------------------------------------------------------
   begin(): void {
     if (this.staged) throw new Error("Transaction already active");
     this.staged = deepClone(this.state);
+    this.changeBase = this.changes.length;
   }
 
   commit(): void {
     if (!this.staged) throw new Error("No active transaction");
     this.state = this.staged;
     this.staged = undefined;
+    this.changeBase = 0;
   }
 
   rollback(): void {
     if (!this.staged) throw new Error("No active transaction");
     this.staged = undefined;
+    // Discard changes recorded during the aborted transaction.
+    this.changes.length = this.changeBase;
+    this.changeBase = 0;
   }
 
   private get current(): MemoryState {
@@ -181,6 +301,7 @@ export class MemoryStore
       if (existing) throw domainError("VALIDATION_ERROR", `Account ${account.code} already exists`);
       this.current.accounts.push(account);
     }
+    this.recordChange("accounts_seed", accounts);
   }
 
   listAccounts(businessId: string): Account[] {
@@ -206,6 +327,7 @@ export class MemoryStore
     );
     if (index >= 0) this.current.periods[index] = period;
     else this.current.periods.push(period);
+    this.recordChange("period_upsert", period);
   }
 
   isPeriodClosed(businessId: string, periodKey: string): boolean {
@@ -252,11 +374,13 @@ export class MemoryStore
       );
     }
     this.current.journals.push(journal);
+    this.recordChange("journal_insert", journal);
   }
 
   // ---- audit --------------------------------------------------------------
   appendAudit(event: AuditEvent): void {
     this.current.audit.push(event);
+    this.recordChange("audit_insert", event);
   }
 
   listAudit(businessId: string, targetType?: string, targetId?: string): AuditEvent[] {
@@ -273,6 +397,7 @@ export class MemoryStore
     const next = (this.current.outboxSequence[message.businessId] ?? 0n) + 1n;
     this.current.outboxSequence[message.businessId] = next;
     this.current.outbox.push({ ...message, sequence: next });
+    this.recordChange("outbox_insert", this.current.outbox[this.current.outbox.length - 1]);
   }
 
   listOutbox(businessId: string): OutboxMessage[] {
@@ -297,6 +422,7 @@ export class MemoryStore
 
   insertParty(party: Party): void {
     this.current.parties.push(party);
+    this.recordChange("party_insert", party);
   }
 
   updateParty(party: Party, expectedVersion: number): void {
@@ -306,6 +432,7 @@ export class MemoryStore
       throw domainError("VERSION_CONFLICT", `Party ${party.id} version mismatch`);
     }
     this.current.parties[index] = party;
+    this.recordChange("party_update", party);
   }
 
   listBeneficiaries(businessId: string, partyId: string): BeneficiaryVersion[] {
@@ -318,12 +445,14 @@ export class MemoryStore
 
   insertBeneficiary(beneficiary: BeneficiaryVersion): void {
     this.current.beneficiaries.push(beneficiary);
+    this.recordChange("beneficiary_insert", beneficiary);
   }
 
   updateBeneficiary(beneficiary: BeneficiaryVersion): void {
     const index = this.current.beneficiaries.findIndex((b) => b.businessId === beneficiary.businessId && b.id === beneficiary.id);
     if (index < 0) throw domainError("NOT_FOUND", `Beneficiary ${beneficiary.id} not found`);
     this.current.beneficiaries[index] = beneficiary;
+    this.recordChange("beneficiary_update", beneficiary);
   }
 
   // ---- catalogue ----------------------------------------------------------
@@ -341,6 +470,7 @@ export class MemoryStore
 
   insertItem(item: Item): void {
     this.current.items.push(item);
+    this.recordChange("item_insert", item);
   }
 
   updateItem(item: Item, expectedVersion: number): void {
@@ -350,6 +480,7 @@ export class MemoryStore
       throw domainError("VERSION_CONFLICT", `Item ${item.id} version mismatch`);
     }
     this.current.items[index] = item;
+    this.recordChange("item_update", item);
   }
 
   listTaxCategories(businessId: string): TaxCategory[] {
@@ -362,6 +493,7 @@ export class MemoryStore
 
   insertTaxCategory(category: TaxCategory): void {
     this.current.taxCategories.push(category);
+    this.recordChange("tax_category_insert", category);
   }
 
   listUnitConversions(businessId: string, itemId: string): UnitConversion[] {
@@ -370,6 +502,7 @@ export class MemoryStore
 
   insertUnitConversion(conversion: UnitConversion): void {
     this.current.unitConversions.push(conversion);
+    this.recordChange("unit_conversion_insert", conversion);
   }
 
   // ---- tax ----------------------------------------------------------------
@@ -383,6 +516,7 @@ export class MemoryStore
 
   insertTaxRule(rule: TaxRuleVersion): void {
     this.current.taxRules.push(rule);
+    this.recordChange("tax_rule_insert", rule);
   }
 
   listTaxFacts(businessId: string): DocumentTaxFact[] {
@@ -391,6 +525,7 @@ export class MemoryStore
 
   insertTaxFact(fact: DocumentTaxFact): void {
     this.current.taxFacts.push(fact);
+    this.recordChange("tax_fact_insert", fact);
   }
 
   listGstSnapshots(businessId: string): GstSnapshot[] {
@@ -403,6 +538,7 @@ export class MemoryStore
 
   insertGstSnapshot(snapshot: GstSnapshot): void {
     this.current.gstSnapshots.push(snapshot);
+    this.recordChange("gst_snapshot_insert", snapshot);
   }
 
   updateGstSnapshot(snapshot: GstSnapshot): void {
@@ -411,6 +547,7 @@ export class MemoryStore
     );
     if (index < 0) throw domainError("NOT_FOUND", `GST snapshot ${snapshot.id} not found`);
     this.current.gstSnapshots[index] = snapshot;
+    this.recordChange("gst_snapshot_update", snapshot);
   }
 
   // ---- inventory ----------------------------------------------------------
@@ -424,6 +561,7 @@ export class MemoryStore
 
   insertLocation(location: StockLocation): void {
     this.current.locations.push(location);
+    this.recordChange("location_insert", location);
   }
 
   getCosting(businessId: string, itemId: string, locationId: string): CostingRecord | undefined {
@@ -442,6 +580,7 @@ export class MemoryStore
     );
     if (index >= 0) this.current.costing[index] = record;
     else this.current.costing.push(record);
+    this.recordChange("costing_upsert", record);
   }
 
   listMovements(businessId: string): StockMovement[] {
@@ -466,6 +605,7 @@ export class MemoryStore
       );
     }
     this.current.movements.push(movement);
+    this.recordChange("movement_insert", movement);
   }
 
   // ---- sales --------------------------------------------------------------
@@ -483,12 +623,14 @@ export class MemoryStore
 
   insertInvoice(invoice: Invoice): void {
     this.current.invoices.push(invoice);
+    this.recordChange("invoice_insert", invoice);
   }
 
   insertInvoiceReplacingDraft(invoice: Invoice): void {
     const index = this.current.invoices.findIndex((i) => i.businessId === invoice.businessId && i.id === invoice.id);
     if (index < 0) throw domainError("NOT_FOUND", `Invoice ${invoice.id} not found`);
     this.current.invoices[index] = invoice;
+    this.recordChange("invoice_update", invoice);
   }
 
   updateInvoice(invoice: Invoice, expectedVersion: number): void {
@@ -498,6 +640,7 @@ export class MemoryStore
       throw domainError("VERSION_CONFLICT", `Invoice ${invoice.id} version mismatch`);
     }
     this.current.invoices[index] = invoice;
+    this.recordChange("invoice_update", invoice);
   }
 
   hasInvoiceNumber(businessId: string, seriesId: string, number: string): boolean {
@@ -518,6 +661,7 @@ export class MemoryStore
     const index = this.current.series.findIndex((s) => s.businessId === series.businessId && s.id === series.id);
     if (index >= 0) this.current.series[index] = series;
     else this.current.series.push(series);
+    this.recordChange("series_upsert", series);
   }
 
   listCreditNotes(businessId: string): CreditNote[] {
@@ -530,6 +674,7 @@ export class MemoryStore
 
   insertCreditNote(note: CreditNote): void {
     this.current.creditNotes.push(note);
+    this.recordChange("credit_note_insert", note);
   }
 
   // ---- purchasing ---------------------------------------------------------
@@ -543,6 +688,7 @@ export class MemoryStore
 
   insertPurchaseOrder(order: PurchaseOrder): void {
     this.current.purchaseOrders.push(order);
+    this.recordChange("purchase_order_insert", order);
   }
 
   updatePurchaseOrder(order: PurchaseOrder, expectedVersion: number): void {
@@ -552,6 +698,7 @@ export class MemoryStore
       throw domainError("VERSION_CONFLICT", `Purchase order ${order.id} version mismatch`);
     }
     this.current.purchaseOrders[index] = order;
+    this.recordChange("purchase_order_update", order);
   }
 
   listBills(businessId: string): Bill[] {
@@ -564,12 +711,14 @@ export class MemoryStore
 
   insertBill(bill: Bill): void {
     this.current.bills.push(bill);
+    this.recordChange("bill_insert", bill);
   }
 
   insertBillReplacingDraft(bill: Bill): void {
     const index = this.current.bills.findIndex((b) => b.businessId === bill.businessId && b.id === bill.id);
     if (index >= 0) this.current.bills[index] = bill;
     else this.current.bills.push(bill);
+    this.recordChange("bill_insert", bill);
   }
 
   listSupplierAdjustments(businessId: string): SupplierAdjustment[] {
@@ -582,6 +731,7 @@ export class MemoryStore
 
   insertSupplierAdjustment(adjustment: SupplierAdjustment): void {
     this.current.supplierAdjustments.push(adjustment);
+    this.recordChange("supplier_adjustment_insert", adjustment);
   }
 
   listBillPayments(businessId: string): BillPayment[] {
@@ -601,6 +751,7 @@ export class MemoryStore
 
   insertBillPayment(payment: BillPayment): void {
     this.current.billPayments.push(payment);
+    this.recordChange("bill_payment_insert", payment);
   }
 
   listPurchaseReturns(businessId: string): PurchaseReturn[] {
@@ -613,6 +764,7 @@ export class MemoryStore
 
   insertPurchaseReturn(returned: PurchaseReturn): void {
     this.current.purchaseReturns.push(returned);
+    this.recordChange("purchase_return_insert", returned);
   }
 
   // ---- banking ------------------------------------------------------------
@@ -626,6 +778,7 @@ export class MemoryStore
 
   insertBankAccount(account: BankAccount): void {
     this.current.bankAccounts.push(account);
+    this.recordChange("bank_account_insert", account);
   }
 
   updateBankAccount(account: BankAccount): void {
@@ -634,6 +787,7 @@ export class MemoryStore
     );
     if (index < 0) throw domainError("NOT_FOUND", `Bank account ${account.id} not found`);
     this.current.bankAccounts[index] = account;
+    this.recordChange("bank_account_update", account);
   }
 
   listStatementImports(businessId: string): StatementImport[] {
@@ -652,6 +806,7 @@ export class MemoryStore
 
   insertStatementImport(batch: StatementImport): void {
     this.current.statementImports.push(batch);
+    this.recordChange("statement_import_insert", batch);
   }
 
   listStatementRows(businessId: string, importId?: string): StatementRow[] {
@@ -666,6 +821,7 @@ export class MemoryStore
 
   insertStatementRow(row: StatementRow): void {
     this.current.statementRows.push(row);
+    this.recordChange("statement_row_insert", row);
   }
 
   updateStatementRow(row: StatementRow): void {
@@ -674,6 +830,7 @@ export class MemoryStore
     );
     if (index < 0) throw domainError("NOT_FOUND", `Statement row ${row.id} not found`);
     this.current.statementRows[index] = row;
+    this.recordChange("statement_row_update", row);
   }
 
   // ---- payments -----------------------------------------------------------
@@ -687,11 +844,13 @@ export class MemoryStore
 
   insertPaymentRequest(request: PaymentRequest): void {
     this.current.paymentRequests.push(request);
+    this.recordChange("payment_request_insert", request);
   }
 
   updatePaymentRequest(request: PaymentRequest): void {
     const index = this.current.paymentRequests.findIndex((p) => p.businessId === request.businessId && p.id === request.id);
     if (index >= 0) this.current.paymentRequests[index] = request;
+    this.recordChange("payment_request_update", request);
   }
 
   listReceipts(businessId: string): Receipt[] {
@@ -717,11 +876,13 @@ export class MemoryStore
 
   insertReceipt(receipt: Receipt): void {
     this.current.receipts.push(receipt);
+    this.recordChange("receipt_insert", receipt);
   }
 
   updateReceipt(receipt: Receipt): void {
     const index = this.current.receipts.findIndex((r) => r.businessId === receipt.businessId && r.id === receipt.id);
     if (index >= 0) this.current.receipts[index] = receipt;
+    this.recordChange("receipt_update", receipt);
   }
 
   listAllocations(businessId: string): Allocation[] {
@@ -734,11 +895,13 @@ export class MemoryStore
 
   insertAllocation(allocation: Allocation): void {
     this.current.allocations.push(allocation);
+    this.recordChange("allocation_insert", allocation);
   }
 
   updateAllocation(allocation: Allocation): void {
     const index = this.current.allocations.findIndex((a) => a.businessId === allocation.businessId && a.id === allocation.id);
     if (index >= 0) this.current.allocations[index] = allocation;
+    this.recordChange("allocation_update", allocation);
   }
 
   listRefunds(businessId: string): Refund[] {
@@ -747,6 +910,7 @@ export class MemoryStore
 
   insertRefund(refund: Refund): void {
     this.current.refunds.push(refund);
+    this.recordChange("refund_insert", refund);
   }
 
   listSettlements(businessId: string): Settlement[] {
@@ -762,6 +926,7 @@ export class MemoryStore
 
   insertSettlement(settlement: Settlement): void {
     this.current.settlements.push(settlement);
+    this.recordChange("settlement_insert", settlement);
   }
 
   listPayoutProposals(businessId: string): PayoutProposal[] {
@@ -770,6 +935,7 @@ export class MemoryStore
 
   insertPayoutProposal(proposal: PayoutProposal): void {
     this.current.payoutProposals.push(proposal);
+    this.recordChange("payout_proposal_insert", proposal);
   }
 
   listPayoutAttempts(businessId: string): PayoutAttempt[] {
@@ -778,6 +944,7 @@ export class MemoryStore
 
   insertPayoutAttempt(attempt: PayoutAttempt): void {
     this.current.payoutAttempts.push(attempt);
+    this.recordChange("payout_attempt_insert", attempt);
   }
 
   // ---- opening items ------------------------------------------------------
@@ -787,12 +954,15 @@ export class MemoryStore
 
   insertOpeningItem(item: OpeningItem): void {
     this.current.openingItems.push(item);
+    this.recordChange("opening_item_insert", item);
   }
 
   hasOpeningBalances(businessId: string): boolean {
     return this.current.openingPosted.has(businessId);
   }
 
+  // Derived state: hydrated from the presence of an OPENING_BALANCE journal,
+  // so no change log entry is emitted here.
   markOpeningBalancesPosted(businessId: string): void {
     this.current.openingPosted.add(businessId);
   }
@@ -810,5 +980,6 @@ export class MemoryStore
     );
     if (index >= 0) this.current.idempotency[index] = record;
     else this.current.idempotency.push(record);
+    this.recordChange("idempotency_put", record);
   }
 }
