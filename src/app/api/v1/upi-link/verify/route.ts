@@ -5,20 +5,20 @@
 // persisted receipts and return a verification verdict the client applies
 // via store.verifyReceipt().
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, apiError } from "../../_lib";
-import { loadState } from "@/lib/server/stateRepo";
+import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
+import { loadWorkspace } from "@/lib/server/workspace";
+import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 
 export async function POST(req: NextRequest) {
-  if (!authenticate(req)) {
-    return apiError(401, "unauthorized", "Missing or invalid API key.");
-  }
+  try {
+  const { businessId, auth } = await requireApiOrSession(req, "collect.view");
   const body = await req.json().catch(() => ({}));
   const txnRef: string | undefined = body.txnRef;
   if (!txnRef) {
     return apiError(400, "bad_request", "Body must be { txnRef, receiptId?, amountPaise? }");
   }
 
-  const state = await loadState();
+  const state = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
 
   // Find the receipt by providerRef or explicit receiptId
   const receipt =
@@ -60,4 +60,5 @@ export async function POST(req: NextRequest) {
       note: "Simulated gateway webhook — matches Razorpay payment.captured shape",
     },
   });
+  } catch (error) { return handleApiError(error); }
 }

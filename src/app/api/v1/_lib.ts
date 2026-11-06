@@ -1,54 +1,35 @@
-// finOS public API — simple API-key auth + read endpoints over the seed store.
-// In production these would query the database via Prisma; here we use the
-// same in-memory store the UI uses so the API is fully functional.
-//
-// Auth: pass `x-api-key` header (or `?api_key=...`). The "demo" key below
-// is a constant; production issues per-business keys stored hashed in DB.
+import { NextResponse } from "next/server";
+import { AuthError, authenticateApiKey, authenticateRequest, type Permission, type RequestAuth } from "@/lib/server/auth";
+import { loadWorkspace } from "@/lib/server/workspace";
+import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
+import { VersionConflictError } from "@finos/database";
+import { DomainError } from "@finos/domain";
 
-import { NextRequest, NextResponse } from "next/server";
-import { getServerStoreSnapshot } from "./snapshot";
-
-const DEMO_API_KEY = "finos_demo_a7b2c9d4e8f1";
-
-export function authenticate(req: NextRequest): boolean {
-  const key = req.headers.get("x-api-key") ?? new URL(req.url).searchParams.get("api_key");
-  if (!key) return false;
-  // Constant-time-ish comparison
-  if (key.length !== DEMO_API_KEY.length) return false;
-  let diff = 0;
-  for (let i = 0; i < key.length; i++) {
-    diff |= key.charCodeAt(i) ^ DEMO_API_KEY.charCodeAt(i);
-  }
-  return diff === 0;
+export function apiError(status: number, code: string, message: string, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: { code, message, ...extra } }, { status });
 }
-
-export function apiError(status: number, code: string, message: string) {
-  return NextResponse.json({ error: { code, message } }, { status });
+export function apiOk(data: unknown, meta?: Record<string, unknown>) { return NextResponse.json({ data, ...(meta ? { meta } : {}) }); }
+export async function requireAuth(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<RequestAuth> { return authenticateRequest(request, permission, options); }
+export async function requireApiOrSession(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<{ businessId: string; auth?: RequestAuth }> {
+  try { const auth = await authenticateRequest(request, permission, options); return { businessId: auth.businessId, auth }; }
+  catch (error) { if (error instanceof AuthError && error.status === 401) return { businessId: (await authenticateApiKey(request)).businessId }; throw error; }
 }
-
-export function apiOk(data: unknown, meta?: Record<string, unknown>) {
-  return NextResponse.json({ data, meta });
-}
-
-export async function withAuth(
-  req: NextRequest,
-  handler: (snapshot: ReturnType<typeof getServerStoreSnapshot>) => Promise<Response> | Response,
-): Promise<Response> {
-  if (!authenticate(req)) {
-    return apiError(401, "unauthorized", "Missing or invalid API key. Pass x-api-key header.");
-  }
+export async function withAuth(request: Request, handler: (snapshot: ReturnType<typeof buildUiSnapshot>) => Promise<Response> | Response, permission?: Permission): Promise<Response> {
   try {
-    const snap = getServerStoreSnapshot();
-    return await handler(snap);
-  } catch (e) {
-    return apiError(500, "internal_error", e instanceof Error ? e.message : "Unknown error");
-  }
+    const { businessId, auth } = await requireApiOrSession(request, permission);
+    return await handler(buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId }));
+  } catch (error) { return handleApiError(error); }
 }
-
-// CORS preflight-friendly headers — accepts any Response-like object
-export function setCors<T extends Response>(res: T): T {
-  res.headers.set("Access-Control-Allow-Origin", "*");
-  res.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.headers.set("Access-Control-Allow-Headers", "Content-Type, x-api-key");
-  return res;
+export function setCors<T extends Response>(response: T): T {
+  response.headers.set("Access-Control-Allow-Origin", "*");
+  response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-key, x-csrf-token, x-business-id, idempotency-key");
+  return response;
+}
+export function handleApiError(error: unknown): Response {
+  if (error instanceof AuthError) return apiError(error.status, error.code, error.message, error.retryAfterSeconds ? { retryAfterSeconds: error.retryAfterSeconds } : undefined);
+  if (error instanceof VersionConflictError) return apiError(409, "VERSION_CONFLICT", "Workspace changed; refresh and retry.", { currentVersion: error.currentVersion.toString() });
+  if (error instanceof DomainError) return apiError(error.status, error.code, error.message, error.fields ? { fields: error.fields } : undefined);
+  if (error && typeof error === "object" && "code" in error && typeof error.code === "string" && /^[A-Z0-9]{5}$/.test(error.code)) return apiError(500, "DATABASE_ERROR", "Database operation failed.");
+  return apiError(400, "BAD_REQUEST", error instanceof Error ? error.message : "Unknown error");
 }

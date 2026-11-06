@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { pg } from "@/lib/server/pg";
 
 export async function GET() {
-  return NextResponse.json({
-    status: "ok",
-    service: "finOS Public API",
-    version: "1.0.0",
-    time: new Date().toISOString(),
-  });
+  try {
+    await pg().pool.query("SELECT 1");
+    return NextResponse.json({ status: "ok", service: "finOS Public API", time: new Date().toISOString() });
+  } catch {
+    return NextResponse.json({ status: "unavailable", service: "finOS Public API", time: new Date().toISOString() }, { status: 503 });
+  }
 }

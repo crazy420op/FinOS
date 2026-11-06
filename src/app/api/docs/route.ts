@@ -34,16 +34,16 @@ export async function GET() {
   <h1>finOS Public API</h1>
   <p class="muted">v1.0.0 · Base URL: <code>/api/v1</code></p>
 
-  <p>Every request requires an API key. Pass it via the <code>x-api-key</code> header or the <code>?api_key=</code> query parameter.</p>
+  <p>Use a signed-in session with a CSRF header for writes, or a per-business API key in the <code>x-api-key</code> header.</p>
 
-  <pre><span class="muted"># Demo key (read-only, points to seed data):</span>
-curl -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
+  <pre><span class="muted"># Create a key with npm run api-key:create:</span>
+curl -H "x-api-key: YOUR_API_KEY" \\
      https://your-domain.in/api/v1/invoices</pre>
 
   <h2>Authentication</h2>
   <table>
     <tr><th>Header</th><th>Type</th><th>Description</th></tr>
-    <tr><td><code>x-api-key</code></td><td>string</td><td>Per-business API key. Demo key: <code>finos_demo_a7b2c9d4e8f1</code></td></tr>
+    <tr><td><code>x-api-key</code></td><td>string</td><td>Per-business API key created by an administrator</td></tr>
   </table>
 
   <h2>Endpoints</h2>
@@ -64,8 +64,7 @@ curl -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
     <tr><td><span class="pill post">POST</span></td><td><code>/upi-link/verify</code></td><td>Simulated gateway webhook — verify a receipt by txnRef (body: <code>{ txnRef, receiptId?, amountPaise? }</code>)</td></tr>
     <tr><td><span class="pill get">GET</span></td><td><code>/invoices/{id}/pdf</code></td><td>Render invoice as GST tax-invoice PDF (UPI scan-to-pay QR + e-invoice QR)</td></tr>
     <tr><td><span class="pill post">POST</span></td><td><code>/einvoice</code></td><td>Generate IRN via NIC-compatible simulator (body: <code>{ invoiceId }</code>) — real SHA-256 derivation + GSTIN checksum validation</td></tr>
-    <tr><td><span class="pill get">GET</span></td><td><code>/state</code></td><td>Full workspace snapshot (auto-seeds on first run; no auth)</td></tr>
-    <tr><td><span class="pill post">PUT</span></td><td><code>/state</code></td><td>Replace workspace snapshot (client auto-sync; auth required)</td></tr>
+    <tr><td><span class="pill get">GET</span></td><td><code>/state</code></td><td>Authenticated full workspace snapshot</td></tr>
   </table>
 
   <h2>Response envelope</h2>
@@ -77,23 +76,23 @@ curl -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
   <pre>{ "error": { "code": "unauthorized", "message": "..." } }</pre>
 
   <h2>Example: GSTR-1 download</h2>
-  <pre>curl -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
+  <pre>curl -H "x-api-key: YOUR_API_KEY" \\
      "https://your-domain.in/api/v1/gstr1?period=2026-10" \\
      -o gstr1_2026-10.json</pre>
 
   <h2>Example: Tally XML import</h2>
-  <pre>curl -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
+  <pre>curl -H "x-api-key: YOUR_API_KEY" \\
      "https://your-domain.in/api/v1/tally?which=all" \\
      -o finos_tally_import.xml</pre>
 
   <h2>Example: Generate UPI payment link</h2>
-  <pre>curl -X POST -H "x-api-key: finos_demo_a7b2c9d4e8f1" \\
+  <pre>curl -X POST -H "x-api-key: YOUR_API_KEY" \\
      -H "Content-Type: application/json" \\
      -d '{"upi_id":"anandtraders@upi","payee_name":"Anand Traders","amount_paise":125000,"txn_note":"INV-2627-0001","txn_ref":"INV-2627-0001"}' \\
      https://your-domain.in/api/v1/upi-link</pre>
 
   <h2>Rate limits</h2>
-  <p class="muted">Production tiers: Free 100 req/day · Pro 10,000 req/day · Enterprise unlimited. Demo key is rate-limited to 60 req/min.</p>
+  <p class="muted">Rate limits depend on deployment configuration.</p>
 
   <h2>Webhooks (planned)</h2>
   <table>

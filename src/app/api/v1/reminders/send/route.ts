@@ -5,21 +5,21 @@
 // the message pre-filled. In production the WhatsApp Cloud API / MSG91
 // adapters send server-side; the response shape is identical.
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, apiError } from "../../_lib";
-import { loadState } from "@/lib/server/stateRepo";
+import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
+import { loadWorkspace } from "@/lib/server/workspace";
+import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { REMINDER_TEMPLATES, renderTemplate, buildWhatsAppDeepLink } from "@/lib/reminders";
 
 export async function POST(req: NextRequest) {
-  if (!authenticate(req)) {
-    return apiError(401, "unauthorized", "Missing or invalid API key.");
-  }
+  try {
+  const { businessId, auth } = await requireApiOrSession(req, "collect.view");
   const body = await req.json().catch(() => ({}));
   const invoiceId = body.invoiceId;
   const channel: "whatsapp" | "sms" = body.channel ?? "whatsapp";
   if (!invoiceId) {
     return apiError(400, "bad_request", "Body must be { invoiceId, channel? }");
   }
-  const state = await loadState();
+  const state = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
   const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
   if (!inv) {
     return apiError(404, "not_found", `Invoice ${invoiceId} not found`);
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
 
   // Pick template by aging (same logic as the reminder queue builder)
   const dueDate = addDays(inv.date, party.creditDays);
-  const diff = daysBetween("2026-10-31", dueDate);
+  const diff = daysBetween(new Date().toISOString().slice(0, 10), dueDate);
   const tplId =
     diff >= -1
       ? "wa_en_on_due"
@@ -44,7 +44,8 @@ export async function POST(req: NextRequest) {
   const template = REMINDER_TEMPLATES.find((t) => t.id === tplId) ?? REMINDER_TEMPLATES[0];
 
   const dueAmt = inv.total - inv.allocated;
-  const upiLink = `upi://pay?pa=anandtraders@upi&pn=${encodeURIComponent(state.business.name)}&am=${(dueAmt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}`;
+  const upiId = auth?.view.business.upiId ?? "";
+  const upiLink = upiId ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(state.business.name)}&am=${(dueAmt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}` : "";
   const { body: message } = renderTemplate(template, {
     name: party.name,
     invoice_no: inv.number,
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
       note: "Simulated dispatch — open waLink to send via WhatsApp for real",
     },
   });
+  } catch (error) { return handleApiError(error); }
 }
 
 function addDays(iso: string, days: number): string {

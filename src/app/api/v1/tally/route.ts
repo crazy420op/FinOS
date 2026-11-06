@@ -19,8 +19,9 @@ export async function GET(req: NextRequest) {
         accounts: snap.accounts,
       });
     } else if (which === "daybook") {
-      const from = new URL(req.url).searchParams.get("from") ?? "2026-10-01";
-      const to = new URL(req.url).searchParams.get("to") ?? "2026-10-31";
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      const from = new URL(req.url).searchParams.get("from") ?? `${currentMonth}-01`;
+      const to = new URL(req.url).searchParams.get("to") ?? new Date(Date.UTC(Number(currentMonth.slice(0, 4)), Number(currentMonth.slice(5, 7)), 0)).toISOString().slice(0, 10);
       xml = buildTallyDaybookXML({
         journals: snap.journals,
         accounts: snap.accounts,
@@ -43,5 +44,5 @@ export async function GET(req: NextRequest) {
         });
     }
     return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
-  }));
+  }, "reports.view"));
 }

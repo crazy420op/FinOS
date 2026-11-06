@@ -15,5 +15,5 @@ export async function POST(req: NextRequest) {
     }
     const link = await generateUpiLink({ upiId, payeeName, amountPaise, txnNote, txnRef });
     return Response.json({ data: link });
-  }));
+  }, "collect.record"));
 }
