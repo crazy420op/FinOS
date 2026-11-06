@@ -1,0 +1,174 @@
+// finOS persistence schema.
+// Design notes:
+//   - Core financial documents (Invoice/Bill/Receipt/Payment/Journal/StockMovement)
+//     keep their line items as JSON strings — the client owns the immutable-ledger
+//     posting logic, and the server is the durable store. This avoids ~20 junction
+//     tables while keeping documents queryable by number/date/party/amount.
+//   - Money is stored as BigInt paise per the build plan §4. SQLite maps BigInt
+//     to INTEGER; values fit comfortably (₹92 lakh crore in paise < 2^63).
+//   - `AppStateRow` is a singleton (id="default") holding UI/config slices as JSON:
+//     partner, invoiceTemplate, customFields, settings, budgets, costCenters,
+//     periodLocks. Loaded once, synced whole — same consistency model as the client.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id            String  @id
+  name          String
+  legalName     String
+  gstin         String
+  city          String
+  state         String
+  placeOfSupply String
+  fy            String
+  period        String
+  currency      String
+}
+
+model Account {
+  code           String  @id
+  name           String
+  type           String // asset | liability | equity | income | expense
+  isControl      Boolean
+  openingBalance BigInt  // paise, debit-positive
+}
+
+model Party {
+  id                 String  @id
+  name               String
+  type               String // customer | supplier | both
+  gstin              String?
+  phone              String?
+  email              String?
+  city               String
+  state              String
+  placeOfSupply      String
+  creditDays         Int
+  openingReceivable  BigInt
+  openingPayable     BigInt
+  createdAt          String
+}
+
+model Item {
+  id            String  @id
+  sku           String
+  name          String
+  hsn           String
+  unit          String
+  taxRate       Float
+  salePrice     BigInt
+  purchasePrice BigInt
+  openingQty    Float
+  openingValue  BigInt
+  reorderLevel  Float
+}
+
+model Invoice {
+  id            String  @id
+  number        String  @unique
+  partyId       String
+  partySnapshot String  // JSON { name, gstin?, placeOfSupply }
+  date          String  // YYYY-MM-DD
+  status        String  // draft | validated | posted
+  lines         String  // JSON InvoiceLine[]
+  taxable       BigInt
+  cgst          BigInt
+  sgst          BigInt
+  igst          BigInt
+  total         BigInt
+  allocated     BigInt
+  cogs          BigInt
+  isInterState  Boolean
+  createdAt     String
+  notes         String?
+  // E-invoice artifacts (populated by the IRN simulation service)
+  irn           String?
+  irnAckNo      BigInt?
+  irnAckDt      String?
+}
+
+model Bill {
+  id            String  @id
+  number        String  @unique
+  partyId       String
+  partySnapshot String  // JSON
+  date          String
+  status        String  // draft | posted
+  lines         String  // JSON BillLine[]
+  taxable       BigInt
+  cgst          BigInt
+  sgst          BigInt
+  igst          BigInt
+  total         BigInt
+  allocated     BigInt
+  createdAt     String
+}
+
+model Receipt {
+  id          String  @id
+  number      String  @unique
+  partyId     String
+  invoiceIds  String  // JSON string[]
+  date        String
+  amount      BigInt
+  method      String  // upi | rtgs | cheque | cash | bank
+  providerRef String?
+  status      String  // pending | verified | failed
+  fee         BigInt?
+  feeTax      BigInt?
+  allocated   BigInt
+  createdAt   String
+}
+
+model Payment {
+  id        String  @id
+  number    String  @unique
+  partyId   String
+  billIds   String  // JSON string[]
+  date      String
+  amount    BigInt
+  method    String  // rtgs | upi | cheque | cash
+  status    String  // pending | verified | failed
+  allocated BigInt
+  createdAt String
+}
+
+model StockMovement {
+  id           String  @id
+  itemId       String
+  date         String
+  type         String  // purchase | sale | return-in | return-out | adjustment | opening
+  qty          Float
+  rate         BigInt
+  value        BigInt
+  refType      String  // invoice | bill | manual | opening
+  refId        String?
+  runningQty   Float
+  runningValue BigInt
+}
+
+model Journal {
+  id          String  @id
+  number      String  @unique
+  date        String
+  source      String
+  refId       String?
+  description String
+  lines       String  // JSON JournalLine[]
+  reversalOf  String?
+  postedAt    String
+}
+
+// Singleton row (id = "default") holding all config/UI slices as JSON:
+// partner, invoiceTemplate, customFields, settings, budgets, costCenters, periodLocks
+model AppStateRow {
+  id      String @id
+  payload String
+}
