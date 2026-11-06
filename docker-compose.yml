@@ -10,8 +10,6 @@ services:
       - "5432:5432"
     volumes:
       - finos_pgdata:/var/lib/postgresql/data
-      # Applied in alphabetical order on first init (001 -> 002).
-      - ./packages/database/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finos -d finos"]
       interval: 5s
