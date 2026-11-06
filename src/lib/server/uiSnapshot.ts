@@ -30,6 +30,11 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     allocationsByReceipt.set(allocation.receiptId, (allocationsByReceipt.get(allocation.receiptId) ?? BigInt(0)) + allocation.amount.paise);
     if (allocation.targetType === "INVOICE" && allocation.targetId) allocationsByInvoice.set(allocation.targetId, (allocationsByInvoice.get(allocation.targetId) ?? BigInt(0)) + allocation.amount.paise);
   }
+  const returnsByBill = new Map<string, number>();
+  for (const r of state.purchaseReturns) returnsByBill.set(r.billId, (returnsByBill.get(r.billId) ?? 0) + paise(r.total));
+  const journalDateById = new Map(state.journals.map((j) => [j.id, iso(j.effectiveDate)]));
+  const purchaseReturns = state.purchaseReturns.map((r) => ({ id: r.id, number: r.number, billId: r.billId, partyId: r.supplierPartyId, date: iso(r.businessDate), reason: r.reason, taxable: paise(r.taxableValue), tax: paise(r.taxAmount), total: paise(r.total), journalId: r.journalId, createdAt: iso(r.businessDate) }));
+  const supplierAdjustments = state.supplierAdjustments.map((a) => ({ id: a.id, number: a.number, kind: a.kind, partyId: a.supplierPartyId, date: journalDateById.get(a.journalId ?? "") ?? iso(a.postedAt), reason: a.reason, amount: paise(a.amount), inputTaxAdjustment: paise(a.inputTaxAdjustment), journalId: a.journalId, createdAt: iso(a.postedAt) }));
   return {
     business: {
       id: business.id, name: business.name, legalName: business.legalName, gstin: business.gstin ?? "",
@@ -80,11 +85,14 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       igst: b.lines.reduce((sum, l) => sum + paise(l.taxLines.find((t) => t.component === "IGST")?.amount), 0),
       total: paise(b.totals.total),
       allocated: Number(state.billPayments.filter((p) => p.billId === b.id).reduce((sum, p) => sum + p.amount.paise, BigInt(0))),
+      returned: returnsByBill.get(b.id) ?? 0,
       createdAt: b.createdAt,
     })),
     receipts: state.receipts.map((r) => ({ id: r.id, number: r.id.slice(0, 8), partyId: r.partyId ?? "", invoiceIds: state.allocations.filter((a) => a.receiptId === r.id && a.targetType === "INVOICE").map((a) => a.targetId!).filter(Boolean), date: iso(r.businessDate), amount: paise(r.amount), method: "bank" as const, status: r.status === "CONFIRMED" ? "verified" as const : "pending" as const, allocated: Number(allocationsByReceipt.get(r.id) ?? BigInt(0)), createdAt: r.receivedAt })),
     payments: state.billPayments.map((p) => ({ id: p.id, number: p.id.slice(0, 8), partyId: p.supplierPartyId, billIds: [p.billId], date: iso(p.businessDate), amount: paise(p.amount), method: "rtgs" as const, status: "verified" as const, allocated: paise(p.amount), createdAt: p.createdAt })),
     journals: state.journals.map((j) => ({ id: j.id, number: j.id.slice(0, 8), date: iso(j.effectiveDate), source: `${j.source.kind}.${j.source.action}`, refId: j.source.id, description: j.description, lines: j.lines.map((l) => ({ accountCode: l.account, debit: paise(l.debit), credit: paise(l.credit), partyId: l.partyId })), reversalOf: j.reversalOf, postedAt: j.createdAt })),
+    purchaseReturns,
+    supplierAdjustments,
     stockMovements,
   };
 }

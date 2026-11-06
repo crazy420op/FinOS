@@ -2,11 +2,13 @@
 
 import { useState, useCallback } from "react";
 import { useStore, partyPayable } from "@/lib/store";
+import type { Bill } from "@/lib/types";
 import { postCommand } from "@/lib/commandClient";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, formatQty, todayISO, splitTax, parsePaise } from "@/lib/money";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -48,6 +50,7 @@ export function Purchases() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
+  const [showAdjustment, setShowAdjustment] = useState(false);
   const [viewBill, setViewBill] = useState<string | null>(null);
   const [tab, setTab] = useState("bills");
 
@@ -57,9 +60,10 @@ export function Purchases() {
   const bills = state.bills
     .filter((b) => {
       if (statusFilter === "all") return true;
-      if (statusFilter === "unpaid") return b.allocated === 0;
-      if (statusFilter === "partial") return b.allocated > 0 && b.allocated < b.total;
-      if (statusFilter === "paid") return b.allocated >= b.total;
+      if (statusFilter === "unpaid") return b.allocated === 0 && (b.returned ?? 0) === 0;
+      if (statusFilter === "partial")
+        return (b.allocated > 0 || (b.returned ?? 0) > 0) && b.total - b.allocated - (b.returned ?? 0) > 0;
+      if (statusFilter === "paid") return b.allocated - (b.returned ?? 0) >= b.total;
       return true;
     })
     .filter((b) => {
@@ -74,7 +78,8 @@ export function Purchases() {
 
   const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
 
-  const totalOutstanding = state.bills.reduce((s, b) => s + (b.total - b.allocated), 0);
+  const billNet = (b: (typeof state.bills)[number]) => b.total - b.allocated - (b.returned ?? 0);
+  const totalOutstanding = state.bills.reduce((s, b) => s + Math.max(0, billNet(b)), 0);
   const totalBilled = state.bills.reduce((s, b) => s + b.total, 0);
   const totalPaid = state.bills.reduce((s, b) => s + b.allocated, 0);
 
@@ -135,6 +140,9 @@ export function Purchases() {
         <TabsList>
           <TabsTrigger value="bills">Bills</TabsTrigger>
           <TabsTrigger value="suppliers">Suppliers ({suppliers.length})</TabsTrigger>
+          <TabsTrigger value="adjustments">
+            Adjustments ({state.supplierAdjustments.length + state.purchaseReturns.length})
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="bills" className="space-y-4">
           <SectionCard
@@ -192,9 +200,10 @@ export function Purchases() {
                   </TableHeader>
                   <TableBody>
                     {bills.map((b) => {
-                      const balance = b.total - b.allocated;
+                      const returned = b.returned ?? 0;
+                      const balance = b.total - b.allocated - returned;
                       const state2 =
-                        balance <= 0 ? "paid" : b.allocated > 0 ? "partial" : "unpaid";
+                        balance <= 0 ? "paid" : b.allocated > 0 || returned > 0 ? "partial" : "unpaid";
                       return (
                         <TableRow
                           key={b.id}
@@ -270,9 +279,104 @@ export function Purchases() {
             </div>
           </SectionCard>
         </TabsContent>
+        <TabsContent value="adjustments" className="space-y-4">
+          <div className="flex justify-end">
+            <Button onClick={() => setShowAdjustment(true)}>
+              <Plus className="h-4 w-4" />
+              New adjustment
+            </Button>
+          </div>
+          <SectionCard title="Purchase returns" description="Goods returned to suppliers; balances reduce the bill payable." bodyClassName="p-0">
+            {state.purchaseReturns.length === 0 ? (
+              <div className="p-4">
+                <EmptyState icon={ShoppingCart} title="No purchase returns" description="Open a bill and use Full purchase return to record one." />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[120px]">Number</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Supplier</TableHead>
+                      <TableHead>Bill</TableHead>
+                      <TableHead className="text-right">Taxable</TableHead>
+                      <TableHead className="text-right">Tax</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {state.purchaseReturns.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="font-mono text-xs font-medium">{r.number}</TableCell>
+                        <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {state.parties.find((p) => p.id === r.partyId)?.name ?? r.partyId.slice(0, 8)}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {state.bills.find((b) => b.id === r.billId)?.number ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-sm tnum">{formatINR(r.taxable)}</TableCell>
+                        <TableCell className="text-right text-xs tnum text-muted-foreground">{formatINR(r.tax)}</TableCell>
+                        <TableCell className="text-right text-sm font-semibold tnum">{formatINR(r.total)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{r.reason}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </SectionCard>
+          <SectionCard title="Supplier debit / credit notes" description="Non-return adjustments: price corrections and tax revisions." bodyClassName="p-0">
+            {state.supplierAdjustments.length === 0 ? (
+              <div className="p-4">
+                <EmptyState icon={FileText} title="No adjustments yet" description="Record a debit or credit note for a supplier correction." />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[120px]">Number</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Supplier</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Input tax</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {state.supplierAdjustments.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="font-mono text-xs font-medium">{a.number}</TableCell>
+                        <TableCell className="text-sm">{formatDate(a.date)}</TableCell>
+                        <TableCell>
+                          <Pill tone={a.kind === "CREDIT_NOTE" ? "success" : "warning"}>
+                            {a.kind === "CREDIT_NOTE" ? "Credit note" : "Debit note"}
+                          </Pill>
+                        </TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {state.parties.find((p) => p.id === a.partyId)?.name ?? a.partyId.slice(0, 8)}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-semibold tnum">{formatINR(a.amount)}</TableCell>
+                        <TableCell className="text-right text-xs tnum text-muted-foreground">
+                          {a.inputTaxAdjustment ? formatINR(a.inputTaxAdjustment) : "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{a.reason}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </SectionCard>
+        </TabsContent>
       </Tabs>
 
       {showCreate && <CreateBillDialog onClose={() => setShowCreate(false)} />}
+      {showAdjustment && <NewAdjustmentDialog onClose={() => setShowAdjustment(false)} />}
       {viewBill && <ViewBillDialog billId={viewBill} onClose={() => setViewBill(null)} />}
     </div>
   );
@@ -530,7 +634,8 @@ function ViewBillDialog({
   const { toast } = useToast();
   const bill = state.bills.find((b) => b.id === billId);
   if (!bill) return null;
-  const balance = bill.total - bill.allocated;
+  const returned = bill.returned ?? 0;
+  const balance = bill.total - bill.allocated - returned;
   const relatedPayments = state.payments.filter((p) => p.billIds.includes(bill.id));
   const relatedJournal = state.journals.find((j) => j.refId === bill.id && j.source === "purchase.post");
 
@@ -555,7 +660,7 @@ function ViewBillDialog({
                 Posted {formatDate(bill.date)} · {bill.partySnapshot.name}
               </DialogDescription>
             </div>
-            <StatusBadge status={balance <= 0 ? "paid" : bill.allocated > 0 ? "partial" : "unpaid"} />
+            <StatusBadge status={balance <= 0 ? "paid" : bill.allocated > 0 || returned > 0 ? "partial" : "unpaid"} />
           </div>
         </DialogHeader>
 
@@ -645,9 +750,17 @@ function ViewBillDialog({
                   <dt className="text-muted-foreground">Allocated</dt>
                   <dd className="tnum text-success">{formatINR(bill.allocated)}</dd>
                 </div>
+                {returned > 0 && (
+                  <div className="flex justify-between pt-1">
+                    <dt className="text-muted-foreground">Returned</dt>
+                    <dd className="tnum text-success">{formatINR(returned)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between font-medium">
                   <dt>Balance due</dt>
-                  <dd className="tnum text-destructive">{formatINR(balance)}</dd>
+                  <dd className={balance > 0 ? "tnum text-destructive" : "tnum text-success"}>
+                    {formatINR(Math.max(0, balance))}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -717,6 +830,141 @@ function ViewBillDialog({
             )}
           </TabsContent>
         </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NewAdjustmentDialog({ onClose }: { onClose: () => void }) {
+  const state = useStore();
+  const { toast } = useToast();
+  const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
+
+  const [partyId, setPartyId] = useState<string>(suppliers[0]?.id ?? "");
+  const [kind, setKind] = useState<"DEBIT_NOTE" | "CREDIT_NOTE">("DEBIT_NOTE");
+  const [amount, setAmount] = useState(""); // rupees
+  const [inputTax, setInputTax] = useState(""); // rupees; optional
+  const [reason, setReason] = useState("");
+  const [goodsReturn, setGoodsReturn] = useState(false);
+  const [date, setDate] = useState(todayISO());
+  const [busy, setBusy] = useState(false);
+
+  async function handlePost() {
+    if (!partyId) { toast({ title: "Select a supplier", variant: "destructive" }); return; }
+    const rupees = parseFloat(amount);
+    if (!Number.isFinite(rupees) || rupees <= 0) { toast({ title: "Amount must be greater than zero", variant: "destructive" }); return; }
+    const taxRupees = inputTax.trim() === "" ? 0 : parseFloat(inputTax);
+    if (!Number.isFinite(taxRupees) || taxRupees < 0) { toast({ title: "Invalid input tax amount", variant: "destructive" }); return; }
+    if (!reason.trim()) { toast({ title: "A reason is required", variant: "destructive" }); return; }
+    setBusy(true);
+    try {
+      const result = await postCommand<{ adjustment: { number: string } }>("/api/v1/supplier-adjustments", {
+        supplierPartyId: partyId,
+        kind,
+        amount: rupees.toFixed(2),
+        ...(taxRupees > 0 ? { inputTaxAdjustment: taxRupees.toFixed(2) } : {}),
+        reason: reason.trim(),
+        goodsReturn,
+        businessDate: date || todayISO(),
+      });
+      toast({
+        title: `${result.adjustment.number} posted`,
+        description: `${kind === "DEBIT_NOTE" ? "Debit" : "Credit"} note · ${formatINR(parsePaise(amount))}`,
+      });
+      onClose();
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : "Adjustment failed", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Supplier adjustment</DialogTitle>
+          <DialogDescription>
+            Debit notes increase payables and input tax; credit notes reduce both. For physical goods
+            returns, open the bill and use “Full purchase return” instead.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Supplier</Label>
+            <Select value={partyId} onValueChange={setPartyId}>
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {suppliers.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Kind</Label>
+            <Select value={kind} onValueChange={(v) => setKind(v === "CREDIT_NOTE" ? "CREDIT_NOTE" : "DEBIT_NOTE")}>
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DEBIT_NOTE">Debit note (increases payable)</SelectItem>
+                <SelectItem value="CREDIT_NOTE">Credit note (reduces payable)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Date</Label>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Amount (₹)</Label>
+            <Input
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="h-9 tnum"
+              placeholder="0.00"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Input tax affected (₹)</Label>
+            <Input
+              type="number"
+              step="0.01"
+              min="0"
+              value={inputTax}
+              onChange={(e) => setInputTax(e.target.value)}
+              className="h-9 tnum"
+              placeholder="0.00"
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Reason</Label>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. price correction on SA-IN-0021" />
+          </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <Checkbox checked={goodsReturn} onCheckedChange={(v) => setGoodsReturn(v === true)} />
+            Goods returned alongside this note (reduces inventory value)
+          </label>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => void handlePost()} disabled={busy}>
+            <FileText className="h-4 w-4" />
+            Post {kind === "DEBIT_NOTE" ? "debit note" : "credit note"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

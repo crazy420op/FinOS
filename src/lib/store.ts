@@ -16,6 +16,8 @@ import type {
   InvoiceLine,
   BillLine,
   ModuleKey,
+  PurchaseReturnRecord,
+  SupplierAdjustmentRecord,
 } from "./types";
 import {
   ACCOUNTS,
@@ -52,6 +54,8 @@ export interface PersistedPayload {
   payments: Payment[];
   journals: Journal[];
   stockMovements: StockMovement[];
+  purchaseReturns?: PurchaseReturnRecord[];
+  supplierAdjustments?: SupplierAdjustmentRecord[];
   appState?: {
     partner?: Partial<PartnerState>;
     costCenters?: CostCenter[];
@@ -160,6 +164,8 @@ interface AppState {
   payments: Payment[];
   journals: Journal[];
   stockMovements: StockMovement[];
+  purchaseReturns: PurchaseReturnRecord[];
+  supplierAdjustments: SupplierAdjustmentRecord[];
   activeModule: ModuleKey;
   selectedPeriod: string; // YYYY-MM
   triggers: {
@@ -254,6 +260,8 @@ export const useStore = create<AppState>((set, get) => ({
   payments: [],
   journals: [],
   stockMovements: [],
+  purchaseReturns: [],
+  supplierAdjustments: [],
   activeModule: "dashboard",
   selectedPeriod: new Date().toISOString().slice(0, 7),
   // Global command-trigger counters — when bumped, modules that subscribe
@@ -820,6 +828,8 @@ export const useStore = create<AppState>((set, get) => ({
       payments: payload.payments,
       journals: payload.journals,
       stockMovements: payload.stockMovements,
+      purchaseReturns: payload.purchaseReturns ?? [],
+      supplierAdjustments: payload.supplierAdjustments ?? [],
       partner: payload.appState?.partner
         ? { ...s.partner, ...payload.appState.partner }
         : s.partner,
@@ -888,5 +898,6 @@ export function partyPayable(partyId: string, state: AppState): number {
   const bills = state.bills.filter((b) => b.partyId === partyId);
   const billed = bills.reduce((s, b) => s + b.total, 0);
   const allocated = bills.reduce((s, b) => s + b.allocated, 0);
-  return opening + billed - allocated;
+  const returned = bills.reduce((s, b) => s + (b.returned ?? 0), 0);
+  return opening + billed - allocated - returned;
 }

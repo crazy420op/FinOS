@@ -113,6 +113,7 @@ export interface Bill {
   igst: number;
   total: number;
   allocated: number;
+  returned?: number; // paise returned against this bill via purchase returns
   createdAt: string;
 }
 
@@ -142,6 +143,33 @@ export interface Payment {
   method: "rtgs" | "upi" | "cheque" | "cash";
   status: "pending" | "verified" | "failed";
   allocated: number;
+  createdAt: string;
+}
+
+export interface PurchaseReturnRecord {
+  id: ID;
+  number: string;
+  billId: ID;
+  partyId: ID; // supplier
+  date: string; // YYYY-MM-DD
+  reason: string;
+  taxable: number; // paise
+  tax: number; // paise
+  total: number; // paise
+  journalId?: ID;
+  createdAt: string;
+}
+
+export interface SupplierAdjustmentRecord {
+  id: ID;
+  number: string;
+  kind: "DEBIT_NOTE" | "CREDIT_NOTE";
+  partyId: ID; // supplier
+  date: string; // YYYY-MM-DD
+  reason: string;
+  amount: number; // paise
+  inputTaxAdjustment: number; // paise
+  journalId?: ID;
   createdAt: string;
 }
 
