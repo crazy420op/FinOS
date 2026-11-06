@@ -1,0 +1,77 @@
+/**
+ * Business dates are Asia/Kolkata calendar dates (YYYY-MM-DD) and are kept
+ * distinct from UTC ingestion/posting timestamps. A device clock never
+ * decides posting order or a financial period.
+ */
+
+export type BusinessDate = string; // "YYYY-MM-DD"
+export type Instant = string; // ISO-8601 UTC, e.g. "2026-11-01T06:00:00.000Z"
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export interface DateParts {
+  year: number;
+  month: number; // 1-12
+  day: number; // 1-31
+}
+
+export function parseBusinessDate(value: string): DateParts {
+  const match = DATE_RE.exec(value);
+  if (!match) throw new RangeError(`Invalid business date: ${JSON.stringify(value)}`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    throw new RangeError(`Invalid business date: ${JSON.stringify(value)}`);
+  }
+  return { year, month, day };
+}
+
+export function isValidBusinessDate(value: string): boolean {
+  try {
+    parseBusinessDate(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Indian financial year runs 1 April – 31 March. */
+export interface FinancialYear {
+  start: BusinessDate;
+  end: BusinessDate;
+  /** e.g. "FY2026-27" for 2026-04-01..2027-03-31 */
+  label: string;
+}
+
+export function financialYearOf(date: BusinessDate): FinancialYear {
+  const { year, month } = parseBusinessDate(date);
+  const startYear = month >= 4 ? year : year - 1;
+  const endYear = startYear + 1;
+  const label = `FY${String(startYear).slice(2)}-${String(endYear).slice(2)}`;
+  return {
+    start: `${startYear}-04-01`,
+    end: `${endYear}-03-31`,
+    label,
+  };
+}
+
+/** Accounting period key: calendar month "YYYY-MM". */
+export function accountingPeriodOf(date: BusinessDate): string {
+  const { year, month } = parseBusinessDate(date);
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+}
+
+/** Compare two business dates lexicographically (safe for YYYY-MM-DD). */
+export function compareBusinessDate(a: BusinessDate, b: BusinessDate): -1 | 0 | 1 {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Number of whole days from `from` to `to` (positive when `to` is later). */
+export function daysBetween(from: BusinessDate, to: BusinessDate): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  const a = Date.UTC(fy!, fm! - 1, fd!);
+  const b = Date.UTC(ty!, tm! - 1, td!);
+  return Math.round((b - a) / 86_400_000);
+}

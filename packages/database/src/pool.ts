@@ -1,0 +1,41 @@
+import pg from "pg";
+
+const { Pool } = pg;
+
+/**
+ * Connection pool for the finos_app runtime role. The runtime role must not own
+ * protected tables nor BYPASSRLS. Row-level security is enforced by setting the
+ * tenant context transaction-locally via `setBusiness`.
+ */
+export interface DbConfig {
+  connectionString: string;
+}
+
+export class Db {
+  readonly pool: pg.Pool;
+
+  constructor(config: DbConfig) {
+    this.pool = new Pool({ connectionString: config.connectionString, max: 10 });
+  }
+
+  /** Run `fn` inside a transaction with the tenant context set for RLS. */
+  async withBusiness<T>(businessId: string, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('finos.business_id', $1, true)", [businessId]);
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async end(): Promise<void> {
+    await this.pool.end();
+  }
+}
