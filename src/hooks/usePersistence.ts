@@ -1,103 +1,49 @@
 "use client";
 
-// Persistence bridge — connects the Zustand store to /api/v1/state.
-//
-// On mount: fetches the server snapshot and swaps it in (replaceState).
-// The initial SSR render uses the deterministic seed (identical on server &
-// client, so no hydration mismatch); the swap happens post-hydration.
-//
-// After hydration: subscribes to store changes and debounces a full-state PUT
-// 800ms after the last mutation. Fire-and-forget with failure logging.
-//
-// Exclusions: UI state (activeModule, selectedPeriod, triggers) never syncs.
-
 import { useEffect, useRef } from "react";
 import { useStore, type PersistedPayload } from "@/lib/store";
+import { setWorkspaceVersion } from "@/lib/commandClient";
 
-const DEMO_API_KEY = "finos_demo_a7b2c9d4e8f1";
-const SYNC_DEBOUNCE_MS = 800;
-
+/** Hydrate the UI from the authoritative domain workspace. Mutations use
+ * command endpoints; whole-state PUT sync is intentionally removed. */
 export function usePersistence() {
   const hydrated = useRef(false);
-
   useEffect(() => {
     if (hydrated.current) return;
     hydrated.current = true;
-
     let cancelled = false;
-
-    (async () => {
+    let unsubscribe: (() => void) | undefined;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
       try {
-        const res = await fetch("/api/v1/state");
-        if (!res.ok) return;
-        const json = (await res.json()) as { data?: PersistedPayload };
-        if (!cancelled && json.data) {
-          useStore.getState().replaceState(json.data);
+        const response = await fetch("/api/v1/state", { cache: "no-store" });
+        if (!response.ok) return;
+        const body = await response.json() as { data?: PersistedPayload; meta?: { version: string } };
+        if (!cancelled && body.data) {
+          useStore.getState().replaceState(body.data);
+          setWorkspaceVersion(body.meta?.version);
+          let previous = useStore.getState();
+          unsubscribe = useStore.subscribe((next) => {
+            const before = JSON.stringify([previous.business, previous.partner, previous.costCenters, previous.budgets, previous.invoiceTemplate, previous.customFields, previous.settings]);
+            const after = JSON.stringify([next.business, next.partner, next.costCenters, next.budgets, next.invoiceTemplate, next.customFields, next.settings]);
+            if (before === after) { previous = next; return; }
+            previous = next;
+            if (saveTimer) clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+              const state = useStore.getState();
+              const csrf = document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "";
+              void fetch("/api/v1/settings", { method: "PUT", headers: { "content-type": "application/json", "x-csrf-token": csrf },
+                body: JSON.stringify({ business: state.business, partner: state.partner, costCenters: state.costCenters,
+                  budgets: state.budgets, invoiceTemplate: state.invoiceTemplate, customFields: state.customFields, settings: state.settings }) })
+                .then((result) => { if (!result.ok) throw new Error(`Settings save failed (${result.status})`); })
+                .catch((error) => console.warn("[finOS] settings save failed", error));
+            }, 400);
+          });
         }
-      } catch (e) {
-        console.warn("[finOS] hydration from server failed; running on seed data", e);
+      } catch (error) {
+        console.warn("[finOS] workspace hydration failed", error);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Debounced push-sync after hydration
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let skipFirst = true;
-
-    const buildPayload = (s: ReturnType<typeof useStore.getState>): PersistedPayload => ({
-      business: s.business,
-      accounts: s.accounts,
-      parties: s.parties,
-      items: s.items,
-      invoices: s.invoices,
-      bills: s.bills,
-      receipts: s.receipts,
-      payments: s.payments,
-      journals: s.journals,
-      stockMovements: s.stockMovements,
-      appState: {
-        partner: s.partner,
-        costCenters: s.costCenters,
-        budgets: s.budgets,
-        periodLocks: s.periodLocks,
-        invoiceTemplate: s.invoiceTemplate,
-        customFields: s.customFields,
-        settings: s.settings,
-      },
-    });
-
-    const unsub = useStore.subscribe((s) => {
-      // Skip the initial seed state and pure UI-state changes.
-      if (skipFirst) {
-        skipFirst = false;
-        return;
-      }
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(async () => {
-        try {
-          const payload = buildPayload(useStore.getState());
-          await fetch("/api/v1/state", {
-            method: "PUT",
-            headers: {
-              "Content-Type": "application/json",
-              "x-api-key": DEMO_API_KEY,
-            },
-            body: JSON.stringify({ data: payload }),
-          });
-        } catch (e) {
-          console.warn("[finOS] state sync failed (will retry on next change)", e);
-        }
-      }, SYNC_DEBOUNCE_MS);
-    });
-
-    return () => {
-      unsub();
-      if (timer) clearTimeout(timer);
-    };
+    return () => { cancelled = true; unsubscribe?.(); if (saveTimer) clearTimeout(saveTimer); };
   }, []);
 }

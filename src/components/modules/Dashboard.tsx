@@ -47,10 +47,10 @@ export function Dashboard() {
   const receipts = state.receipts;
   const payments = state.payments;
 
-  const monthInvoices = invoices.filter((i) => i.date.startsWith("2026-10"));
-  const monthBills = bills.filter((b) => b.date.startsWith("2026-10"));
-  const monthReceipts = receipts.filter((r) => r.date.startsWith("2026-10"));
-  const monthPayments = payments.filter((p) => p.date.startsWith("2026-10"));
+  const monthInvoices = invoices.filter((i) => i.status === "posted" && i.date.startsWith(state.selectedPeriod));
+  const monthBills = bills.filter((b) => b.date.startsWith(state.selectedPeriod));
+  const monthReceipts = receipts.filter((r) => r.date.startsWith(state.selectedPeriod));
+  const monthPayments = payments.filter((p) => p.date.startsWith(state.selectedPeriod));
 
   const totalSales = monthInvoices.reduce((s, i) => s + i.taxable, 0);
   const totalTaxCollected = monthInvoices.reduce((s, i) => s + i.cgst + i.sgst + i.igst, 0);
@@ -66,15 +66,15 @@ export function Dashboard() {
   const payables = -accountBalance(accounts, journals, "2100");
   const inventory = accountBalance(accounts, journals, "1400");
 
-  const trend = Array.from({ length: 30 }, (_, i) => {
+  const trend = Array.from({ length: new Date(Date.UTC(Number(state.selectedPeriod.slice(0, 4)), Number(state.selectedPeriod.slice(5, 7)), 0)).getUTCDate() }, (_, i) => {
     // Build ISO date in UTC to avoid hydration mismatch between server (UTC)
     // and client (local timezone). new Date(2026, 9, 1+i) uses local time,
     // and toISOString() converts back to UTC — in IST (UTC+5:30) this shifts
     // the date back by one day, causing the chart to filter wrong invoices.
-    const iso = `2026-10-${String(i + 1).padStart(2, "0")}`;
+    const iso = `${state.selectedPeriod}-${String(i + 1).padStart(2, "0")}`;
     const day = i + 1;
     const daySales = invoices
-      .filter((inv) => inv.date === iso)
+      .filter((inv) => inv.status === "posted" && inv.date === iso)
       .reduce((s, inv) => s + inv.taxable, 0);
     const dayReceipts = receipts
       .filter((r) => r.date === iso)
@@ -106,13 +106,14 @@ export function Dashboard() {
     { name: "Output IGST", value: Math.round(monthInvoices.reduce((s, i) => s + i.igst, 0) / 100) },
   ].filter((d) => d.value > 0);
 
-  const today = "2026-10-31";
+  const today = new Date().toISOString().slice(0, 10);
   const agingBuckets = { current: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
   for (const inv of invoices) {
+    if (inv.status !== "posted") continue;
     const due = inv.total - inv.allocated;
     if (due <= 0) continue;
     const party = state.parties.find((p) => p.id === inv.partyId);
-    const dueIso = addDays(inv.date, party?.creditDays ?? 30);
+    const dueIso = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
     const overdueDays = daysBetween(dueIso, today);
     if (overdueDays <= 0) agingBuckets.current += due;
     else if (overdueDays <= 30) agingBuckets["1-30"] += due;
@@ -129,15 +130,16 @@ export function Dashboard() {
   ];
 
   const recentJournals = [...journals]
-    .filter((j) => j.date.startsWith("2026-10") && j.source !== "migration.opening")
+    .filter((j) => j.date.startsWith(state.selectedPeriod) && j.source !== "migration.opening")
     .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number))
     .slice(0, 6);
 
   const overdueInvoices = invoices.filter((inv) => {
+    if (inv.status !== "posted") return false;
     const due = inv.total - inv.allocated;
     if (due <= 0) return false;
     const party = state.parties.find((p) => p.id === inv.partyId);
-    return addDays(inv.date, party?.creditDays ?? 30) < today;
+    return (inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30)) < today;
   });
 
   return (

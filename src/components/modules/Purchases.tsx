@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useStore, partyPayable } from "@/lib/store";
+import { postCommand } from "@/lib/commandClient";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, formatQty, todayISO, splitTax, parsePaise } from "@/lib/money";
@@ -35,7 +36,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, FileText, Trash2, ShoppingCart, MapPin, Landmark } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { BUSINESS } from "@/lib/seed";
 
 interface DraftLine {
   itemId: string;
@@ -280,7 +280,6 @@ export function Purchases() {
 
 function CreateBillDialog({ onClose }: { onClose: () => void }) {
   const state = useStore();
-  const postBill = useStore((s) => s.postBill);
   const { toast } = useToast();
   const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
 
@@ -296,7 +295,7 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
 
   const party = state.parties.find((p) => p.id === partyId);
   const interState =
-    party && party.placeOfSupply.slice(0, 2) !== BUSINESS.placeOfSupply.slice(0, 2);
+    party && party.placeOfSupply.slice(0, 2) !== state.business.placeOfSupply.slice(0, 2);
 
   function addLine() {
     if (!firstItem) return;
@@ -323,7 +322,7 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
   const igst = computed.reduce((s, l) => s + l.tax.igst, 0);
   const grandTotal = taxable + cgst + sgst + igst;
 
-  function handlePost() {
+  async function handlePost() {
     if (!partyId) {
       toast({ title: "Select a supplier", variant: "destructive" });
       return;
@@ -339,12 +338,18 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
       toast({ title: "Lines must have qty and rate", variant: "destructive" });
       return;
     }
-    const bill = postBill({ partyId, date, lines: cleanLines });
-    toast({
-      title: `Bill ${bill.number} posted`,
-      description: `${bill.partySnapshot.name} · ${formatINR(bill.total)} · inventory updated`,
-    });
-    onClose();
+    try {
+      const result = await postCommand<{ bill: { number: string; partySnapshot: { name: string }; total: number } }>("/api/v1/bills", {
+        supplierPartyId: partyId, billDate: date, supplyType: interState ? "INTERSTATE" : "INTRASTATE",
+        lines: cleanLines.map((line) => {
+          const item = state.items.find((entry) => entry.id === line.itemId)!;
+          return { id: crypto.randomUUID(), itemId: item.id, description: item.name, hsn: item.hsn,
+            quantity: String(line.qty), unitPrice: (line.rate / 100).toFixed(2), discountRate: "0" };
+        }),
+      });
+      toast({ title: `Bill ${result.bill.number} posted`, description: `${result.bill.partySnapshot.name} · ${formatINR(result.bill.total)}` });
+      onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Bill failed", variant: "destructive" }); }
   }
 
   return (
@@ -522,11 +527,22 @@ function ViewBillDialog({
   onClose: () => void;
 }) {
   const state = useStore();
+  const { toast } = useToast();
   const bill = state.bills.find((b) => b.id === billId);
   if (!bill) return null;
   const balance = bill.total - bill.allocated;
   const relatedPayments = state.payments.filter((p) => p.billIds.includes(bill.id));
   const relatedJournal = state.journals.find((j) => j.refId === bill.id && j.source === "purchase.post");
+
+  const handleReturn = async () => {
+    const reason = window.prompt("Reason for the purchase return");
+    if (!reason?.trim()) return;
+    if (bill.lines.some((line) => !line.id)) { toast({ title: "Bill line IDs are missing", variant: "destructive" }); return; }
+    try {
+      await postCommand(`/api/v1/bills/${bill.id}/returns`, { businessDate: todayISO(), reason: reason.trim(), lines: bill.lines.map((line) => ({ billLineId: line.id, quantity: String(line.qty) })) });
+      toast({ title: "Purchase return posted" }); onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Purchase return failed", variant: "destructive" }); }
+  };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -549,6 +565,7 @@ function ViewBillDialog({
             <TabsTrigger value="ledger">Ledger entry</TabsTrigger>
             <TabsTrigger value="payments">Payments ({relatedPayments.length})</TabsTrigger>
           </TabsList>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => void handleReturn()}>Full purchase return</Button>
           <TabsContent value="bill" className="space-y-4">
             <div className="grid grid-cols-2 gap-4 rounded-lg border border-border p-4">
               <div>

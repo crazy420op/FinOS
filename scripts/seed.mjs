@@ -3,11 +3,9 @@
 // Phase 1 (plan §5): seed one demo business ("Anand Traders") through domain
 // commands — not SQL inserts — flushed through WorkspaceRepo to Postgres.
 //
-// Run (on a host with Postgres, after applying migrations 001→003):
-//   node --env-file=.env scripts/seed.mjs [--reset]
-//
-//   --reset   wipe the seeded business's domain rows and re-seed from scratch.
-// Reruns without --reset are no-ops (the business already has a version > 0).
+// Run after applying all migrations:
+//   node --env-file=.env scripts/seed.mjs
+// Reruns are no-ops when the business already has a version greater than zero.
 // =============================================================================
 
 import {
@@ -31,13 +29,14 @@ import {
   STANDARD_ACCOUNT_CODES,
 } from "@finos/domain";
 import { Db, WorkspaceRepo } from "@finos/database";
-import { v5 as uuidV5 } from "uuid";
+import { NIL, v5 as uuidV5 } from "uuid";
 
 const RESET = process.argv.includes("--reset");
+if (RESET) throw new Error("--reset is disabled. Create a new disposable database for a clean seed.");
 const DRY = process.argv.includes("--dry"); // run the domain layer only, no DB
 
 const BIZ_NAME = "Anand Traders";
-const BIZ = DRY ? "biz-seed-dry" : uuidV5("finos:anand-traders", uuidV5.NIL); // stable UUID across reruns
+const BIZ = DRY ? "biz-seed-dry" : uuidV5("finos:anand-traders", NIL); // stable UUID across reruns
 const CUTOFF_DATE = "2026-11-01";
 const TODAY = "2026-11-05";
 
@@ -240,7 +239,7 @@ const draft1 = sales.createDraft({
   placeOfSupply: "27",
   supplyType: "INTRASTATE",
   lines: [
-    { id: "l1", itemId: itemA.id, description: "Steel Rod 12mm", hsn: "7214", quantity: Decimal.fromString("40"), unit: "NOS", unitPrice: Decimal.fromString("1900"), discountRate: Decimal.zero() },
+    { id: newId("line"), itemId: itemA.id, description: "Steel Rod 12mm", hsn: "7214", quantity: Decimal.fromString("40"), unit: "NOS", unitPrice: Decimal.fromString("1900"), discountRate: Decimal.zero() },
   ],
 });
 sales.validateDraft(BIZ, draft1.id);
@@ -255,8 +254,8 @@ const draft2 = sales.createDraft({
   supplyType: "INTERSTATE",
   notes: "Deliver to Surat godown.",
   lines: [
-    { id: "l1", itemId: itemB.id, description: "Steel Sheet 2mm", hsn: "7208", quantity: Decimal.fromString("30"), unit: "NOS", unitPrice: Decimal.fromString("2050"), discountRate: Decimal.fromString("0.02") },
-    { id: "l2", itemId: itemC.id, description: "Binding Wire 18g", hsn: "7217", quantity: Decimal.fromString("100"), unit: "KG", unitPrice: Decimal.fromString("145"), discountRate: Decimal.zero() },
+    { id: newId("line"), itemId: itemB.id, description: "Steel Sheet 2mm", hsn: "7208", quantity: Decimal.fromString("30"), unit: "NOS", unitPrice: Decimal.fromString("2050"), discountRate: Decimal.fromString("0.02") },
+    { id: newId("line"), itemId: itemC.id, description: "Binding Wire 18g", hsn: "7217", quantity: Decimal.fromString("100"), unit: "KG", unitPrice: Decimal.fromString("145"), discountRate: Decimal.zero() },
   ],
 });
 const invoice2 = sales.post(BIZ, draft2.id, "seed");
@@ -270,7 +269,7 @@ sales.createDraft({
   placeOfSupply: "27",
   supplyType: "INTRASTATE",
   lines: [
-    { id: "l1", itemId: itemA.id, description: "Steel Rod 12mm", hsn: "7214", quantity: Decimal.fromString("10"), unit: "NOS", unitPrice: Decimal.fromString("1900"), discountRate: Decimal.zero() },
+    { id: newId("line"), itemId: itemA.id, description: "Steel Rod 12mm", hsn: "7214", quantity: Decimal.fromString("10"), unit: "NOS", unitPrice: Decimal.fromString("1900"), discountRate: Decimal.zero() },
   ],
 });
 

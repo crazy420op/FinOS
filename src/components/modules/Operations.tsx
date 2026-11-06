@@ -1,341 +1,120 @@
 "use client";
 
-import { useStore } from "@/lib/store";
-import { SectionCard, StatusBadge, Pill } from "@/components/fui";
-import { formatDateTime } from "@/lib/money";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCallback, useEffect, useState } from "react";
+import { SectionCard } from "@/components/fui";
 import { Button } from "@/components/ui/button";
-import {
-  Activity,
-  ShieldCheck,
-  Database,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Settings2,
-  Webhook,
-  Upload,
-  FileDown,
-} from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { useStore } from "@/lib/store";
+
+interface AuditRow { id: string; at: string; actorId?: string; action: string; targetType: string; targetId: string; reason?: string }
+interface BankAccount { id: string; name: string; accountNumberMasked: string }
+interface StatementRow { id: string; valueDate: string; reference: string; amount: string | { paise: string }; status: string }
+interface BankState { accounts: BankAccount[]; rows: StatementRow[] }
+interface MatchSuggestion { rowId: string; targetType: string; targetId: string; confidence: string; reason: string }
+interface Period { periodKey: string; status: string }
+
+async function readApi<T>(path: string): Promise<T> {
+  const response = await fetch(path, { cache: "no-store" });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message ?? `Request failed (${response.status})`);
+  return body.data as T;
+}
+function csrfToken(): string { return document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? ""; }
 
 export function Operations() {
-  const state = useStore();
-
-  // Mock jobs, audit log, and alerts based on real data
-  const jobs = [
-    { id: "job_1", name: "PDF render · INV-2627-0009", type: "pdf", status: "running" as const, started: "2026-10-31T10:42:00", progress: 60 },
-    { id: "job_2", name: "Bank statement import · HDFC 28-31 Oct", type: "import", status: "pending" as const, started: null, progress: 0 },
-    { id: "job_3", name: "Settlement poll · Razorpay", type: "poll", status: "completed" as const, started: "2026-10-31T09:30:00", progress: 100 },
-    { id: "job_4", name: "End-of-day reconciliation", type: "recon", status: "completed" as const, started: "2026-10-31T08:00:00", progress: 100 },
-    { id: "job_5", name: "GSTR-1 workpaper build", type: "report", status: "completed" as const, started: "2026-10-31T07:15:00", progress: 100 },
-  ];
-
-  const alerts = [
-    { id: "a1", level: "warning" as const, message: "Bank statement for 28-31 Oct not yet imported", time: "2026-10-31T11:00:00" },
-    { id: "a2", level: "info" as const, message: "Webhook signature rotation due in 14 days", time: "2026-10-30T15:00:00" },
-    { id: "a3", level: "danger" as const, message: "1 overdue invoice requires follow-up", time: "2026-10-31T08:00:00" },
-  ];
-
-  // Audit log from recent journals
-  const auditLog = [...state.journals]
-    .sort((a, b) => b.postedAt.localeCompare(a.postedAt))
-    .slice(0, 12)
-    .map((j) => ({
-      id: j.id,
-      actor: "Rahul Anand",
-      action: j.source,
-      target: j.number,
-      time: j.postedAt,
-      correlation: "trc_" + j.id.slice(-6),
-    }));
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Operations</h1>
-        <p className="text-sm text-muted-foreground">
-          Jobs, audit trail, integrations and platform health. All actions are append-only for runtime roles.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatusTile label="Service health" value="Healthy" tone="success" icon={Activity} />
-        <StatusTile label="Background jobs" value={`${jobs.filter((j) => j.status === "running").length} running`} tone="info" icon={Clock} />
-        <StatusTile label="Alerts" value={`${alerts.length} active`} tone="warning" icon={AlertTriangle} />
-        <StatusTile label="Database" value="In sync" tone="success" icon={Database} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <SectionCard
-          title="Background jobs"
-          description="PostgreSQL-backed queue with leases and retry limits"
-          className="lg:col-span-2"
-          bodyClassName="p-0"
-        >
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Job</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Started</TableHead>
-                <TableHead>Progress</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {jobs.map((j) => (
-                <TableRow key={j.id}>
-                  <TableCell className="text-sm font-medium">{j.name}</TableCell>
-                  <TableCell>
-                    <Pill tone="neutral">{j.type}</Pill>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {j.started ? formatDateTime(j.started) : "—"}
-                  </TableCell>
-                  <TableCell className="w-32">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary transition-all"
-                          style={{ width: `${j.progress}%` }}
-                        />
-                      </div>
-                      <span className="tnum text-[10px] text-muted-foreground">{j.progress}%</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={j.status === "running" ? "pending" : j.status === "completed" ? "verified" : "pending"} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </SectionCard>
-
-        <SectionCard title="Alerts" description="Operational notifications">
-          <div className="space-y-2">
-            {alerts.map((a) => (
-              <div
-                key={a.id}
-                className={`rounded-md border p-3 text-sm ${
-                  a.level === "danger"
-                    ? "border-destructive/20 bg-destructive/5"
-                    : a.level === "warning"
-                    ? "border-warning/30 bg-warning/5"
-                    : "border-info/20 bg-info/5"
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  {a.level === "danger" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                  ) : a.level === "warning" ? (
-                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
-                  ) : (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-                  )}
-                  <div className="flex-1">
-                    <p className="text-foreground">{a.message}</p>
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">{formatDateTime(a.time)}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </SectionCard>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <SectionCard
-          title="Audit log"
-          description="Append-only · actor · business · action · target · reason · timestamp · correlation"
-          className="lg:col-span-2"
-          bodyClassName="p-0"
-        >
-          <div className="max-h-96 overflow-y-auto scroll-slim">
-            <Table>
-              <TableHeader className="sticky top-0 bg-card">
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Actor</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Correlation</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {auditLog.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="text-xs text-muted-foreground">{formatDateTime(e.time)}</TableCell>
-                    <TableCell className="text-sm">{e.actor}</TableCell>
-                    <TableCell>
-                      <Pill tone="neutral">{e.action}</Pill>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{e.target}</TableCell>
-                    <TableCell className="font-mono text-[10px] text-muted-foreground">{e.correlation}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Integrations" description="Connected providers and services">
-          <div className="space-y-3">
-            <IntegrationRow
-              name="Razorpay"
-              description="Collections + settlement polling"
-              status="connected"
-              icon={Webhook}
-            />
-            <IntegrationRow
-              name="HDFC Bank"
-              description="Statement import (CSV/MT940)"
-              status="connected"
-              icon={Upload}
-            />
-            <IntegrationRow
-              name="Tally XML"
-              description="Migration import (v1.0)"
-              status="connected"
-              icon={FileDown}
-            />
-            <IntegrationRow
-              name="IRP / GSP"
-              description="E-invoicing (when applicable)"
-              status="pending"
-              icon={ShieldCheck}
-            />
-          </div>
-        </SectionCard>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Security</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <SecurityRow label="Tenant isolation (RLS)" value="Enforced" tone="success" />
-            <SecurityRow label="MFA for privileged users" value="Owner enrolled" tone="success" />
-            <SecurityRow label="Audit records" value="Append-only" tone="success" />
-            <SecurityRow label="Backup (PITR)" value="Last: 31 Oct 09:00" tone="success" />
-            <SecurityRow label="Webhook signature" value="Validating" tone="success" />
-            <SecurityRow label="India region" value="Mumbai (ap-south-1)" tone="success" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Period control</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Current period</span>
-              <span className="font-medium">October 2026</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Status</span>
-              <Pill tone="warning">Open</Pill>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Soft close target</span>
-              <span className="font-medium">5 Nov 2026</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Hard close target</span>
-              <span className="font-medium">20 Nov 2026 (with GSTR-3B)</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Reopen requires</span>
-              <span className="text-xs">Specific permission + reason + audit</span>
-            </div>
-            <div className="mt-3 flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1">
-                <Settings2 className="h-3.5 w-3.5" />
-                Soft close
-              </Button>
-              <Button variant="outline" size="sm" className="flex-1">
-                Lock period
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-function StatusTile({
-  label,
-  value,
-  tone,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  tone: "success" | "warning" | "danger" | "info";
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  const toneCls: Record<string, string> = {
-    success: "text-success bg-success/10",
-    warning: "text-warning-foreground bg-warning/15",
-    danger: "text-destructive bg-destructive/10",
-    info: "text-info bg-info/10",
+  const business = useStore((state) => state.business);
+  const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [bank, setBank] = useState<BankState>({ accounts: [], rows: [] });
+  const [suggestions, setSuggestions] = useState<MatchSuggestion[]>([]);
+  const [periods, setPeriods] = useState<Period[]>([]);
+  const [periodReason, setPeriodReason] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [rowsJson, setRowsJson] = useState("[]");
+  const [statementCsv, setStatementCsv] = useState("");
+  const [bankFormat, setBankFormat] = useState<"hdfc" | "icici" | "sbi" | "axis">("hdfc");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [targetId, setTargetId] = useState("");
+  const [targetType, setTargetType] = useState("RECEIPT");
+  const [newAccount, setNewAccount] = useState({ name: "", ledgerAccountCode: "", accountNumberMasked: "", ifsc: "" });
+  const refresh = useCallback(async () => {
+    try {
+      const [auditRows, bankState, periodRows, matchSuggestions] = await Promise.all([readApi<AuditRow[]>("/api/v1/audit"), readApi<BankState>("/api/v1/bank/statements"), readApi<Period[]>("/api/v1/periods"), readApi<MatchSuggestion[]>("/api/v1/bank/match")]);
+      setAudit(auditRows.slice().reverse()); setBank(bankState);
+      setSuggestions(matchSuggestions);
+      setPeriods(periodRows);
+      setAccountId((old) => old || bankState.accounts[0]?.id || ""); setMessage("");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load operations"); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const importRows = async () => {
+    setBusy(true);
+    try {
+      const rows = statementCsv ? undefined : JSON.parse(rowsJson);
+      if (!statementCsv && (!Array.isArray(rows) || !rows.length)) throw new Error("Choose a CSV file or enter statement rows");
+      const response = await fetch("/api/v1/bank/statements", { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrfToken() }, body: JSON.stringify({ bankAccountId: accountId, rows, csv: statementCsv || undefined, bankFormat }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Statement import failed");
+      setRowsJson("[]"); setStatementCsv(""); await refresh(); setMessage("Statement imported");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Statement import failed"); }
+    finally { setBusy(false); }
   };
-  return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-          <p className="mt-1 text-lg font-semibold">{value}</p>
-        </div>
-        <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${toneCls[tone]}`}>
-          <Icon className="h-4 w-4" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function IntegrationRow({
-  name,
-  description,
-  status,
-  icon: Icon,
-}: {
-  name: string;
-  description: string;
-  status: "connected" | "pending";
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-      <div className="flex h-9 w-9 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="flex-1">
-        <p className="text-sm font-medium">{name}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-      <Pill tone={status === "connected" ? "success" : "warning"}>
-        {status === "connected" ? "Connected" : "Pending"}
-      </Pill>
-    </div>
-  );
-}
-
-function SecurityRow({ label, value, tone }: { label: string; value: string; tone: "success" | "warning" }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <Pill tone={tone}>{value}</Pill>
-    </div>
-  );
+  const changeMatch = async (row: StatementRow, action: "match" | "exclude" | "unmatch", suggestion?: MatchSuggestion) => {
+    setBusy(true);
+    try {
+      const path = action === "match" ? "/api/v1/bank/match" : `/api/v1/bank/rows/${row.id}/${action}`;
+      const payload = action === "match" ? { rowId: row.id, targetType: suggestion?.targetType ?? targetType, targetId: suggestion?.targetId ?? targetId } : { reason: "Reviewed in Operations" };
+      const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrfToken() }, body: JSON.stringify(payload) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? `Unable to ${action} row`);
+      await refresh(); setMessage(`Row ${action} complete`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : `Unable to ${action} row`); }
+    finally { setBusy(false); }
+  };
+  const createAccount = async () => {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/v1/bank/accounts", { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrfToken() }, body: JSON.stringify(newAccount) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Bank account creation failed");
+      setNewAccount({ name: "", ledgerAccountCode: "", accountNumberMasked: "", ifsc: "" }); await refresh();
+      setMessage("Bank account created");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Bank account creation failed"); }
+    finally { setBusy(false); }
+  };
+  const changePeriod = async (period: Period, action: "close" | "reopen") => {
+    setBusy(true);
+    try {
+      if (!periodReason.trim()) throw new Error("Enter a reason for the period change");
+      const response = await fetch(`/api/v1/periods/${period.periodKey}/${action}`, { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrfToken() }, body: JSON.stringify({ reason: periodReason }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? `Period ${action} failed`);
+      await refresh(); setPeriodReason(""); setMessage(`Period ${period.periodKey} ${action} complete`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : `Period ${action} failed`); }
+    finally { setBusy(false); }
+  };
+  return <div className="space-y-4">
+    <div><h1 className="text-xl font-semibold">Operations</h1><p className="text-sm text-muted-foreground">Audit events and bank statement records for {business.name}.</p></div>
+    {message && <p role="status" className="text-sm">{message}</p>}
+    <SectionCard title="Bank statements" description={`${bank.rows.length} imported rows`}>
+      {bank.accounts.length ? <div className="space-y-3">
+        <div className="space-y-1"><Label htmlFor="bank-account">Bank account</Label><select id="bank-account" className="h-9 w-full rounded-md border bg-background px-2" value={accountId} onChange={(event) => setAccountId(event.target.value)}>{bank.accounts.map((account) => <option key={account.id} value={account.id}>{account.name} {account.accountNumberMasked}</option>)}</select></div>
+        <div className="grid gap-2 sm:grid-cols-2"><div><Label htmlFor="bank-format">CSV format</Label><select id="bank-format" className="h-9 w-full rounded-md border bg-background px-2" value={bankFormat} onChange={(event) => setBankFormat(event.target.value as typeof bankFormat)}>{["hdfc", "icici", "sbi", "axis"].map((format) => <option key={format} value={format}>{format.toUpperCase()}</option>)}</select></div><div><Label htmlFor="bank-csv">Statement CSV</Label><Input id="bank-csv" type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setStatementCsv).catch(() => setMessage("Unable to read CSV file")); }} /></div></div>
+        <div className="space-y-1"><Label htmlFor="statement-rows">Rows JSON</Label><Textarea id="statement-rows" rows={4} value={rowsJson} onChange={(event) => setRowsJson(event.target.value)} placeholder='[{"valueDate":"2026-11-06","reference":"UTR123","amount":"100.00"}]' /></div>
+        <Button disabled={busy} onClick={importRows}>Import rows</Button>
+        <div className="grid gap-2 sm:grid-cols-2"><div><Label htmlFor="match-type">Match target type</Label><select id="match-type" className="h-9 w-full rounded-md border bg-background px-2" value={targetType} onChange={(event) => setTargetType(event.target.value)}>{["RECEIPT", "SETTLEMENT", "BILL_PAYMENT", "JOURNAL"].map((type) => <option key={type}>{type}</option>)}</select></div><div><Label htmlFor="match-id">Target ID</Label><Input id="match-id" value={targetId} onChange={(event) => setTargetId(event.target.value)} /></div></div>
+      </div> : <div className="space-y-2"><p className="text-sm text-muted-foreground">Configure a bank account before importing a statement.</p><div className="grid gap-2 sm:grid-cols-2">{(["name", "ledgerAccountCode", "accountNumberMasked", "ifsc"] as const).map((field) => <div key={field}><Label htmlFor={field}>{field}</Label><Input id={field} value={newAccount[field]} onChange={(event) => setNewAccount((old) => ({ ...old, [field]: event.target.value }))} /></div>)}</div><Button disabled={busy} onClick={createAccount}>Create bank account</Button></div>}
+      <div className="mt-4 space-y-2">{bank.rows.slice(-25).reverse().map((row) => { const suggestion = suggestions.find((item) => item.rowId === row.id); return <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm"><span>{row.valueDate} · {row.reference}{suggestion && <span className="block text-xs text-muted-foreground">Suggested: {suggestion.targetType} · {suggestion.confidence} · {suggestion.reason}</span>}</span><span>{typeof row.amount === "string" ? row.amount : row.amount.paise} · {row.status}</span><span className="flex gap-1">{row.status === "UNMATCHED" ? <><Button size="sm" variant="outline" disabled={busy || (!suggestion && !targetId)} onClick={() => void changeMatch(row, "match", suggestion)}>{suggestion ? "Accept suggestion" : "Match"}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void changeMatch(row, "exclude")}>Exclude</Button></> : row.status === "MATCHED" ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => void changeMatch(row, "unmatch")}>Unmatch</Button> : null}</span></div>; })}</div>
+    </SectionCard>
+    <SectionCard title="Audit log" description={`${audit.length} recorded events`}>
+      <div className="max-h-96 space-y-2 overflow-y-auto">{audit.slice(0, 50).map((row) => <div key={row.id} className="border-b py-2 text-sm"><span className="font-medium">{row.action}</span> · {row.targetType} {row.targetId}<div className="text-xs text-muted-foreground">{row.at} · actor {row.actorId ?? "system"}{row.reason ? ` · ${row.reason}` : ""}</div></div>)}</div>
+      {!audit.length && <p className="text-sm text-muted-foreground">No audit events are available.</p>}
+    </SectionCard>
+    <SectionCard title="Accounting periods" description="Close and reopen with a recorded reason">
+      <div className="mb-3"><Label htmlFor="period-reason">Reason</Label><Input id="period-reason" value={periodReason} onChange={(event) => setPeriodReason(event.target.value)} /></div>
+      <div className="space-y-2">{periods.map((period) => <div key={period.periodKey} className="flex items-center justify-between gap-2 border-b py-2 text-sm"><span>{period.periodKey} · {period.status}</span><Button size="sm" variant="outline" disabled={busy} onClick={() => void changePeriod(period, period.status === "CLOSED" ? "reopen" : "close")}>{period.status === "CLOSED" ? "Reopen" : "Close"}</Button></div>)}</div>
+    </SectionCard>
+  </div>;
 }

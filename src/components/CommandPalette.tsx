@@ -30,7 +30,6 @@ import {
   Download,
   QrCode,
   Link2,
-  ShieldCheck,
   Keyboard,
   Search,
   FileSpreadsheet,
@@ -56,7 +55,6 @@ interface CommandPaletteProps {
   onOpenShortcuts: () => void;
   onOpenSettings: () => void;
   onOpenApi: () => void;
-  onOpenPartner: () => void;
   // Module-level action callbacks (the parent wires these to dialogs).
   onNewInvoice: () => void;
   onNewBill: () => void;
@@ -313,17 +311,6 @@ export function CommandPalette(props: CommandPaletteProps) {
         keywords: "developer rest api keys",
         run: () => {
           props.onOpenApi();
-          props.onOpenChange(false);
-        },
-      },
-      {
-        id: "help.partner",
-        label: t("nav.partner"),
-        icon: ShieldCheck,
-        section: "help",
-        keywords: "ca partner referral distributor",
-        run: () => {
-          props.onOpenPartner();
           props.onOpenChange(false);
         },
       },

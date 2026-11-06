@@ -20,10 +20,16 @@ import { Landmark, FileText, Download, AlertCircle, CheckCircle2, Info } from "l
 export function GST() {
   const state = useStore();
   const [tab, setTab] = useState("gstr1");
+  const downloadReturn = async (kind: "gstr1" | "gstr3b") => {
+    const response = await fetch(`/api/v1/${kind}?period=${state.selectedPeriod}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const payload = (await response.json()).data;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a"); link.href = url; link.download = `${kind}_${state.selectedPeriod}.json`; link.click(); URL.revokeObjectURL(url);
+  };
 
-  // Month scope: October 2026
-  const monthInvoices = state.invoices.filter((i) => i.date.startsWith("2026-10"));
-  const monthBills = state.bills.filter((b) => b.date.startsWith("2026-10"));
+  const monthInvoices = state.invoices.filter((i) => i.status === "posted" && i.date.startsWith(state.selectedPeriod));
+  const monthBills = state.bills.filter((b) => b.date.startsWith(state.selectedPeriod));
 
   // GSTR-1: outward supplies
   const b2b = monthInvoices.filter((i) => i.partySnapshot.gstin);
@@ -482,17 +488,17 @@ export function GST() {
         <div className="flex items-center gap-2 text-sm">
           <AlertCircle className="h-4 w-4 text-warning-foreground" />
           <span className="text-muted-foreground">
-            Snapshot reviewed on {formatDate("2026-10-31")}. Late adjustments produce a new version.
+            Review the tax workpaper before filing. Downloaded JSON reflects the selected period.
           </span>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => void downloadReturn("gstr1")}>
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            GSTR-1 JSON
           </Button>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => void downloadReturn("gstr3b")}>
             <FileText className="h-3.5 w-3.5" />
-            Export PDF
+            GSTR-3B JSON
           </Button>
         </div>
       </div>

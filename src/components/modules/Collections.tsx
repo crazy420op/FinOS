@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
+import { postCommand } from "@/lib/commandClient";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, todayISO, parsePaise } from "@/lib/money";
@@ -39,7 +40,6 @@ import { useToast } from "@/hooks/use-toast";
 
 export function Collections() {
   const state = useStore();
-  const verifyReceipt = useStore((s) => s.verifyReceipt);
   const { toast } = useToast();
   const [remindingId, setRemindingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -55,7 +55,7 @@ export function Collections() {
     try {
       const res = await fetch("/api/v1/reminders/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": "finos_demo_a7b2c9d4e8f1" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
         body: JSON.stringify({ invoiceId, channel: "whatsapp" }),
       });
       const json = await res.json();
@@ -85,12 +85,11 @@ export function Collections() {
       const txnRef = receipt?.providerRef ?? receipt?.number ?? receiptId;
       const res = await fetch("/api/v1/upi-link/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": "finos_demo_a7b2c9d4e8f1" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
         body: JSON.stringify({ txnRef, receiptId }),
       });
       const json = await res.json();
       if (json.data?.verified) {
-        verifyReceipt(receiptId, json.data.upiTxnId);
         toast({
           title: "Payment verified",
           description: `UPI txn ${json.data.upiTxnId} matched receipt ${json.data.receiptNumber}`,
@@ -426,7 +425,6 @@ function ReconRow({ label, count, tone }: { label: string; count: number; tone: 
 
 function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
   const state = useStore();
-  const recordReceipt = useStore((s) => s.recordReceipt);
   const { toast } = useToast();
 
   const customers = state.parties.filter((p) => p.type === "customer" || p.type === "both");
@@ -452,7 +450,7 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
     );
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (!partyId) {
       toast({ title: "Select a customer", variant: "destructive" });
       return;
@@ -465,27 +463,21 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
       toast({ title: "Select at least one invoice to allocate", variant: "destructive" });
       return;
     }
-    if (amountPaise > selectedTotal + 100) {
-      toast({
-        title: "Amount exceeds selected balance",
-        description: `Selected total: ${formatINR(selectedTotal)}`,
-        variant: "destructive",
+    let remaining = amountPaise;
+    const allocations = partyInvoices.filter((inv) => selectedInvoices.includes(inv.id)).flatMap((inv) => {
+      const applied = Math.min(remaining, inv.total - inv.allocated);
+      remaining -= applied;
+      return applied > 0 ? [{ invoiceId: inv.id, amount: (applied / 100).toFixed(2) }] : [];
+    });
+    try {
+      const result = await postCommand<{ receipt: { number: string; amount: number } }>("/api/v1/receipts", {
+        partyId, businessDate: date, amount: (amountPaise / 100).toFixed(2),
+        method: method === "upi" ? "UPI" : method === "cash" ? "CASH" : "BANK_TRANSFER",
+        allocations,
       });
-      return;
-    }
-    const r = recordReceipt({
-      partyId,
-      invoiceIds: selectedInvoices,
-      date,
-      amount: amountPaise,
-      method,
-      providerRef: providerRef.trim() || undefined,
-    });
-    toast({
-      title: `Receipt ${r.number} verified`,
-      description: `${formatINR(r.amount)} allocated to ${selectedInvoices.length} invoice(s)`,
-    });
-    onClose();
+      toast({ title: `Receipt ${result.receipt.number} recorded`, description: `${formatINR(result.receipt.amount)} received` });
+      onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Receipt failed", variant: "destructive" }); }
   }
 
   return (
@@ -616,7 +608,6 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
 
 function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
   const state = useStore();
-  const recordPayment = useStore((s) => s.recordPayment);
   const { toast } = useToast();
 
   const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
@@ -641,7 +632,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
     );
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (!partyId) {
       toast({ title: "Select a supplier", variant: "destructive" });
       return;
@@ -654,18 +645,18 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
       toast({ title: "Select at least one bill", variant: "destructive" });
       return;
     }
-    const p = recordPayment({
-      partyId,
-      billIds: selectedBills,
-      date,
-      amount: amountPaise,
-      method,
+    let remaining = amountPaise;
+    const items = partyBills.filter((bill) => selectedBills.includes(bill.id)).flatMap((bill) => {
+      const applied = Math.min(remaining, bill.total - bill.allocated);
+      remaining -= applied;
+      return applied > 0 ? [{ billId: bill.id, amount: (applied / 100).toFixed(2) }] : [];
     });
-    toast({
-      title: `Payment ${p.number} recorded`,
-      description: `${formatINR(p.amount)} paid to ${state.parties.find((x) => x.id === partyId)?.name}`,
-    });
-    onClose();
+    if (remaining > 0) { toast({ title: "Amount exceeds selected bills", variant: "destructive" }); return; }
+    try {
+      await postCommand("/api/v1/bill-payments", { businessDate: date, method: method === "upi" ? "UPI" : method === "cash" ? "CASH" : "BANK_TRANSFER", items });
+      toast({ title: "Supplier payment recorded", description: `${formatINR(amountPaise)} paid to ${state.parties.find((x) => x.id === partyId)?.name}` });
+      onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Payment failed", variant: "destructive" }); }
   }
 
   return (

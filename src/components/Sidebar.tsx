@@ -15,7 +15,6 @@ import {
   Settings2,
   ShieldCheck,
   Settings,
-  Handshake,
   Code2,
 } from "lucide-react";
 import type { ModuleKey } from "@/lib/types";
@@ -54,7 +53,6 @@ const NAV: {
     group: "operate",
     items: [
       { key: "operations", labelKey: "nav.operations", icon: Settings2 },
-      { key: "partner", labelKey: "nav.partner", icon: Handshake },
       { key: "settings", labelKey: "nav.settings", icon: Settings },
     ],
   },

@@ -246,7 +246,7 @@ function PartyDetailDrawer({
               <div className="space-y-1">
                 {invoices.slice(0, 8).map((inv) => {
                   const balance = inv.total - inv.allocated;
-                  const overdueDays = daysBetween(inv.date, "2026-10-31") - party.creditDays;
+                  const overdueDays = daysBetween(inv.date, new Date().toISOString().slice(0, 10)) - party.creditDays;
                   return (
                     <div key={inv.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm">
                       <div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { accountBalance } from "@/lib/store";
 import { formatINR, formatINRShort, formatDate } from "@/lib/money";
@@ -27,6 +29,13 @@ import { useLocale } from "@/lib/useLocale";
 import { LOCALES, type Locale } from "@/lib/i18n";
 
 export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => void; onOpenPalette?: () => void }) {
+  const router = useRouter();
+  const [session, setSession] = useState<{ user: { name: string; email: string }; role: string } | null>(null);
+  useEffect(() => {
+    void fetch("/api/auth/session", { cache: "no-store" }).then((response) => response.ok ? response.json() : null)
+      .then((body) => setSession(body?.data ?? null)).catch(() => setSession(null));
+  }, []);
+  const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); router.refresh(); };
   const business = useStore((s) => s.business);
   const accounts = useStore((s) => s.accounts);
   const journals = useStore((s) => s.journals);
@@ -76,28 +85,15 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
           <DropdownMenuSeparator />
           <DropdownMenuItem className="gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground text-xs font-semibold">
-              AT
+              {business.name.slice(0, 2).toUpperCase()}
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium">{business.name}</p>
-              <p className="text-xs text-muted-foreground">Active · Pune, MH</p>
+              <p className="text-xs text-muted-foreground">Active</p>
             </div>
             <Badge variant="outline" className="bg-success/10 text-success border-success/20">
-              Owner
+              {session?.role ?? "Member"}
             </Badge>
-          </DropdownMenuItem>
-          <DropdownMenuItem className="gap-2 opacity-60">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-xs font-semibold">
-              MK
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium">Modern Kirana</p>
-              <p className="text-xs text-muted-foreground">Accountant · Mumbai</p>
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-sm text-muted-foreground">
-            + Add workspace
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -153,7 +149,8 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="2026-10">October 2026</SelectItem>
+          <SelectItem value={new Date().toISOString().slice(0, 7)}>{new Date().toLocaleString("en-IN", { month: "long", year: "numeric" })}</SelectItem>
+          {selectedPeriod !== new Date().toISOString().slice(0, 7) && !["2026-09", "2026-08", "2026-07"].includes(selectedPeriod) && <SelectItem value={selectedPeriod}>{selectedPeriod}</SelectItem>}
           <SelectItem value="2026-09">September 2026</SelectItem>
           <SelectItem value="2026-08">August 2026</SelectItem>
           <SelectItem value="2026-07">July 2026</SelectItem>
@@ -172,20 +169,20 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
           <button className="flex items-center gap-2 rounded-md p-1 hover:bg-muted">
             <Avatar className="h-8 w-8">
               <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                RA
+                {session?.user.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() ?? "U"}
               </AvatarFallback>
             </Avatar>
             <div className="hidden text-left sm:block">
-              <p className="text-xs font-medium leading-tight">Rahul Anand</p>
-              <p className="text-[10px] text-muted-foreground leading-tight">Owner</p>
+              <p className="text-xs font-medium leading-tight">{session?.user.name ?? "Account"}</p>
+              <p className="text-[10px] text-muted-foreground leading-tight">{session?.role ?? "Member"}</p>
             </div>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuLabel>
             <div>
-              <p className="text-sm font-medium">Rahul Anand</p>
-              <p className="text-xs text-muted-foreground">rahul@anandtraders.in</p>
+              <p className="text-sm font-medium">{session?.user.name ?? "Account"}</p>
+              <p className="text-xs text-muted-foreground">{session?.user.email ?? ""}</p>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -194,7 +191,7 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
           <DropdownMenuItem>Members & permissions</DropdownMenuItem>
           <DropdownMenuItem>Audit log</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive">Sign out</DropdownMenuItem>
+          <DropdownMenuItem className="text-destructive" onClick={signOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>

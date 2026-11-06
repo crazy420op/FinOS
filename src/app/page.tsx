@@ -15,7 +15,6 @@ import { GST } from "@/components/modules/GST";
 import { Reports } from "@/components/modules/Reports";
 import { Operations } from "@/components/modules/Operations";
 import { Settings } from "@/components/modules/Settings";
-import { PartnerPortal } from "@/components/modules/PartnerPortal";
 import { CommandPalette, useKeyboardChords } from "@/components/CommandPalette";
 import { ShortcutsDialog } from "@/components/ShortcutsDialog";
 import { useToast } from "@/hooks/use-toast";
@@ -146,7 +145,6 @@ export default function Home() {
             {activeModule === "reports" && <Reports />}
             {activeModule === "operations" && <Operations />}
             {activeModule === "settings" && <Settings />}
-            {activeModule === "partner" && <PartnerPortal />}
           </div>
         </main>
         <footer className="mt-auto border-t border-border bg-card px-4 py-3 lg:px-6">
@@ -176,7 +174,6 @@ export default function Home() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenSettings={() => setModule("settings")}
         onOpenApi={() => window.open("/api/docs", "_blank")}
-        onOpenPartner={() => setModule("partner")}
         onNewInvoice={() => {
           setModule("sales");
           bumpTrigger("newInvoice");

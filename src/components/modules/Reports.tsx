@@ -13,8 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Download, BarChart3, AlertTriangle, FileText, Banknote } from "lucide-react";
+import { BarChart3, AlertTriangle, FileText, Banknote } from "lucide-react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -28,7 +27,7 @@ import {
   Line,
 } from "recharts";
 
-const TODAY = "2026-10-31";
+const TODAY = new Date().toISOString().slice(0, 10);
 
 export function Reports() {
   const [tab, setTab] = useState("ar-aging");
@@ -41,10 +40,6 @@ export function Reports() {
             All totals derive from posted journals and drill down to source documents. Background summaries carry a processed-through marker.
           </p>
         </div>
-        <Button variant="outline" size="sm">
-          <Download className="h-3.5 w-3.5" />
-          Export all
-        </Button>
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -78,10 +73,11 @@ function ARAging() {
     "90+": { count: 0, amount: 0, rows: [] },
   };
   for (const inv of state.invoices) {
+    if (inv.status !== "posted") continue;
     const balance = inv.total - inv.allocated;
     if (balance <= 0) continue;
     const party = state.parties.find((p) => p.id === inv.partyId);
-    const dueDate = addDays(inv.date, party?.creditDays ?? 30);
+    const dueDate = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
     const overdue = daysBetween(dueDate, TODAY);
     let bucket: keyof typeof buckets;
     if (overdue <= 0) bucket = "Current";
@@ -156,12 +152,12 @@ function ARAging() {
             </TableHeader>
             <TableBody>
               {state.invoices
-                .filter((i) => i.total - i.allocated > 0)
+                .filter((i) => i.status === "posted" && i.total - i.allocated > 0)
                 .sort((a, b) => a.date.localeCompare(b.date))
                 .map((inv) => {
                   const balance = inv.total - inv.allocated;
                   const party = state.parties.find((p) => p.id === inv.partyId);
-                  const dueDate = addDays(inv.date, party?.creditDays ?? 30);
+                  const dueDate = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
                   const overdue = daysBetween(dueDate, TODAY);
                   const bucket = overdue <= 0 ? "Current" : overdue <= 30 ? "1-30" : overdue <= 60 ? "31-60" : overdue <= 90 ? "61-90" : "90+";
                   return (
@@ -241,7 +237,7 @@ function CashFlow() {
   const days: Record<string, { date: string; inflow: number; outflow: number }> = {};
   for (const j of state.journals) {
     if (j.source === "migration.opening") continue;
-    if (!j.date.startsWith("2026-10")) continue;
+    if (!j.date.startsWith(state.selectedPeriod)) continue;
     if (!days[j.date]) days[j.date] = { date: j.date, inflow: 0, outflow: 0 };
     for (const l of j.lines) {
       // cash/bank credits = outflow; debits = inflow
@@ -312,7 +308,7 @@ function StockReport() {
   });
 
   return (
-    <SectionCard title="Stock valuation report" description="As of 31 October 2026 · moving weighted-average cost" bodyClassName="p-0">
+    <SectionCard title="Stock valuation report" description={`As of ${TODAY} · moving weighted-average cost`} bodyClassName="p-0">
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -437,7 +433,7 @@ function PartyStatement() {
   const party = state.parties.find((p) => p.id === selectedParty);
   if (!party) return <EmptyState icon={FileText} title="No parties" />;
   const opening = party.type === "supplier" ? party.openingPayable : party.openingReceivable;
-  const invoices = state.invoices.filter((i) => i.partyId === selectedParty);
+  const invoices = state.invoices.filter((i) => i.partyId === selectedParty && i.status === "posted");
   const bills = state.bills.filter((b) => b.partyId === selectedParty);
   const receipts = state.receipts.filter((r) => r.partyId === selectedParty);
   const payments = state.payments.filter((p) => p.partyId === selectedParty);
@@ -445,12 +441,12 @@ function PartyStatement() {
   type Row = { date: string; ref: string; type: string; debit: number; credit: number };
   const rows: Row[] = [];
   if (party.type === "customer" || party.type === "both") {
-    if (opening > 0) rows.push({ date: "2026-10-01", ref: "Opening", type: "Opening balance", debit: opening, credit: 0 });
+    if (opening > 0) rows.push({ date: `${state.selectedPeriod}-01`, ref: "Opening", type: "Opening balance", debit: opening, credit: 0 });
     invoices.forEach((i) => rows.push({ date: i.date, ref: i.number, type: "Invoice", debit: i.total, credit: 0 }));
     receipts.forEach((r) => rows.push({ date: r.date, ref: r.number, type: "Receipt", debit: 0, credit: r.amount }));
   }
   if (party.type === "supplier" || party.type === "both") {
-    if (opening > 0) rows.push({ date: "2026-10-01", ref: "Opening", type: "Opening balance", debit: 0, credit: opening });
+    if (opening > 0) rows.push({ date: `${state.selectedPeriod}-01`, ref: "Opening", type: "Opening balance", debit: 0, credit: opening });
     bills.forEach((b) => rows.push({ date: b.date, ref: b.number, type: "Bill", debit: 0, credit: b.total }));
     payments.forEach((p) => rows.push({ date: p.date, ref: p.number, type: "Payment", debit: p.amount, credit: 0 }));
   }

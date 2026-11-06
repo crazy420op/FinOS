@@ -36,7 +36,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, FileText, Trash2, Printer, Share2, Download, ReceiptText, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { BUSINESS } from "@/lib/seed";
+import { postCommand } from "@/lib/commandClient";
 
 interface DraftLine {
   itemId: string;
@@ -60,7 +60,7 @@ export function Sales() {
       if (statusFilter === "all") return true;
       if (statusFilter === "overdue") {
         const party = state.parties.find((p) => p.id === i.partyId);
-        return addDays(i.date, party?.creditDays ?? 30) < "2026-10-31" && i.allocated < i.total;
+        return addDays(i.date, party?.creditDays ?? 30) < todayISO() && i.allocated < i.total;
       }
       if (statusFilter === "unpaid") return i.allocated === 0;
       if (statusFilter === "partial") return i.allocated > 0 && i.allocated < i.total;
@@ -200,7 +200,7 @@ export function Sales() {
                   const balance = inv.total - inv.allocated;
                   const party = state.parties.find((p) => p.id === inv.partyId);
                   const isOverdue =
-                    balance > 0 && addDays(inv.date, party?.creditDays ?? 30) < "2026-10-31";
+                    balance > 0 && addDays(inv.date, party?.creditDays ?? 30) < todayISO();
                   const state2 =
                     balance <= 0 ? "paid" : isOverdue ? "overdue" : inv.allocated > 0 ? "partial" : "unpaid";
                   return (
@@ -258,7 +258,6 @@ export function Sales() {
 
 function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
   const state = useStore();
-  const postInvoice = useStore((s) => s.postInvoice);
   const { toast } = useToast();
   const customers = state.parties.filter(
     (p) => p.type === "customer" || p.type === "both",
@@ -278,7 +277,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
 
   const party = state.parties.find((p) => p.id === partyId);
   const interState =
-    party && party.placeOfSupply.slice(0, 2) !== BUSINESS.placeOfSupply.slice(0, 2);
+    party && party.placeOfSupply.slice(0, 2) !== state.business.placeOfSupply.slice(0, 2);
 
   function addLine() {
     if (!firstItem) return;
@@ -306,7 +305,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
   const igst = computed.reduce((s, l) => s + l.tax.igst, 0);
   const grandTotal = taxable + cgst + sgst + igst;
 
-  function handlePost() {
+  async function handlePost() {
     if (!partyId) {
       toast({ title: "Select a customer", variant: "destructive" });
       return;
@@ -326,12 +325,19 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
       toast({ title: "Lines must have qty and rate", variant: "destructive" });
       return;
     }
-    const inv = postInvoice({ partyId, date, lines: cleanLines, notes: notes.trim() || undefined });
-    toast({
-      title: `Invoice ${inv.number} posted`,
-      description: `${inv.partySnapshot.name} · ${formatINR(inv.total)} · journal balanced`,
-    });
-    onClose();
+    try {
+      const inv = await postCommand<{ invoice: { number: string; partySnapshot: { name: string }; total: number } }>("/api/v1/invoices", {
+        partyId, invoiceDate: date, placeOfSupply: party?.placeOfSupply ?? state.business.placeOfSupply,
+        supplyType: interState ? "INTERSTATE" : "INTRASTATE", notes: notes.trim() || undefined,
+        lines: cleanLines.map((line, index) => {
+          const item = state.items.find((entry) => entry.id === line.itemId)!;
+          return { id: crypto.randomUUID(), itemId: item.id, description: item.name, hsn: item.hsn,
+            quantity: String(line.qty), unit: item.unit, unitPrice: (line.rate / 100).toFixed(2), discountRate: "0" };
+        }),
+      });
+      toast({ title: `Invoice ${inv.invoice.number} posted`, description: `${inv.invoice.partySnapshot.name} · ${formatINR(inv.invoice.total)}` });
+      onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Invoice failed", variant: "destructive" }); }
   }
 
   return (
@@ -536,10 +542,20 @@ function ViewInvoiceDialog({
 
   const handleDownloadPdf = () => {
     window.open(
-      `/api/v1/invoices/${invoice.id}/pdf?api_key=finos_demo_a7b2c9d4e8f1`,
+      `/api/v1/invoices/${invoice.id}/pdf`,
       "_blank",
     );
     toast({ title: "PDF generated", description: `${invoice.number}.pdf opened in a new tab` });
+  };
+
+  const handleCreditNote = async () => {
+    const reason = window.prompt("Reason for the credit note");
+    if (!reason?.trim()) return;
+    if (invoice.lines.some((line) => !line.id)) { toast({ title: "Invoice line IDs are missing", variant: "destructive" }); return; }
+    try {
+      await postCommand(`/api/v1/invoices/${invoice.id}/credit-notes`, { businessDate: todayISO(), reason: reason.trim(), lines: invoice.lines.map((line) => ({ invoiceLineId: line.id, quantity: String(line.qty) })) });
+      toast({ title: "Credit note posted" }); onClose();
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Credit note failed", variant: "destructive" }); }
   };
 
   const handleGenerateIrn = async () => {
@@ -547,7 +563,7 @@ function ViewInvoiceDialog({
     try {
       const res = await fetch("/api/v1/einvoice", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": "finos_demo_a7b2c9d4e8f1" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
         body: JSON.stringify({ invoiceId: invoice.id }),
       });
       const json = await res.json();
@@ -706,6 +722,7 @@ function ViewInvoiceDialog({
             )}
 
             <div className="flex flex-wrap gap-2">
+              {invoice.status === "posted" && <Button variant="outline" size="sm" onClick={() => void handleCreditNote()}>Full credit note</Button>}
               <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
                 <Download className="h-3.5 w-3.5" />
                 PDF (UPI QR)
