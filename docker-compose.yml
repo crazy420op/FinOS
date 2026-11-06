@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: finos-db
+    environment:
+      POSTGRES_USER: finos
+      POSTGRES_PASSWORD: finos
+      POSTGRES_DB: finos
+    ports:
+      - "5432:5432"
+    volumes:
+      - finos_pgdata:/var/lib/postgresql/data
+      # Applied in alphabetical order on first init (001 -> 002).
+      - ./packages/database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finos -d finos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  finos_pgdata:
