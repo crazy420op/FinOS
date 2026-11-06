@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
 import { postCommand } from "@/lib/commandClient";
+import { BankReconciliation } from "@/components/modules/BankReconciliation";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, todayISO, parsePaise } from "@/lib/money";
@@ -326,6 +327,8 @@ export function Collections() {
           </Tabs>
         </SectionCard>
       </div>
+
+      <BankReconciliation />
 
       <SectionCard
         title="Transactions"
