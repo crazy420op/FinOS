@@ -96,7 +96,7 @@ const suite: {
   accountCount?: number;
 } = {};
 
-const MIGRATIONS = ["001_init.sql", "002_app.sql", "003_core_roundtrip.sql"] as const;
+const MIGRATIONS = ["001_init.sql", "002_app.sql", "003_core_roundtrip.sql", "004_auth_api_keys.sql", "005_domain_records.sql", "006_invoice_draft_numbers.sql", "007_app_settings.sql", "008_invoice_irns.sql", "009_disable_demo_role_passwords.sql", "010_identity_role.sql"] as const;
 
 describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
   beforeAll(async () => {
@@ -335,9 +335,10 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
       "stock_movements",
       "unit_conversions",
       "tax_rule_versions",
-      "tax_categories",
       "party_addresses",
       "items",
+      "tax_categories",
+      "parties",
       "bank_accounts",
       "document_series",
       "accounting_periods",

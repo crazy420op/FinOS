@@ -77,6 +77,70 @@ function toInstantRequired(value: unknown): string {
   return (value instanceof Date ? value : new Date(String(value))).toISOString();
 }
 
+function toUuidOrNull(value: string | undefined): string | null {
+  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+    ? value
+    : null;
+}
+
+function encodeRecord(value: unknown): unknown {
+  if (typeof value === "bigint") return { __finos: "bigint", value: value.toString() };
+  if (value && typeof value === "object") {
+    const candidate = value as { paise?: unknown; unscaled?: unknown; scale?: unknown };
+    if (typeof candidate.paise === "bigint") return { __finos: "money", paise: candidate.paise.toString() };
+    if (typeof candidate.unscaled === "bigint" && typeof candidate.scale === "number") return { __finos: "decimal", unscaled: candidate.unscaled.toString(), scale: candidate.scale };
+    if (value instanceof Set) return { __finos: "set", values: [...value].map(encodeRecord) };
+    if (Array.isArray(value)) return value.map(encodeRecord);
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeRecord(item)]));
+  }
+  return value;
+}
+
+function decodeRecord(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decodeRecord);
+  if (!value || typeof value !== "object") return value;
+  const row = value as Record<string, unknown>;
+  if (row.__finos === "bigint") return BigInt(row.value as string);
+  if (row.__finos === "money") return Money.fromPaise(BigInt(row.paise as string));
+  if (row.__finos === "decimal") return Decimal.of(BigInt(row.unscaled as string), Number(row.scale));
+  if (row.__finos === "set") return new Set((row.values as unknown[]).map(decodeRecord));
+  return Object.fromEntries(Object.entries(row).map(([key, item]) => [key, decodeRecord(item)]));
+}
+
+function recordKey(op: string, record: unknown): string {
+  const row = record as { id?: unknown; key?: unknown; reference?: unknown };
+  if (typeof row.id === "string") return row.id;
+  if (typeof row.key === "string") return row.key;
+  if (typeof row.reference === "string") return row.reference;
+  return `${op}:${JSON.stringify(encodeRecord(record))}`;
+}
+
+function upsertById<T extends { id?: string }>(rows: T[], record: T): void {
+  const index = record.id ? rows.findIndex((row) => row.id === record.id) : -1;
+  if (index >= 0) rows[index] = record; else rows.push(record);
+}
+
+function applyDomainRecord(state: MemoryState, op: string, record: unknown): void {
+  switch (op) {
+    case "beneficiary_insert": case "beneficiary_update": upsertById(state.beneficiaries, record as never); break;
+    case "gst_snapshot_insert": case "gst_snapshot_update": upsertById(state.gstSnapshots, record as never); break;
+    case "credit_note_insert": upsertById(state.creditNotes, record as never); break;
+    case "purchase_order_insert": case "purchase_order_update": upsertById(state.purchaseOrders, record as never); break;
+    case "bill_insert": upsertById(state.bills, record as never); break;
+    case "supplier_adjustment_insert": upsertById(state.supplierAdjustments, record as never); break;
+    case "bill_payment_insert": upsertById(state.billPayments, record as never); break;
+    case "purchase_return_insert": upsertById(state.purchaseReturns, record as never); break;
+    case "statement_import_insert": upsertById(state.statementImports, record as never); break;
+    case "statement_row_insert": case "statement_row_update": upsertById(state.statementRows, record as never); break;
+    case "payment_request_insert": case "payment_request_update": upsertById(state.paymentRequests, record as never); break;
+    case "refund_insert": upsertById(state.refunds, record as never); break;
+    case "settlement_insert": upsertById(state.settlements, record as never); break;
+    case "payout_proposal_insert": upsertById(state.payoutProposals, record as never); break;
+    case "payout_attempt_insert": upsertById(state.payoutAttempts, record as never); break;
+    default: throw new Error(`Unsupported domain record op: ${op}`);
+  }
+}
+
 function moneyInJson(value: unknown): Money {
   return Money.fromRupees(String(value));
 }
@@ -618,6 +682,11 @@ export class WorkspaceRepo {
 
       state.taxFacts = await this.hydrateTaxFacts(client, businessId);
 
+      const genericRows = (await client.query(
+        `SELECT op, payload FROM finos.domain_records WHERE business_id = $1`, [businessId],
+      )).rows;
+      for (const row of genericRows) applyDomainRecord(state, row.op as string, decodeRecord(row.payload));
+
       return state;
     });
   }
@@ -778,9 +847,20 @@ export class WorkspaceRepo {
           await this.insertOpeningItem(client, change.record as OpeningItem);
           break;
         default:
-          throw new Error(`Unmapped change op: ${(change as { op: string }).op}`);
+          await this.insertDomainRecord(client, change.op, change.record);
       }
     }
+  }
+
+  private async insertDomainRecord(client: PoolClient, op: string, record: unknown): Promise<void> {
+    const row = record as { businessId?: string };
+    if (!row.businessId) throw new Error(`Domain record ${op} has no businessId`);
+    await client.query(
+      `INSERT INTO finos.domain_records (business_id, op, record_key, payload)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (business_id, op, record_key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()`,
+      [row.businessId, op, recordKey(op, record), JSON.stringify(encodeRecord(record))],
+    );
   }
 
   // ---- write mappers -------------------------------------------------------
@@ -815,7 +895,7 @@ export class WorkspaceRepo {
     await client.query(
       `INSERT INTO finos.journals (id, business_id, source_kind, source_id, source_action, effective_date, period_key, reversal_of, description, created_at, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [j.id, j.businessId, j.source.kind, j.source.id, j.source.action, j.effectiveDate, j.periodKey, j.reversalOf ?? null, j.description, j.createdAt, j.createdBy ?? null],
+      [j.id, j.businessId, j.source.kind, j.source.id, j.source.action, j.effectiveDate, j.periodKey, j.reversalOf ?? null, j.description, j.createdAt, toUuidOrNull(j.createdBy)],
     );
     for (let i = 0; i < j.lines.length; i++) {
       const line = j.lines[i]!;
@@ -997,7 +1077,7 @@ export class WorkspaceRepo {
     await client.query(
       `INSERT INTO finos.audit_events (id, business_id, actor_id, action, target_type, target_id, reason, before, after, at, correlation_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [e.id, e.businessId, e.actorId ?? null, e.action, e.targetType, e.targetId, e.reason ?? null, e.before !== undefined ? JSON.stringify(e.before) : null, e.after !== undefined ? JSON.stringify(e.after) : null, e.at, e.correlationId ?? null],
+      [e.id, e.businessId, toUuidOrNull(e.actorId), e.action, e.targetType, e.targetId, e.reason ?? null, e.before !== undefined ? JSON.stringify(e.before) : null, e.after !== undefined ? JSON.stringify(e.after) : null, e.at, e.correlationId ?? null],
     );
   }
 

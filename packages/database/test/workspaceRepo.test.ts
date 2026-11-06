@@ -145,25 +145,23 @@ describe("WorkspaceRepo.flush (dispatch, no database)", () => {
     expect(queries[0]!.text).toContain("finos.accounts");
   });
 
-  it("throws in strict mode when a change op has no mapper", async () => {
+  it("persists later-phase records through the domain-record mapper", async () => {
     const { client, queries } = recordingClient(() => []);
     const repo = new WorkspaceRepo(fakeDb(client));
-    const bogus = { op: "statement_import_insert", record: { id: "x" } } as unknown as Domain.StoreChange;
-    await expect(repo.flush(client, [bogus])).rejects.toThrow(/Unmapped change op: statement_import_insert/);
-    expect(queries.length).toBe(0);
+    const change = { op: "statement_import_insert", record: { id: "x", businessId: BIZ } } as unknown as Domain.StoreChange;
+    await repo.flush(client, [change]);
+    expect(queries[0]!.text).toContain("finos.domain_records");
   });
 
-  it("flushes changes up to (not after) the failing op", async () => {
+  it("flushes normalized and later-phase records in order", async () => {
     const { client, queries } = recordingClient(() => []);
     const repo = new WorkspaceRepo(fakeDb(client));
-    const bad = { op: "bill_insert", record: { id: "x" } } as unknown as Domain.StoreChange;
-    await expect(
-      repo.flush(client, [
-        { op: "tax_category_insert", record: { id: "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c", businessId: BIZ, name: "GST 18%" } },
-        bad,
-      ]),
-    ).rejects.toThrow(/Unmapped change op: bill_insert/);
-    expect(queries.length).toBe(1);
+    const later = { op: "bill_insert", record: { id: "x", businessId: BIZ } } as unknown as Domain.StoreChange;
+    await repo.flush(client, [
+      { op: "tax_category_insert", record: { id: "1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c", businessId: BIZ, name: "GST 18%" } },
+      later,
+    ]);
+    expect(queries.length).toBe(2);
   });
 });
 
@@ -189,7 +187,6 @@ describe("WorkspaceRepo version guard (fake transaction)", () => {
             return { rows: [], rowCount: 1 };
           }
         }
-        written.length; // mark used
         return { rows: [], rowCount: 0 };
       },
     } as unknown as PoolClient;

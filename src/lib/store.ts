@@ -244,18 +244,18 @@ interface AppState {
 const seed = buildSeed();
 
 export const useStore = create<AppState>((set, get) => ({
-  business: seed.business,
-  accounts: seed.accounts,
-  parties: seed.parties,
-  items: seed.items,
-  invoices: seed.invoices,
-  bills: seed.bills,
-  receipts: seed.receipts,
-  payments: seed.payments,
-  journals: seed.journals,
-  stockMovements: seed.stockMovements,
+  business: { ...seed.business, name: "Workspace", legalName: "Workspace" },
+  accounts: [],
+  parties: [],
+  items: [],
+  invoices: [],
+  bills: [],
+  receipts: [],
+  payments: [],
+  journals: [],
+  stockMovements: [],
   activeModule: "dashboard",
-  selectedPeriod: "2026-10",
+  selectedPeriod: new Date().toISOString().slice(0, 7),
   // Global command-trigger counters — when bumped, modules that subscribe
   // open their respective dialogs (New Invoice, New Receipt, etc.). This
   // lets the command palette trigger module-level dialogs without prop-drilling.

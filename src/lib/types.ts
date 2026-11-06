@@ -35,10 +35,11 @@ export interface Item {
   reorderLevel: number;
 }
 
-export type InvoiceStatus = "draft" | "validated" | "posted";
+export type InvoiceStatus = "draft" | "validated" | "posted" | "cancelled";
 export type CollectionState = "unpaid" | "partial" | "paid" | "overdue";
 
 export interface InvoiceLine {
+  id?: ID;
   itemId: ID;
   description: string;
   hsn: string;
@@ -62,6 +63,7 @@ export interface Invoice {
     placeOfSupply: string;
   };
   date: string; // YYYY-MM-DD
+  dueDate?: string;
   status: InvoiceStatus;
   lines: InvoiceLine[];
   taxable: number;
@@ -83,6 +85,7 @@ export interface Invoice {
 export type BillStatus = "draft" | "posted";
 
 export interface BillLine {
+  id?: ID;
   itemId: ID;
   description: string;
   hsn: string;

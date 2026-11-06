@@ -303,6 +303,7 @@ CREATE TABLE IF NOT EXISTS finos.credit_note_lines (
   business_id   uuid NOT NULL,
   credit_note_id uuid NOT NULL,
   id            uuid NOT NULL,
+  invoice_id    uuid NOT NULL,
   invoice_line_id uuid NOT NULL,
   item_id       uuid,
   description   text NOT NULL,
@@ -315,7 +316,7 @@ CREATE TABLE IF NOT EXISTS finos.credit_note_lines (
   total_paise   bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (business_id, credit_note_id, id),
   FOREIGN KEY (business_id, credit_note_id) REFERENCES finos.credit_notes(business_id, id),
-  FOREIGN KEY (business_id, invoice_line_id) REFERENCES finos.invoice_lines(business_id, invoice_id, id)
+  FOREIGN KEY (business_id, invoice_id, invoice_line_id) REFERENCES finos.invoice_lines(business_id, invoice_id, id)
 );
 
 -- =============================================================================
@@ -410,6 +411,7 @@ CREATE TABLE IF NOT EXISTS finos.purchase_return_lines (
   business_id   uuid NOT NULL,
   return_id     uuid NOT NULL,
   id            uuid NOT NULL,
+  bill_id       uuid NOT NULL,
   bill_line_id  uuid NOT NULL,
   item_id       uuid,
   description   text NOT NULL,
@@ -420,7 +422,7 @@ CREATE TABLE IF NOT EXISTS finos.purchase_return_lines (
   total_paise   bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (business_id, return_id, id),
   FOREIGN KEY (business_id, return_id) REFERENCES finos.purchase_returns(business_id, id),
-  FOREIGN KEY (business_id, bill_line_id) REFERENCES finos.bill_lines(business_id, bill_id, id)
+  FOREIGN KEY (business_id, bill_id, bill_line_id) REFERENCES finos.bill_lines(business_id, bill_id, id)
 );
 
 -- =============================================================================
@@ -601,13 +603,14 @@ CREATE TABLE IF NOT EXISTS finos.statement_rows (
 -- Bank reconciliation matches: one bank movement can be matched only once.
 CREATE TABLE IF NOT EXISTS finos.bank_matches (
   business_id   uuid NOT NULL REFERENCES finos.businesses(id),
+  import_id     uuid NOT NULL,
   row_id        uuid NOT NULL,
   target_type   text NOT NULL CHECK (target_type IN ('SETTLEMENT','BILL_PAYMENT','RECEIPT','JOURNAL')),
   target_id     uuid NOT NULL,
   matched_at    timestamptz NOT NULL DEFAULT now(),
   matched_by    uuid,
   PRIMARY KEY (business_id, row_id),
-  FOREIGN KEY (business_id, row_id) REFERENCES finos.statement_rows(business_id, import_id, id),
+  FOREIGN KEY (business_id, import_id, row_id) REFERENCES finos.statement_rows(business_id, import_id, id),
   UNIQUE (business_id, target_type, target_id)
 );
 
@@ -779,7 +782,7 @@ CREATE TABLE IF NOT EXISTS finos.opening_items (
 -- Platform
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS finos.audit_events (
-  id            uuid NOT NULL DEFAULT gen_random_uuid(),
+  id            text NOT NULL DEFAULT gen_random_uuid()::text,
   business_id   uuid NOT NULL REFERENCES finos.businesses(id),
   actor_id      uuid,
   action        text NOT NULL,
@@ -794,7 +797,7 @@ CREATE TABLE IF NOT EXISTS finos.audit_events (
 );
 
 CREATE TABLE IF NOT EXISTS finos.outbox (
-  id            uuid NOT NULL DEFAULT gen_random_uuid(),
+  id            text NOT NULL DEFAULT gen_random_uuid()::text,
   business_id   uuid NOT NULL REFERENCES finos.businesses(id),
   aggregate_type text NOT NULL,
   aggregate_id  text NOT NULL,
