@@ -1,0 +1,2 @@
+ALTER ROLE finos_app PASSWORD NULL;
+ALTER ROLE finos_migrator PASSWORD NULL;
