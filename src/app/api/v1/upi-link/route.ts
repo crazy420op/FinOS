@@ -3,10 +3,11 @@ import { withAuth, apiError, setCors } from "../_lib";
 import { generateUpiLink } from "@/lib/payments";
 
 export async function POST(req: NextRequest) {
-  return setCors(await withAuth(req, async () => {
+  return setCors(await withAuth(req, async (snapshot) => {
     const body = await req.json().catch(() => ({}));
-    const upiId = body.upi_id ?? "anandtraders@upi";
-    const payeeName = body.payee_name ?? "Anand Traders";
+    const upiId = snapshot.business.upiId;
+    if (!upiId) return apiError(400, "upi_not_configured", "Set the business UPI ID before creating payment links");
+    const payeeName = snapshot.business.legalName || snapshot.business.name;
     const amountPaise = Number(body.amount_paise);
     const txnNote = body.txn_note ?? "";
     const txnRef = body.txn_ref ?? `FINOS-${Date.now()}`;

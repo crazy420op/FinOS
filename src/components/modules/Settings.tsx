@@ -265,6 +265,9 @@ function BusinessProfileTab() {
               onChange={(e) => set("city", e.target.value)}
             />
           </Field>
+          <Field label="UPI ID" htmlFor="biz-upi" hint="Used on invoice payment links and QR codes.">
+            <Input id="biz-upi" value={draft.upiId ?? ""} onChange={(e) => set("upiId", e.target.value.trim())} />
+          </Field>
           <Field label="State" htmlFor="biz-state">
             <Input
               id="biz-state"
@@ -284,12 +287,17 @@ function BusinessProfileTab() {
               className="font-mono"
             />
           </Field>
-          <Field label="Financial year" htmlFor="biz-fy">
-            <Input
-              id="biz-fy"
-              value={draft.fy}
-              onChange={(e) => set("fy", e.target.value)}
-            />
+          <Field label="Financial year starts" htmlFor="biz-fy">
+            <Select value={String(draft.financialYearStartMonth ?? 4)} onValueChange={(value) => set("financialYearStartMonth", Number(value))}>
+              <SelectTrigger id="biz-fy"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
+                  <SelectItem key={month} value={String(month)}>
+                    {new Date(Date.UTC(2026, month - 1, 1)).toLocaleDateString("en-IN", { month: "long", timeZone: "UTC" })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field
             label="Currency"
@@ -1151,59 +1159,26 @@ function ComplianceTab() {
 
 // ====================== Audit & security ======================
 
-// Placeholder audit entries — the store does not yet expose a dedicated
-// `auditLog` slice, so we show representative rows until the audit service is
-// connected. Mirrors the structure (actor · action · target · time) used by
-// the Operations module's derived log.
-const PLACEHOLDER_AUDIT: {
-  id: string;
-  actor: string;
-  action: string;
-  target: string;
-  time: string;
-}[] = [
-  { id: "au_1", actor: "Rahul Anand", action: "auth.login", target: "—", time: "2026-10-31T10:30:00" },
-  { id: "au_2", actor: "Rahul Anand", action: "sales.post", target: "INV-2627-0009", time: "2026-10-31T10:15:00" },
-  { id: "au_3", actor: "Priya Menon", action: "payments.receipt", target: "RCT-2627-0004", time: "2026-10-31T09:48:00" },
-  { id: "au_4", actor: "Rahul Anand", action: "settings.update", target: "invoiceTemplate", time: "2026-10-30T17:22:00" },
-  { id: "au_5", actor: "System", action: "gst.workpaper", target: "GSTR-1 · Oct", time: "2026-10-30T23:00:00" },
-  { id: "au_6", actor: "Priya Menon", action: "purchase.post", target: "BILL-2627-0005", time: "2026-10-30T14:05:00" },
-  { id: "au_7", actor: "Rahul Anand", action: "payments.payout", target: "PMT-2627-0002", time: "2026-10-30T11:40:00" },
-  { id: "au_8", actor: "System", action: "recon.eod", target: "30 Oct 2026", time: "2026-10-30T08:00:00" },
-  { id: "au_9", actor: "Rahul Anand", action: "auth.login", target: "—", time: "2026-10-30T08:02:00" },
-  { id: "au_10", actor: "Priya Menon", action: "inventory.adjust", target: "i_oil_15l", time: "2026-10-29T16:18:00" },
-];
+interface AuditRow { id: string; at: string; actorId?: string; action: string; targetType: string; targetId: string }
 
 function AuditSecurityTab() {
-  const settings = useStore((s) => s.settings);
-  const update = useStore((s) => s.updateSettings);
-  const { toast } = useToast();
-
-  const [draft, setDraft] = useState<SettingsState>(settings);
-  useEffect(() => setDraft(settings), [settings]);
-
-  const dirty = !isEqual(draft, settings);
-
-  function save() {
-    update(draft);
-    toast({ title: "Security settings saved" });
-  }
-  function reset() {
-    setDraft(settings);
-  }
-
-  function set<K extends keyof SettingsState>(
-    key: K,
-    value: SettingsState[K],
-  ) {
-    setDraft((d) => ({ ...d, [key]: value }));
-  }
+  const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [auditError, setAuditError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/v1/audit", { cache: "no-store" }).then(async (response) => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? `Audit request failed (${response.status})`);
+      if (!cancelled) setAudit((body.data as AuditRow[]).slice(-50).reverse());
+    }).catch((error) => { if (!cancelled) setAuditError(error instanceof Error ? error.message : "Unable to load audit log"); });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <div className="space-y-4">
       <SectionCard
         title="Audit log"
-        description="Last 10 workspace events. Placeholder rows — connect the audit service to populate live."
+        description="Recent workspace events from the audit log."
         bodyClassName="p-0"
       >
         <div className="max-h-96 overflow-y-auto scroll-slim">
@@ -1217,20 +1192,21 @@ function AuditSecurityTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {PLACEHOLDER_AUDIT.map((e) => (
+              {audit.map((e) => (
                 <TableRow key={e.id}>
                   <TableCell className="text-xs text-muted-foreground">
-                    {formatTime(e.time)}
+                    {formatTime(e.at)}
                   </TableCell>
-                  <TableCell className="text-sm">{e.actor}</TableCell>
+                  <TableCell className="text-sm">{e.actorId ?? "System"}</TableCell>
                   <TableCell>
                     <Pill tone="neutral">{e.action}</Pill>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    {e.target}
+                    {e.targetType} {e.targetId}
                   </TableCell>
                 </TableRow>
               ))}
+              {audit.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-sm text-muted-foreground">{auditError || "No audit events available"}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
@@ -1238,45 +1214,10 @@ function AuditSecurityTab() {
 
       <SectionCard
         title="Security"
-        description="Session and posting controls for the workspace."
+        description="Current server-enforced session policy."
       >
-        <div className="space-y-4">
-          <Field
-            label="Session timeout"
-            htmlFor="sec-timeout"
-            hint="Idle minutes before the user is signed out."
-          >
-            <div className="flex items-center gap-2">
-              <Input
-                id="sec-timeout"
-                type="number"
-                min={1}
-                max={480}
-                value={draft.sessionTimeoutMins}
-                onChange={(e) =>
-                  set(
-                    "sessionTimeoutMins",
-                    Math.max(1, Number(e.target.value) || 1),
-                  )
-                }
-                className="w-28"
-              />
-              <span className="text-sm text-muted-foreground">minutes</span>
-            </div>
-          </Field>
-
-          <div className="border-t border-border pt-2">
-            <ToggleRow
-              label="Require 2FA for journal postings"
-              description="Manual journal entries need a second factor before they post."
-              checked={draft.require2FA}
-              onCheckedChange={(v) => set("require2FA", v)}
-            />
-          </div>
-        </div>
+        <p className="text-sm">Sessions expire eight hours after sign-in. Two-factor posting is not configured.</p>
       </SectionCard>
-
-      <SaveBar dirty={dirty} onSave={save} onReset={reset} />
     </div>
   );
 }

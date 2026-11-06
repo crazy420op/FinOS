@@ -55,3 +55,7 @@ dev.out.log
 server.log
 # Skills directory
 /skills/
+
+# Backup archives
+/backups/
+*.dump

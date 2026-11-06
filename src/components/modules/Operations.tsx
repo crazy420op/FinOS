@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
 import { BankReconciliation } from "@/components/modules/BankReconciliation";
+import { OpeningBalancesImport } from "@/components/modules/OpeningBalancesImport";
 
 interface AuditRow { id: string; at: string; actorId?: string; action: string; targetType: string; targetId: string; reason?: string }
 interface Period { periodKey: string; status: string }
@@ -50,6 +51,7 @@ export function Operations() {
     <div><h1 className="text-xl font-semibold">Operations</h1><p className="text-sm text-muted-foreground">Banking, audit events, and accounting periods for {business.name}.</p></div>
     {message && <p role="status" className="text-sm">{message}</p>}
     <BankReconciliation />
+    <OpeningBalancesImport />
     <SectionCard title="Audit log" description={`${audit.length} recorded events`}>
       <div className="max-h-96 space-y-2 overflow-y-auto">{audit.slice(0, 50).map((row) => <div key={row.id} className="border-b py-2 text-sm"><span className="font-medium">{row.action}</span> · {row.targetType} {row.targetId}<div className="text-xs text-muted-foreground">{row.at} · actor {row.actorId ?? "system"}{row.reason ? ` · ${row.reason}` : ""}</div></div>)}</div>
       {!audit.length && <p className="text-sm text-muted-foreground">No audit events are available.</p>}

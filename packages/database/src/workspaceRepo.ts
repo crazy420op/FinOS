@@ -61,9 +61,9 @@ function toDecimal(value: unknown, scale = 6): Decimal {
 function toIsoDate(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
   const d = value instanceof Date ? value : new Date(String(value));
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
@@ -624,7 +624,7 @@ export class WorkspaceRepo {
       const invoiceLines = (await client.query(
         `SELECT invoice_id, id, item_id, tax_category_id, description, hsn, quantity, unit, unit_price, discount_rate,
                 taxable_paise, tax_paise, total_paise, cogs_paise, tax_lines
-         FROM finos.invoice_lines WHERE business_id = $1`,
+         FROM finos.invoice_lines WHERE business_id = $1 ORDER BY invoice_id, line_order, id`,
         [businessId],
       )).rows;
       const linesByInvoice = new Map<string, InvoiceLine[]>();
@@ -914,6 +914,7 @@ export class WorkspaceRepo {
        ON CONFLICT (business_id, id) DO UPDATE SET name = EXCLUDED.name, gstin = EXCLUDED.gstin, kind = EXCLUDED.kind, terms = EXCLUDED.terms, active = EXCLUDED.active, version = EXCLUDED.version, updated_at = EXCLUDED.updated_at`,
       [p.id, p.businessId, p.name, p.gstin ?? null, p.kind, p.terms ?? null, p.active, p.version, p.createdAt, p.updatedAt],
     );
+    await client.query(`DELETE FROM finos.party_addresses WHERE business_id = $1 AND party_id = $2`, [p.businessId, p.id]);
     for (const addr of p.addresses) {
       await client.query(
         `INSERT INTO finos.party_addresses (business_id, party_id, line1, line2, city, state_code, pincode)
@@ -1019,11 +1020,11 @@ export class WorkspaceRepo {
         JSON.stringify(inv.journalIds),
       ],
     );
-    for (const line of inv.lines) {
+    await client.query(`DELETE FROM finos.invoice_lines WHERE business_id = $1 AND invoice_id = $2`, [inv.businessId, inv.id]);
+    for (const [lineOrder, line] of inv.lines.entries()) {
       await client.query(
-        `INSERT INTO finos.invoice_lines (business_id, invoice_id, id, item_id, tax_category_id, description, hsn, quantity, unit, unit_price, discount_rate, taxable_paise, tax_paise, total_paise, cogs_paise, tax_lines)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-         ON CONFLICT (business_id, invoice_id, id) DO UPDATE SET item_id = EXCLUDED.item_id, tax_category_id = EXCLUDED.tax_category_id, description = EXCLUDED.description, hsn = EXCLUDED.hsn, quantity = EXCLUDED.quantity, unit = EXCLUDED.unit, unit_price = EXCLUDED.unit_price, discount_rate = EXCLUDED.discount_rate, taxable_paise = EXCLUDED.taxable_paise, tax_paise = EXCLUDED.tax_paise, total_paise = EXCLUDED.total_paise, cogs_paise = EXCLUDED.cogs_paise, tax_lines = EXCLUDED.tax_lines`,
+        `INSERT INTO finos.invoice_lines (business_id, invoice_id, id, item_id, tax_category_id, description, hsn, quantity, unit, unit_price, discount_rate, taxable_paise, tax_paise, total_paise, cogs_paise, tax_lines, line_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
         [
           inv.businessId,
           inv.id,
@@ -1041,6 +1042,7 @@ export class WorkspaceRepo {
           line.lineTotal.paise,
           line.cogs?.paise ?? null,
           JSON.stringify(line.taxLines),
+          lineOrder,
         ],
       );
     }

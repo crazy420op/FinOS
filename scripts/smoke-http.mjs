@@ -54,6 +54,35 @@ const posted = (await invoiceResponse.json()).data.invoice;
 if (posted.status !== "posted") throw new Error("Invoice was not posted");
 console.log(`Invoice posting round-trip OK: ${posted.number}`);
 
+const irnBuyerResponse = await fetch(`${base}/api/v1/parties`, {
+  method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
+  body: JSON.stringify({ name: `IRN Smoke ${crypto.randomUUID().slice(0, 8)}`, kind: "CUSTOMER", gstin: "27AAPFU0939F1ZV",
+    businessDate: "2026-11-05", addresses: [{ line1: "Smoke test", city: "Mumbai", stateCode: "27", pincode: "400001" }] }),
+});
+if (!irnBuyerResponse.ok) throw new Error(`IRN buyer failed: ${irnBuyerResponse.status} ${await irnBuyerResponse.text()}`);
+const irnBuyer = (await irnBuyerResponse.json()).data.party;
+const irnInvoiceResponse = await fetch(`${base}/api/v1/invoices`, {
+  method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
+  body: JSON.stringify({ partyId: irnBuyer.id, invoiceDate: "2026-11-05", placeOfSupply: "27", supplyType: "INTRASTATE",
+    lines: [{ id: crypto.randomUUID(), itemId: item.id, description: item.name, hsn: item.hsn,
+      quantity: "1", unit: item.unit, unitPrice: "100.00", discountRate: "0" }] }),
+});
+if (!irnInvoiceResponse.ok) throw new Error(`IRN invoice failed: ${irnInvoiceResponse.status} ${await irnInvoiceResponse.text()}`);
+const irnInvoice = (await irnInvoiceResponse.json()).data.invoice;
+async function requestIrn() {
+  const response = await fetch(`${base}/api/v1/einvoice`, { method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ invoiceId: irnInvoice.id }) });
+  if (!response.ok) throw new Error(`IRN request failed: ${response.status} ${await response.text()}`);
+  const body = (await response.json()).data;
+  if (!body.ok || !body.response?.Irn || !body.response?.AckNo) throw new Error(`IRN generation failed: ${JSON.stringify(body)}`);
+  return body.response;
+}
+const firstIrn = await requestIrn();
+const secondIrn = await requestIrn();
+if (firstIrn.Irn !== secondIrn.Irn || firstIrn.AckNo !== secondIrn.AckNo) throw new Error("Repeated IRN request changed persisted artifacts");
+const irnState = (await (await fetch(`${base}/api/v1/state`, { headers: { cookie: cookies } })).json()).data;
+if (irnState.invoices.find((row) => row.id === irnInvoice.id)?.irn !== firstIrn.Irn) throw new Error("IRN did not round-trip through state");
+console.log("IRN persistence and idempotent retry OK");
+
 const supplier = latest.parties.find((row) => row.type === "supplier" || row.type === "both");
 if (!supplier) throw new Error("No supplier for bill smoke");
 const billResponse = await fetch(`${base}/api/v1/bills`, {
@@ -123,6 +152,15 @@ async function readStateInvoice(id) {
 const credit = await fetch(`${base}/api/v1/invoices/${posted.id}/credit-notes`, { method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
   body: JSON.stringify({ businessDate: "2026-11-05", reason: "HTTP smoke", lines: creditInvoice.lines.map((line) => ({ invoiceLineId: line.id, quantity: String(line.qty) })) }) });
 if (!credit.ok) throw new Error(`Credit note failed: ${credit.status} ${await credit.text()}`);
+const creditedState = (await (await fetch(`${base}/api/v1/state`, { headers: { cookie: cookies } })).json()).data;
+const creditedInvoice = creditedState.invoices.find((row) => row.id === posted.id);
+if (!creditedState.creditNotes?.some((note) => note.invoiceId === posted.id) || creditedInvoice?.credited !== creditedInvoice?.total) {
+  throw new Error("Credit note did not reduce the invoice balance in the state snapshot");
+}
+const statementResponse = await fetch(`${base}/api/v1/reports/party-statement?partyId=${encodeURIComponent(posted.partyId)}&to=2026-11-30`, { headers: { cookie: cookies } });
+if (!statementResponse.ok) throw new Error(`Party statement failed: ${statementResponse.status} ${await statementResponse.text()}`);
+const statementLines = (await statementResponse.json()).data;
+if (!statementLines.some((line) => line.kind === "CREDIT_NOTE")) throw new Error("Party statement omitted credit-note journal line");
 console.log("Credit note round-trip OK");
 
 const returned = await fetch(`${base}/api/v1/bills/${bill.id}/returns`, { method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },

@@ -12,7 +12,7 @@ export function apiOk(data: unknown, meta?: Record<string, unknown>) { return Ne
 export async function requireAuth(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<RequestAuth> { return authenticateRequest(request, permission, options); }
 export async function requireApiOrSession(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<{ businessId: string; auth?: RequestAuth }> {
   try { const auth = await authenticateRequest(request, permission, options); return { businessId: auth.businessId, auth }; }
-  catch (error) { if (error instanceof AuthError && error.status === 401) return { businessId: (await authenticateApiKey(request)).businessId }; throw error; }
+  catch (error) { if (error instanceof AuthError && error.status === 401) return { businessId: (await authenticateApiKey(request, permission)).businessId }; throw error; }
 }
 export async function withAuth(request: Request, handler: (snapshot: ReturnType<typeof buildUiSnapshot>) => Promise<Response> | Response, permission?: Permission): Promise<Response> {
   try {

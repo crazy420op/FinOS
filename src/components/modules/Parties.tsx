@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useStore, partyReceivable, partyPayable } from "@/lib/store";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, daysBetween } from "@/lib/money";
 import {
@@ -245,7 +246,7 @@ function PartyDetailDrawer({
               </p>
               <div className="space-y-1">
                 {invoices.slice(0, 8).map((inv) => {
-                  const balance = inv.total - inv.allocated;
+                  const balance = invoiceOutstanding(inv);
                   const overdueDays = daysBetween(inv.date, new Date().toISOString().slice(0, 10)) - party.creditDays;
                   return (
                     <div key={inv.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm">

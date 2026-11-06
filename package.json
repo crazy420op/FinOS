@@ -17,7 +17,9 @@
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:smoke": "node --env-file=.env scripts/smoke-http.mjs",
     "auth:seed": "node --env-file=.env scripts/seed-auth.mjs",
-    "api-key:create": "node --env-file=.env scripts/create-api-key.mjs"
+    "api-key:create": "node --env-file=.env scripts/create-api-key.mjs",
+    "db:backup": "node --env-file=.env scripts/backup.mjs",
+    "db:restore:verify": "node --env-file=.env scripts/restore-verify.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

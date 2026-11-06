@@ -72,13 +72,13 @@ const repo = DRY ? null : new WorkspaceRepo(db);
 // domain data) — plain SQL is appropriate here. Everything else is domain.
 if (db) {
   await db.pool.query(
-    `INSERT INTO finos.businesses (id, legal_name, gstin, state_code, name, address, state, place_of_supply, upi_id, invoice_prefix)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `INSERT INTO finos.businesses (id, legal_name, gstin, state_code, name, address, state, place_of_supply, upi_id, invoice_prefix, city)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT (id) DO UPDATE SET legal_name = EXCLUDED.legal_name, gstin = EXCLUDED.gstin,
        state_code = EXCLUDED.state_code, name = EXCLUDED.name, address = EXCLUDED.address,
        state = EXCLUDED.state, place_of_supply = EXCLUDED.place_of_supply,
-       upi_id = EXCLUDED.upi_id, invoice_prefix = EXCLUDED.invoice_prefix`,
-    [BIZ, BIZ_NAME, "27ABCDE1234F1Z5", "27", BIZ_NAME, "14 LBS Marg, Mumbai 400001", "Maharashtra", "27", "anandtraders@hdfcbank", "INV"],
+       upi_id = EXCLUDED.upi_id, invoice_prefix = EXCLUDED.invoice_prefix, city = EXCLUDED.city`,
+    [BIZ, BIZ_NAME, "27AABCA1234F1Z9", "27", BIZ_NAME, "14 LBS Marg, Mumbai 400001", "Maharashtra", "27", "anandtraders@hdfcbank", "INV", "Mumbai"],
   );
   await db.pool.query(
     `INSERT INTO finos.business_state (business_id, version) VALUES ($1, 0)
@@ -149,7 +149,16 @@ for (const slab of slabs) {
 
 const location = inventory.createLocation(BIZ, "Main warehouse");
 
-const gstin = (stateCode, serial) => `${stateCode}${serial}ABCDE1F2K3Z9`.slice(0, 15);
+const gstin = (stateCode, serial) => {
+  const base = `${stateCode}${serial}ABCDE1F2K3Z`;
+  const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let sum = 0;
+  for (let i = 0; i < base.length; i++) {
+    const product = chars.indexOf(base[i]) * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + product % 36;
+  }
+  return base + chars[(36 - sum % 36) % 36];
+};
 const customer1 = parties.create({
   businessId: BIZ,
   name: "Parekh Distributors",

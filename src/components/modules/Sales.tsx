@@ -4,7 +4,7 @@ import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
-import { formatINR, formatDate, formatQty, todayISO, splitTax, parsePaise, daysBetween, addDays } from "@/lib/money";
+import { formatINR, formatDate, formatQty, todayISO, splitTax, parsePaise, daysBetween } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, FileText, Trash2, Printer, Share2, Download, ReceiptText, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { postCommand } from "@/lib/commandClient";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 
 interface DraftLine {
   itemId: string;
@@ -51,6 +52,7 @@ export function Sales() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [viewInvoice, setViewInvoice] = useState<string | null>(null);
+  const [tab, setTab] = useState("invoices");
 
   // Open the create dialog when the command palette / keyboard chord asks.
   useTriggerDialog("newInvoice", useCallback(() => setShowCreate(true), []));
@@ -59,12 +61,11 @@ export function Sales() {
     .filter((i) => {
       if (statusFilter === "all") return true;
       if (statusFilter === "overdue") {
-        const party = state.parties.find((p) => p.id === i.partyId);
-        return addDays(i.date, party?.creditDays ?? 30) < todayISO() && i.allocated < i.total;
+        return Boolean(i.dueDate && i.dueDate < todayISO() && invoiceOutstanding(i) > 0);
       }
-      if (statusFilter === "unpaid") return i.allocated === 0;
-      if (statusFilter === "partial") return i.allocated > 0 && i.allocated < i.total;
-      if (statusFilter === "paid") return i.allocated >= i.total;
+      if (statusFilter === "unpaid") return i.allocated === 0 && (i.credited ?? 0) === 0;
+      if (statusFilter === "partial") return (i.allocated > 0 || (i.credited ?? 0) > 0) && invoiceOutstanding(i) > 0;
+      if (statusFilter === "paid") return invoiceOutstanding(i) === 0;
       return true;
     })
     .filter((i) => {
@@ -77,9 +78,11 @@ export function Sales() {
     })
     .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
 
-  const totalOutstanding = invoices.reduce((s, i) => s + (i.total - i.allocated), 0);
-  const totalBilled = invoices.reduce((s, i) => s + i.total, 0);
-  const totalCollected = invoices.reduce((s, i) => s + i.allocated, 0);
+  const creditNotes = state.creditNotes.slice().sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
+
+  const totalOutstanding = state.invoices.reduce((s, i) => s + invoiceOutstanding(i), 0);
+  const totalBilled = state.invoices.reduce((s, i) => s + i.total, 0);
+  const totalCollected = state.invoices.reduce((s, i) => s + i.allocated, 0);
 
   return (
     <div className="space-y-4">
@@ -105,7 +108,7 @@ export function Sales() {
           </CardHeader>
           <CardContent className="pt-0">
             <p className="text-2xl font-semibold tnum">{formatINR(totalBilled)}</p>
-            <p className="text-xs text-muted-foreground">{invoices.length} invoices</p>
+            <p className="text-xs text-muted-foreground">{state.invoices.length} invoices</p>
           </CardContent>
         </Card>
         <Card>
@@ -134,6 +137,12 @@ export function Sales() {
         </Card>
       </div>
 
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger>
+          <TabsTrigger value="credit-notes">Credit Notes ({creditNotes.length})</TabsTrigger>
+        </TabsList>
+        <TabsContent value="invoices">
       <SectionCard
         title="Invoices"
         description={`${invoices.length} invoice${invoices.length !== 1 ? "s" : ""}`}
@@ -197,12 +206,10 @@ export function Sales() {
               </TableHeader>
               <TableBody>
                 {invoices.map((inv) => {
-                  const balance = inv.total - inv.allocated;
-                  const party = state.parties.find((p) => p.id === inv.partyId);
-                  const isOverdue =
-                    balance > 0 && addDays(inv.date, party?.creditDays ?? 30) < todayISO();
+                  const balance = invoiceOutstanding(inv);
+                  const isOverdue = balance > 0 && Boolean(inv.dueDate && inv.dueDate < todayISO());
                   const state2 =
-                    balance <= 0 ? "paid" : isOverdue ? "overdue" : inv.allocated > 0 ? "partial" : "unpaid";
+                    balance <= 0 ? "paid" : isOverdue ? "overdue" : inv.allocated > 0 || (inv.credited ?? 0) > 0 ? "partial" : "unpaid";
                   return (
                     <TableRow
                       key={inv.id}
@@ -244,12 +251,69 @@ export function Sales() {
           </div>
         )}
       </SectionCard>
+        </TabsContent>
+        <TabsContent value="credit-notes">
+          <SectionCard
+            title="Credit notes"
+            description={`${creditNotes.length} credit note${creditNotes.length !== 1 ? "s" : ""} issued against posted invoices`}
+            bodyClassName="p-0"
+          >
+            {creditNotes.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  icon={ReceiptText}
+                  title="No credit notes yet"
+                  description="Open a posted invoice and choose Issue credit note to reverse all or part of a sale."
+                />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[130px]">Number</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Invoice</TableHead>
+                      <TableHead>Party</TableHead>
+                      <TableHead className="text-right">Taxable</TableHead>
+                      <TableHead className="text-right">Tax</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {creditNotes.map((cn) => (
+                      <TableRow key={cn.id}>
+                        <TableCell className="font-mono text-xs font-medium">{cn.number}</TableCell>
+                        <TableCell className="text-sm">{formatDate(cn.date)}</TableCell>
+                        <TableCell className="font-mono text-xs">{state.invoices.find((invoice) => invoice.id === cn.invoiceId)?.number ?? "—"}</TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {state.parties.find((p) => p.id === cn.partyId)?.name ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-sm tnum">{formatINR(cn.taxable)}</TableCell>
+                        <TableCell className="text-right text-xs tnum text-muted-foreground">{formatINR(cn.tax)}</TableCell>
+                        <TableCell className="text-right text-sm font-semibold tnum text-success">
+                          −{formatINR(cn.total)}
+                        </TableCell>
+                        <TableCell className="max-w-[240px] truncate text-xs text-muted-foreground" title={cn.reason}>
+                          {cn.reason}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </SectionCard>
+        </TabsContent>
+      </Tabs>
 
       {showCreate && <CreateInvoiceDialog onClose={() => setShowCreate(false)} />}
       {viewInvoice && (
         <ViewInvoiceDialog
           invoiceId={viewInvoice}
           onClose={() => setViewInvoice(null)}
+          onCreditPosted={() => setTab("credit-notes")}
         />
       )}
     </div>
@@ -524,18 +588,21 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
 function ViewInvoiceDialog({
   invoiceId,
   onClose,
+  onCreditPosted,
 }: {
   invoiceId: string;
   onClose: () => void;
+  onCreditPosted?: () => void;
 }) {
   const state = useStore();
   const attachIrn = useStore((s) => s.attachIrn);
   const { toast } = useToast();
   const [irnBusy, setIrnBusy] = useState(false);
+  const [showCreditNote, setShowCreditNote] = useState(false);
   const invoice = state.invoices.find((i) => i.id === invoiceId);
   if (!invoice) return null;
   const party = state.parties.find((p) => p.id === invoice.partyId);
-  const balance = invoice.total - invoice.allocated;
+  const balance = invoiceOutstanding(invoice);
   const relatedReceipts = state.receipts.filter((r) => r.invoiceIds.includes(invoice.id));
   const relatedJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "sales.post");
   const cogsJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "sales.cogs");
@@ -548,15 +615,7 @@ function ViewInvoiceDialog({
     toast({ title: "PDF generated", description: `${invoice.number}.pdf opened in a new tab` });
   };
 
-  const handleCreditNote = async () => {
-    const reason = window.prompt("Reason for the credit note");
-    if (!reason?.trim()) return;
-    if (invoice.lines.some((line) => !line.id)) { toast({ title: "Invoice line IDs are missing", variant: "destructive" }); return; }
-    try {
-      await postCommand(`/api/v1/invoices/${invoice.id}/credit-notes`, { businessDate: todayISO(), reason: reason.trim(), lines: invoice.lines.map((line) => ({ invoiceLineId: line.id, quantity: String(line.qty) })) });
-      toast({ title: "Credit note posted" }); onClose();
-    } catch (error) { toast({ title: error instanceof Error ? error.message : "Credit note failed", variant: "destructive" }); }
-  };
+  const handleCreditNote = () => setShowCreditNote(true);
 
   const handleGenerateIrn = async () => {
     setIrnBusy(true);
@@ -592,6 +651,7 @@ function ViewInvoiceDialog({
   };
 
   return (
+    <>
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto scroll-slim">
         <DialogHeader>
@@ -612,7 +672,7 @@ function ViewInvoiceDialog({
                 </div>
               )}
             </div>
-            <StatusBadge status={balance <= 0 ? "paid" : invoice.allocated > 0 ? "partial" : "unpaid"} />
+            <StatusBadge status={balance <= 0 ? "paid" : invoice.allocated > 0 || (invoice.credited ?? 0) > 0 ? "partial" : "unpaid"} />
           </div>
         </DialogHeader>
 
@@ -722,7 +782,12 @@ function ViewInvoiceDialog({
             )}
 
             <div className="flex flex-wrap gap-2">
-              {invoice.status === "posted" && <Button variant="outline" size="sm" onClick={() => void handleCreditNote()}>Full credit note</Button>}
+              {invoice.status === "posted" && (
+                <Button variant="outline" size="sm" onClick={handleCreditNote}>
+                  <ReceiptText className="h-3.5 w-3.5" />
+                  Issue credit note
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
                 <Download className="h-3.5 w-3.5" />
                 PDF (UPI QR)
@@ -732,7 +797,7 @@ function ViewInvoiceDialog({
                   <FileText className="h-3.5 w-3.5 text-success" />
                   E-invoice PDF
                 </Button>
-              ) : (
+              ) : process.env.NODE_ENV !== "production" ? (
                 <Button
                   variant="outline"
                   size="sm"
@@ -741,9 +806,9 @@ function ViewInvoiceDialog({
                   title="Generate IRN via the NIC-compatible simulator"
                 >
                   <FileText className="h-3.5 w-3.5" />
-                  {irnBusy ? "Generating…" : "Generate IRN"}
+                  {irnBusy ? "Generating…" : "Generate test IRN"}
                 </Button>
-              )}
+              ) : null}
               <Button variant="outline" size="sm" onClick={() => window.print()}>
                 <Printer className="h-3.5 w-3.5" />
                 Print
@@ -789,6 +854,223 @@ function ViewInvoiceDialog({
             )}
           </TabsContent>
         </Tabs>
+      </DialogContent>
+    </Dialog>
+    {showCreditNote && (
+      <IssueCreditNoteDialog
+        invoice={invoice}
+        onClose={() => setShowCreditNote(false)}
+        onPosted={() => {
+          setShowCreditNote(false);
+          onClose();
+          // postCommand has already refreshed the store from /api/v1/state,
+          // so the credit-notes tab below renders the just-posted note.
+          onCreditPosted?.();
+        }}
+      />
+    )}
+    </>
+  );
+}
+
+function IssueCreditNoteDialog({
+  invoice,
+  onClose,
+  onPosted,
+}: {
+  invoice: import("@/lib/types").Invoice;
+  onClose: () => void;
+  onPosted: () => void;
+}) {
+  const { toast } = useToast();
+  const priorNotes = useStore((state) => state.creditNotes.filter((note) => note.invoiceId === invoice.id));
+  const remainingByLine = new Map(invoice.lines.filter((line) => line.id).map((line) => [line.id!, Math.max(0, line.qty - priorNotes.flatMap((note) => note.lines).filter((creditedLine) => creditedLine.invoiceLineId === line.id).reduce((sum, creditedLine) => sum + creditedLine.quantity, 0))]));
+  // The domain rejects a credit note dated before its invoice — clamp the default.
+  const [businessDate, setBusinessDate] = useState(() => {
+    const today = todayISO();
+    return today < invoice.date ? invoice.date : today;
+  });
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Stable for the life of this dialog: the server returns the existing note
+  // when the same creditNoteId is retried, so a dropped response or a
+  // double-submit cannot post the same credit note twice.
+  const [creditNoteId] = useState(() => crypto.randomUUID());
+  const [quantities, setQuantities] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const line of invoice.lines) if (line.id) initial[line.id] = String(remainingByLine.get(line.id) ?? line.qty);
+    return initial;
+  });
+
+  // Lines without ids cannot be addressed to the server (it keys on
+  // invoiceLineId) — surface them instead of silently dropping them.
+  const missingIds = invoice.lines.filter((line) => !line.id).length;
+  const rows = invoice.lines
+    .filter((line) => line.id)
+    .map((line) => {
+      const raw = (quantities[line.id!] ?? "").trim();
+      const qty = raw === "" ? 0 : parseFloat(raw);
+      return { line, raw, qty };
+    });
+  const credited = rows.filter((r) => r.qty > 0);
+
+  // Partial quantities: 0 (or blank) means "keep this line on the invoice",
+  // anything between 0 and the invoiced qty credits part of the line.
+  const validationError = (() => {
+    if (!businessDate) return "Select a credit note date";
+    if (businessDate < invoice.date) return "Credit note date cannot precede the invoice date";
+    if (!reason.trim()) return "A reason is required";
+    if (rows.length === 0) return "This invoice has no lines with ids, so no credit note can be issued against it";
+    if (rows.some((r) => Number.isNaN(r.qty))) return "Credit quantities must be numbers";
+    if (rows.some((r) => r.qty < 0)) return "Credit quantities cannot be negative — use 0 to keep a line on the invoice";
+    const over = rows.find((r) => r.qty > (remainingByLine.get(r.line.id!) ?? r.line.qty));
+    if (over) return `Credit quantity for “${over.line.description}” exceeds the remaining quantity`;
+    if (credited.length === 0) return "Credit at least one line — set a quantity above 0";
+    return null;
+  })();
+
+  async function handlePost() {
+    if (validationError) {
+      toast({ title: validationError, variant: "destructive" });
+      return;
+    }
+    setBusy(true);
+    try {
+      // Only the endpoint may create a credit note — no journal is ever built here.
+      // postCommand refreshes the store from /api/v1/state before resolving,
+      // so on success the credit-notes tab shows the authoritative result.
+      const result = await postCommand<{ creditNote: { number: string; totals: { total: string } } }>(
+        `/api/v1/invoices/${invoice.id}/credit-notes`,
+        {
+          businessDate,
+          reason: reason.trim(),
+          creditNoteId,
+          lines: credited.map((r) => ({ invoiceLineId: r.line.id!, quantity: r.raw })),
+        },
+      );
+      toast({
+        title: `Credit note ${result.creditNote.number} posted`,
+        description: `${invoice.number} · ${formatINR(parsePaise(result.creditNote.totals.total))} credited`,
+      });
+      onPosted();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Credit note failed";
+      // The server also rejects when previous credit notes have already
+      // consumed the line — the snapshot carries no per-line credited qty,
+      // so that check can only happen server-side. Point the user at it.
+      const consumed = /exceeds.*available/i.test(message);
+      toast({
+        title: message,
+        description: consumed
+          ? "Previous credit notes may already have consumed part of this line. Reduce the quantity and retry."
+          : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto scroll-slim">
+        <DialogHeader>
+          <DialogTitle>Issue credit note</DialogTitle>
+          <DialogDescription>
+            Crediting reverses sales and output tax in proportion to the quantity you return, on the
+            original invoice&apos;s tax treatment. The server computes taxable value, tax and totals —
+            nothing is recalculated here — then restores stock and posts the reversal journal.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Credit note date</Label>
+            <Input
+              type="date"
+              value={businessDate}
+              min={invoice.date}
+              disabled={busy}
+              onChange={(e) => setBusinessDate(e.target.value)}
+              className="h-9"
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Reason</Label>
+            <Input
+              value={reason}
+              disabled={busy}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. damaged goods returned on line 2"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead className="text-right w-28">Available qty</TableHead>
+                <TableHead className="w-36">Credit qty</TableHead>
+                <TableHead className="text-right w-32">Original total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map(({ line, qty }) => (
+                <TableRow key={line.id}>
+                  <TableCell>
+                    <p className="text-sm font-medium">{line.description}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{line.hsn}</p>
+                    {qty > 0 && qty < (remainingByLine.get(line.id!) ?? line.qty) && (
+                      <Pill tone="info" className="mt-1">Partial credit</Pill>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tnum">{formatQty(remainingByLine.get(line.id!) ?? line.qty)}</TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      step="any"
+                      min={0}
+                      max={remainingByLine.get(line.id!) ?? line.qty}
+                      value={quantities[line.id!] ?? ""}
+                      disabled={busy}
+                      onChange={(e) =>
+                        setQuantities((prev) => ({ ...prev, [line.id!]: e.target.value }))
+                      }
+                      className="h-9 tnum"
+                    />
+                  </TableCell>
+                  <TableCell className="text-right text-sm tnum">
+                    {qty > 0 ? formatINR(line.total) : <span className="text-muted-foreground">—</span>}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <div className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          Lines left at 0 are kept on the invoice. Available quantity excludes prior credit notes.
+          The server checks the remaining quantity again when posting.
+          {missingIds > 0 && (
+            <span className="mt-1 block text-destructive">
+              {missingIds} line{missingIds !== 1 ? "s" : ""} without ids cannot be credited.
+            </span>
+          )}
+        </div>
+
+        {validationError && !busy && (
+          <p className="text-xs font-medium text-destructive">{validationError}</p>
+        )}
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={() => void handlePost()} disabled={busy || validationError !== null}>
+            <ReceiptText className="h-4 w-4" />
+            {busy ? "Posting…" : "Post credit note"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

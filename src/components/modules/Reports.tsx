@@ -1,9 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useStore, accountBalance, partyReceivable, partyPayable } from "@/lib/store";
+import { useMemo, useState } from "react";
+import { useStore } from "@/lib/store";
 import { SectionCard, Pill, EmptyState } from "@/components/fui";
-import { formatINR, formatDate, daysBetween, addDays } from "@/lib/money";
+import { formatINR, formatDate } from "@/lib/money";
+import {
+  bucketLabel,
+  formatWireINR,
+  monthEnd,
+  monthStart,
+  paise,
+  periodLabel,
+  usePeriodOptions,
+  useReport,
+  type WireException,
+  type WirePartyAging,
+  type WirePartyStatementLine,
+  type WireStockRow,
+  type WireGeneralLedgerRow,
+} from "@/lib/client/reports";
 import {
   Table,
   TableBody,
@@ -13,7 +28,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BarChart3, AlertTriangle, FileText, Banknote } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FileText } from "lucide-react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -27,75 +44,150 @@ import {
   Line,
 } from "recharts";
 
-const TODAY = new Date().toISOString().slice(0, 10);
+// ---------------------------------------------------------------------------
+// Shared report plumbing (period selection, loading/error states)
+// ---------------------------------------------------------------------------
+
+const AGING_BUCKETS = ["current", "1-30", "31-60", "61-90", "90+"] as const;
+
+function ReportError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div role="status" className="flex flex-col items-start gap-2">
+      <p className="text-sm text-destructive">Report failed to load: {message}</p>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ReportSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="space-y-2">
+      {Array.from({ length: rows }).map((_, i) => (
+        <Skeleton key={i} className="h-6 w-full" style={{ width: `${95 - i * 7}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function PeriodPicker({ period, onChange }: { period: string; onChange: (period: string) => void }) {
+  const { options, error } = usePeriodOptions(period);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <select
+        value={period}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+        aria-label="Accounting period"
+      >
+        {options.map((o) => (
+          <option key={o.periodKey} value={o.periodKey}>
+            {o.periodKey}
+            {o.status ? ` · ${o.status.toLowerCase()}` : ""}
+            {o.derived ? " · derived" : ""}
+          </option>
+        ))}
+      </select>
+      {error && <span className="text-[10px] text-muted-foreground">{error}</span>}
+    </div>
+  );
+}
+
+const severityPillTone: Record<string, "info" | "warning" | "danger"> = {
+  INFO: "info",
+  WARNING: "warning",
+  CRITICAL: "danger",
+};
+
+// ---------------------------------------------------------------------------
+// Reports module
+// ---------------------------------------------------------------------------
 
 export function Reports() {
+  const state = useStore();
   const [tab, setTab] = useState("ar-aging");
+  const period = state.selectedPeriod;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Reports</h1>
           <p className="text-sm text-muted-foreground">
-            All totals derive from posted journals and drill down to source documents. Background summaries carry a processed-through marker.
+            All figures are served by the ReportService from posted journals. Select an accounting period to scope the reports.
           </p>
         </div>
+        <PeriodPicker period={period} onChange={state.setPeriod} />
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="ar-aging">AR aging</TabsTrigger>
           <TabsTrigger value="ap-aging">AP aging</TabsTrigger>
+          <TabsTrigger value="gl">General ledger</TabsTrigger>
           <TabsTrigger value="cashflow">Cash flow</TabsTrigger>
           <TabsTrigger value="stock">Stock valuation</TabsTrigger>
           <TabsTrigger value="recon">Reconciliation</TabsTrigger>
           <TabsTrigger value="party-statement">Party statement</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="ar-aging"><ARAging /></TabsContent>
-        <TabsContent value="ap-aging"><APAging /></TabsContent>
+        <TabsContent value="ar-aging"><ARAging period={period} /></TabsContent>
+        <TabsContent value="ap-aging"><APAging period={period} /></TabsContent>
+        <TabsContent value="gl"><GeneralLedger period={period} /></TabsContent>
         <TabsContent value="cashflow"><CashFlow /></TabsContent>
         <TabsContent value="stock"><StockReport /></TabsContent>
-        <TabsContent value="recon"><Reconciliation /></TabsContent>
+        <TabsContent value="recon"><Reconciliation period={period} /></TabsContent>
         <TabsContent value="party-statement"><PartyStatement /></TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function ARAging() {
-  const state = useStore();
-  const buckets: Record<string, { count: number; amount: number; rows: typeof state.invoices }> = {
-    Current: { count: 0, amount: 0, rows: [] },
-    "1-30": { count: 0, amount: 0, rows: [] },
-    "31-60": { count: 0, amount: 0, rows: [] },
-    "61-90": { count: 0, amount: 0, rows: [] },
-    "90+": { count: 0, amount: 0, rows: [] },
-  };
-  for (const inv of state.invoices) {
-    if (inv.status !== "posted") continue;
-    const balance = inv.total - inv.allocated;
-    if (balance <= 0) continue;
-    const party = state.parties.find((p) => p.id === inv.partyId);
-    const dueDate = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
-    const overdue = daysBetween(dueDate, TODAY);
-    let bucket: keyof typeof buckets;
-    if (overdue <= 0) bucket = "Current";
-    else if (overdue <= 30) bucket = "1-30";
-    else if (overdue <= 60) bucket = "31-60";
-    else if (overdue <= 90) bucket = "61-90";
-    else bucket = "90+";
-    buckets[bucket].count += 1;
-    buckets[bucket].amount += balance;
-    buckets[bucket].rows.push(inv);
-  }
-  const chartData = Object.entries(buckets).map(([k, v]) => ({ bucket: k, amount: Math.round(v.amount / 100) }));
-  const total = Object.values(buckets).reduce((s, v) => s + v.amount, 0);
+// ---------------------------------------------------------------------------
+// AR / AP aging — GET /api/v1/reports/ar-aging | ap-aging?to=
+// ---------------------------------------------------------------------------
+
+function AgingView({
+  kind,
+  tone,
+  period,
+  detailTone,
+}: {
+  kind: "ar-aging" | "ap-aging";
+  tone: "success" | "destructive";
+  period: string;
+  detailTone: string;
+}) {
+  const asOf = monthEnd(period);
+  const { data, loading, error, reload } = useReport<WirePartyAging[]>(
+    `/api/v1/reports/${kind}?to=${asOf}`,
+  );
+  // Server rows arrive sorted by total outstanding (largest first).
+  const parties = useMemo(() => data ?? [], [data]);
+
+  // Bucket totals are sums of server-provided party rows (view-level only).
+  const chartData = useMemo(
+    () =>
+      AGING_BUCKETS.map((bucket) => ({
+        bucket: bucketLabel(bucket),
+        amount: Math.round(parties.reduce((s, p) => s + paise(p.buckets.find((b) => b.label === bucket)?.amount), 0) / 100),
+      })),
+    [parties],
+  );
+  const total = parties.reduce((s, p) => s + paise(p.total), 0);
+  const totalInBucket = (bucket: string) =>
+    parties.reduce((s, p) => s + paise(p.buckets.find((b) => b.label === bucket)?.amount), 0);
 
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Receivables aging chart" description="Outstanding by bucket (₹)">
+        <SectionCard
+          title={kind === "ar-aging" ? "Receivables aging chart" : "Payables aging chart"}
+          description={`Outstanding by bucket (₹) as of ${formatDate(asOf)}`}
+        >
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -105,139 +197,259 @@ function ARAging() {
                 contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
                 formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Outstanding"]}
               />
-              <Bar dataKey="amount" fill="var(--chart-2)" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="amount" fill={kind === "ar-aging" ? "var(--chart-2)" : "var(--chart-4)"} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </SectionCard>
-        <SectionCard title="Summary" description={`Total outstanding: ${formatINR(total)}`}>
+        <SectionCard title="Summary" description={`Total outstanding by party: ${formatINR(total)}`}>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Bucket</TableHead>
-                <TableHead className="text-right">Invoices</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead className="text-right">%</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {Object.entries(buckets).map(([k, v]) => (
-                <TableRow key={k}>
-                  <TableCell className="text-sm font-medium">{k}</TableCell>
-                  <TableCell className="text-right text-sm tnum">{v.count}</TableCell>
-                  <TableCell className="text-right text-sm tnum">{formatINR(v.amount)}</TableCell>
-                  <TableCell className="text-right text-xs tnum text-muted-foreground">
-                    {((v.amount / (total || 1)) * 100).toFixed(1)}%
-                  </TableCell>
-                </TableRow>
-              ))}
+              {AGING_BUCKETS.map((bucket) => {
+                const amount = totalInBucket(bucket);
+                return (
+                  <TableRow key={bucket}>
+                    <TableCell className="text-sm font-medium">{bucketLabel(bucket)}</TableCell>
+                    <TableCell className="text-right text-sm tnum">{formatINR(amount)}</TableCell>
+                    <TableCell className="text-right text-xs tnum text-muted-foreground">
+                      {((amount / (total || 1)) * 100).toFixed(1)}%
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </SectionCard>
       </div>
 
-      <SectionCard title="Open receivables detail" bodyClassName="p-0">
+      <SectionCard
+        title={kind === "ar-aging" ? "Receivables by party" : "Payables by party"}
+        description={`Aging as of ${formatDate(asOf)} · bucketed by due date`}
+        bodyClassName="p-0"
+      >
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Invoice</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Due date</TableHead>
                 <TableHead>Party</TableHead>
+                {AGING_BUCKETS.map((bucket) => (
+                  <TableHead key={bucket} className="text-right">{bucketLabel(bucket)}</TableHead>
+                ))}
                 <TableHead className="text-right">Total</TableHead>
-                <TableHead className="text-right">Allocated</TableHead>
-                <TableHead className="text-right">Balance</TableHead>
-                <TableHead>Bucket</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {state.invoices
-                .filter((i) => i.status === "posted" && i.total - i.allocated > 0)
-                .sort((a, b) => a.date.localeCompare(b.date))
-                .map((inv) => {
-                  const balance = inv.total - inv.allocated;
-                  const party = state.parties.find((p) => p.id === inv.partyId);
-                  const dueDate = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
-                  const overdue = daysBetween(dueDate, TODAY);
-                  const bucket = overdue <= 0 ? "Current" : overdue <= 30 ? "1-30" : overdue <= 60 ? "31-60" : overdue <= 90 ? "61-90" : "90+";
-                  return (
-                    <TableRow key={inv.id}>
-                      <TableCell className="font-mono text-xs">{inv.number}</TableCell>
-                      <TableCell className="text-sm">{formatDate(inv.date)}</TableCell>
-                      <TableCell className="text-sm">{formatDate(dueDate)}</TableCell>
-                      <TableCell className="text-sm">{party?.name}</TableCell>
-                      <TableCell className="text-right text-sm tnum">{formatINR(inv.total)}</TableCell>
-                      <TableCell className="text-right text-sm tnum text-success">{formatINR(inv.allocated)}</TableCell>
-                      <TableCell className="text-right text-sm tnum font-medium text-warning-foreground">{formatINR(balance)}</TableCell>
-                      <TableCell>
-                        <Pill tone={overdue <= 0 ? "success" : overdue <= 30 ? "warning" : "danger"}>
-                          {bucket}
-                          {overdue > 0 && ` · ${overdue}d`}
-                        </Pill>
+              {loading && (
+                <TableRow>
+                  <TableCell colSpan={AGING_BUCKETS.length + 2}>
+                    <ReportSkeleton />
+                  </TableCell>
+                </TableRow>
+              )}
+              {error && (
+                <TableRow>
+                  <TableCell colSpan={AGING_BUCKETS.length + 2}>
+                    <ReportError message={error} onRetry={reload} />
+                  </TableCell>
+                </TableRow>
+              )}
+              {!loading && !error && !parties.length && (
+                <TableRow>
+                  <TableCell colSpan={AGING_BUCKETS.length + 2}>
+                    <p className="py-6 text-center text-sm text-muted-foreground">Nothing outstanding in this period.</p>
+                  </TableCell>
+                </TableRow>
+              )}
+              {!loading && !error && parties.map((p) => (
+                <TableRow key={p.partyId}>
+                  <TableCell className="text-sm font-medium">{p.partyName}</TableCell>
+                  {AGING_BUCKETS.map((bucket) => {
+                    const amount = paise(p.buckets.find((b) => b.label === bucket)?.amount);
+                    return (
+                      <TableCell key={bucket} className={`text-right text-sm tnum ${amount > 0 ? detailTone : "text-muted-foreground"}`}>
+                        {amount !== 0 ? formatINR(amount) : "—"}
                       </TableCell>
-                    </TableRow>
-                  );
-                })}
+                    );
+                  })}
+                  <TableCell className="text-right text-sm tnum font-medium">{formatWireINR(p.total)}</TableCell>
+                </TableRow>
+              ))}
             </TableBody>
+            {!loading && !error && parties.length > 0 && (
+              <tfoot>
+                <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
+                  <TableCell className="text-sm">Total</TableCell>
+                  {AGING_BUCKETS.map((bucket) => (
+                    <TableCell key={bucket} className="text-right text-sm tnum">{formatINR(totalInBucket(bucket))}</TableCell>
+                  ))}
+                  <TableCell className="text-right text-sm tnum">{formatINR(total)}</TableCell>
+                </TableRow>
+              </tfoot>
+            )}
           </Table>
         </div>
       </SectionCard>
+      <p className="text-[10px] text-muted-foreground">
+        Newest-money buckets first. {tone === "success" ? "Receivable" : "Payable"} balances are authoritative from the server report.
+      </p>
     </div>
   );
 }
 
-function APAging() {
+function ARAging({ period }: { period: string }) {
+  return <AgingView kind="ar-aging" tone="success" detailTone="text-warning-foreground" period={period} />;
+}
+
+function APAging({ period }: { period: string }) {
+  return <AgingView kind="ap-aging" tone="destructive" detailTone="" period={period} />;
+}
+
+// ---------------------------------------------------------------------------
+// General ledger — GET /api/v1/reports/general-ledger?account=&from=&to=
+// ---------------------------------------------------------------------------
+
+function GeneralLedger({ period }: { period: string }) {
   const state = useStore();
+  const from = monthStart(period);
+  const to = monthEnd(period);
+  const accounts = useMemo(
+    () => state.accounts.slice().sort((a, b) => a.code.localeCompare(b.code)),
+    [state.accounts],
+  );
+  const [accountCode, setAccountCode] = useState("");
+  const [page, setPage] = useState(0);
+  const selected = accountCode || accounts[0]?.code || null;
+  const { data, loading, error, reload } = useReport<WireGeneralLedgerRow[]>(
+    selected
+      ? `/api/v1/reports/general-ledger?account=${encodeURIComponent(selected)}&from=${from}&to=${to}`
+      : null,
+  );
+  const rows = (data ?? []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const totalDebit = rows.reduce((s, r) => s + paise(r.debit), 0);
+  const totalCredit = rows.reduce((s, r) => s + paise(r.credit), 0);
+  const closing = rows.length ? paise(rows[rows.length - 1].balance) : 0;
+  const pageCount = Math.max(1, Math.ceil(rows.length / 100));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visibleRows = rows.slice(currentPage * 100, (currentPage + 1) * 100);
+
+  if (!accounts.length) {
+    return (
+      <SectionCard title="General ledger" description="Served by the ReportService">
+        <EmptyState icon={FileText} title="No accounts" description="Load a workspace snapshot to pick a ledger account." />
+      </SectionCard>
+    );
+  }
+
   return (
-    <SectionCard title="Payables aging" description="Outstanding supplier bills" bodyClassName="p-0">
+    <SectionCard
+      title="General ledger"
+      description={`${periodLabel(period)} · running balances are server-provided`}
+      right={
+        <select
+          value={selected ?? ""}
+          onChange={(e) => setAccountCode(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          aria-label="Ledger account"
+        >
+          {accounts.map((a) => (
+            <option key={a.code} value={a.code}>
+              {a.code} · {a.name}
+            </option>
+          ))}
+        </select>
+      }
+      bodyClassName="p-0"
+    >
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Bill</TableHead>
               <TableHead>Date</TableHead>
-              <TableHead>Due date</TableHead>
-              <TableHead>Supplier</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead className="text-right">Allocated</TableHead>
+              <TableHead>Journal</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead className="text-right">Debit</TableHead>
+              <TableHead className="text-right">Credit</TableHead>
               <TableHead className="text-right">Balance</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {state.bills
-              .filter((b) => b.total - b.allocated > 0)
-              .sort((a, b) => a.date.localeCompare(b.date))
-              .map((b) => {
-                const balance = b.total - b.allocated;
-                const party = state.parties.find((p) => p.id === b.partyId);
-                const dueDate = addDays(b.date, party?.creditDays ?? 30);
-                const overdue = daysBetween(dueDate, TODAY);
-                return (
-                  <TableRow key={b.id}>
-                    <TableCell className="font-mono text-xs">{b.number}</TableCell>
-                    <TableCell className="text-sm">{formatDate(b.date)}</TableCell>
-                    <TableCell className="text-sm">{formatDate(dueDate)}</TableCell>
-                    <TableCell className="text-sm">{party?.name}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{formatINR(b.total)}</TableCell>
-                    <TableCell className="text-right text-sm tnum text-success">{formatINR(b.allocated)}</TableCell>
-                    <TableCell className="text-right text-sm tnum font-medium text-destructive">{formatINR(balance)}</TableCell>
-                  </TableRow>
-                );
-              })}
+            {loading && (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <ReportSkeleton />
+                </TableCell>
+              </TableRow>
+            )}
+            {error && (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <ReportError message={error} onRetry={reload} />
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && !rows.length && (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <p className="py-6 text-center text-sm text-muted-foreground">No postings on this account in {periodLabel(period)}.</p>
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && visibleRows.map((r, i) => (
+              <TableRow key={`${r.journalId}-${currentPage * 100 + i}`}>
+                <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
+                <TableCell className="font-mono text-xs">{r.journalId.slice(0, 12)}</TableCell>
+                <TableCell>
+                  <Pill tone="neutral">{r.sourceKind.toLowerCase().replace(/_/g, " ")}</Pill>
+                </TableCell>
+                <TableCell className="text-sm">{r.description}</TableCell>
+                <TableCell className="text-right text-sm tnum">{paise(r.debit) > 0 ? formatWireINR(r.debit) : "—"}</TableCell>
+                <TableCell className="text-right text-sm tnum">{paise(r.credit) > 0 ? formatWireINR(r.credit) : "—"}</TableCell>
+                <TableCell className={`text-right text-sm tnum font-medium ${paise(r.balance) >= 0 ? "" : "text-destructive"}`}>
+                  {formatWireINR(r.balance)}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
+          {!loading && !error && rows.length > 0 && (
+            <tfoot>
+              <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
+                <TableCell colSpan={4} className="text-right text-sm">Totals</TableCell>
+                <TableCell className="text-right text-sm tnum">{formatINR(totalDebit)}</TableCell>
+                <TableCell className="text-right text-sm tnum">{formatINR(totalCredit)}</TableCell>
+                <TableCell className="text-right text-sm tnum">Closing {formatINR(closing)}</TableCell>
+              </TableRow>
+            </tfoot>
+          )}
         </Table>
       </div>
+      {!loading && !error && rows.length > 100 && <div className="flex items-center justify-between border-t p-3 text-sm">
+        <span>Rows {currentPage * 100 + 1}–{Math.min((currentPage + 1) * 100, rows.length)} of {rows.length}</span>
+        <div className="flex gap-2"><Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button><Button size="sm" variant="outline" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
+      </div>}
     </SectionCard>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Cash flow — no dedicated ReportService endpoint yet; kept client-side from
+// the store's posted journals and scoped to the selected period.
+// ---------------------------------------------------------------------------
+
 function CashFlow() {
   const state = useStore();
+  const period = state.selectedPeriod;
   // Build daily cash flow from journals (excluding opening)
   const days: Record<string, { date: string; inflow: number; outflow: number }> = {};
   for (const j of state.journals) {
     if (j.source === "migration.opening") continue;
-    if (!j.date.startsWith(state.selectedPeriod)) continue;
+    if (!j.date.startsWith(period)) continue;
     if (!days[j.date]) days[j.date] = { date: j.date, inflow: 0, outflow: 0 };
     for (const l of j.lines) {
       // cash/bank credits = outflow; debits = inflow
@@ -276,7 +488,7 @@ function CashFlow() {
           <p className={`mt-1 text-xl font-semibold tnum ${net >= 0 ? "text-success" : "text-destructive"}`}>₹{net.toLocaleString("en-IN")}</p>
         </div>
       </div>
-      <SectionCard title="Cash flow (October 2026)" description="Bank + cash movements from posted journals (₹)">
+      <SectionCard title={`Cash flow (${periodLabel(period)})`} description="Bank + cash movements from posted journals (₹)">
         <ResponsiveContainer width="100%" height={280}>
           <LineChart data={data} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -297,163 +509,178 @@ function CashFlow() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Stock valuation — GET /api/v1/reports/stock
+// ---------------------------------------------------------------------------
+
 function StockReport() {
-  const state = useStore();
-  const items = state.items.map((item) => {
-    const movements = state.stockMovements.filter((m) => m.itemId === item.id);
-    const last = movements[movements.length - 1];
-    const qty = last?.runningQty ?? 0;
-    const value = last?.runningValue ?? 0;
-    return { ...item, qty, value, avgCost: qty > 0 ? Math.round(value / qty) : 0 };
-  });
+  const { data, loading, error, reload } = useReport<WireStockRow[]>("/api/v1/reports/stock");
+  const rows = data ?? [];
 
   return (
-    <SectionCard title="Stock valuation report" description={`As of ${TODAY} · moving weighted-average cost`} bodyClassName="p-0">
+    <SectionCard
+      title="Stock valuation report"
+      description="Moving weighted-average cost · served by the ReportService"
+      right={
+        error ? <ReportError message={error} onRetry={reload} /> : loading ? <Skeleton className="h-5 w-24" /> : null
+      }
+      bodyClassName="p-0"
+    >
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>SKU</TableHead>
               <TableHead>Item</TableHead>
-              <TableHead>HSN</TableHead>
+              <TableHead>Location</TableHead>
+              <TableHead>Item ID</TableHead>
               <TableHead className="text-right">Qty</TableHead>
               <TableHead className="text-right">Avg cost</TableHead>
               <TableHead className="text-right">Value</TableHead>
-              <TableHead className="text-right">Sale price</TableHead>
-              <TableHead className="text-right">Sale value</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.map((i) => (
-              <TableRow key={i.id}>
-                <TableCell className="font-mono text-xs">{i.sku}</TableCell>
-                <TableCell className="text-sm font-medium">{i.name}</TableCell>
-                <TableCell className="font-mono text-xs">{i.hsn}</TableCell>
-                <TableCell className="text-right text-sm tnum">{i.qty.toFixed(2)} {i.unit}</TableCell>
-                <TableCell className="text-right text-xs tnum text-muted-foreground">{formatINR(i.avgCost)}</TableCell>
-                <TableCell className="text-right text-sm tnum font-medium">{formatINR(i.value)}</TableCell>
-                <TableCell className="text-right text-xs tnum text-muted-foreground">{formatINR(i.salePrice)}</TableCell>
-                <TableCell className="text-right text-sm tnum">{formatINR(i.qty * i.salePrice)}</TableCell>
+            {loading && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <ReportSkeleton />
+                </TableCell>
+              </TableRow>
+            )}
+            {error && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <ReportError message={error} onRetry={reload} />
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && !rows.length && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <p className="py-6 text-center text-sm text-muted-foreground">No stock on hand for this workspace.</p>
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && rows.map((r, i) => (
+              <TableRow key={`${r.itemId}-${r.locationId}-${i}`}>
+                <TableCell className="text-sm font-medium">{r.itemName ?? r.itemId}</TableCell>
+                <TableCell className="font-mono text-xs">{r.locationId}</TableCell>
+                <TableCell className="font-mono text-xs">{r.itemId}</TableCell>
+                <TableCell className="text-right text-sm tnum">{Number.parseFloat(r.quantity) || 0}</TableCell>
+                <TableCell className="text-right text-xs tnum text-muted-foreground">{formatWireINR(r.averageCost)}</TableCell>
+                <TableCell className="text-right text-sm tnum font-medium">{formatWireINR(r.value)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
-          <tfoot>
-            <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
-              <TableCell colSpan={5} className="text-right text-sm">Total stock value</TableCell>
-              <TableCell className="text-right text-sm tnum">{formatINR(items.reduce((s, i) => s + i.value, 0))}</TableCell>
-              <TableCell />
-              <TableCell className="text-right text-sm tnum">{formatINR(items.reduce((s, i) => s + i.qty * i.salePrice, 0))}</TableCell>
-            </TableRow>
-          </tfoot>
+          {!loading && !error && rows.length > 0 && (
+            <tfoot>
+              <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
+                <TableCell colSpan={5} className="text-right text-sm">Total stock value</TableCell>
+                <TableCell className="text-right text-sm tnum">
+                  {formatINR(rows.reduce((s, r) => s + paise(r.value), 0))}
+                </TableCell>
+              </TableRow>
+            </tfoot>
+          )}
         </Table>
       </div>
     </SectionCard>
   );
 }
 
-function Reconciliation() {
-  const state = useStore();
-  const receivablesBalance = accountBalance(state.accounts, state.journals, "1300");
-  const receivablesDetail = state.parties.reduce((s, p) => s + Math.max(0, partyReceivable(p.id, state)), 0);
-  const payablesBalance = -accountBalance(state.accounts, state.journals, "2100");
-  const payablesDetail = state.parties.reduce((s, p) => s + Math.max(0, partyPayable(p.id, state)), 0);
-  const inventoryBalance = accountBalance(state.accounts, state.journals, "1400");
-  // Inventory detail: sum of final stock value per item, using the latest movement by date.
-  const inventoryDetail = state.items.reduce((s, i) => {
-    const movements = state.stockMovements
-      .filter((m) => m.itemId === i.id)
-      .sort((a, b) => b.date.localeCompare(a.date));
-    const latest = movements[0];
-    return s + (latest?.runningValue ?? 0);
-  }, 0);
+// ---------------------------------------------------------------------------
+// Reconciliation — GET /api/v1/reports/exceptions?to=
+// ---------------------------------------------------------------------------
+
+function Reconciliation({ period }: { period: string }) {
+  const asOf = monthEnd(period);
+  const { data, loading, error, reload } = useReport<WireException[]>(
+    `/api/v1/reports/exceptions?to=${asOf}`,
+  );
+  const rows = data ?? [];
 
   return (
     <SectionCard
-      title="Control account reconciliation"
-      description="Per build plan §5 rule 6: control accounts must reconcile to subledger detail"
+      title="Reconciliation exceptions"
+      description={`Visible control exceptions as of ${formatDate(asOf)} · served by the ReportService`}
+      right={
+        !loading && !error ? (
+          <Pill tone={rows.length === 0 ? "success" : "warning"}>
+            {rows.length === 0 ? "No exceptions" : `${rows.length} open`}
+          </Pill>
+        ) : null
+      }
+      bodyClassName="p-0"
     >
-      <div className="space-y-4">
-        <ReconItem
-          name="Trade Receivables (1300)"
-          control={receivablesBalance}
-          detail={receivablesDetail}
-        />
-        <ReconItem
-          name="Trade Payables (2100)"
-          control={payablesBalance}
-          detail={payablesDetail}
-        />
-        <ReconItem
-          name="Inventory (1400)"
-          control={inventoryBalance}
-          detail={inventoryDetail}
-        />
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Severity</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>Message</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <ReportSkeleton />
+                </TableCell>
+              </TableRow>
+            )}
+            {error && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <ReportError message={error} onRetry={reload} />
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && !rows.length && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    No reconciliation exceptions for the selected period.
+                  </p>
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && rows.map((r, i) => (
+              <TableRow key={`${r.kind}-${r.referenceId ?? i}`}>
+                <TableCell>
+                  <Pill tone={severityPillTone[r.severity] ?? "neutral"}>{r.severity.toLowerCase()}</Pill>
+                </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                  {r.kind.toLowerCase().replace(/_/g, " ")}
+                </TableCell>
+                <TableCell className="text-sm">{r.message}</TableCell>
+                <TableCell className="text-sm">{r.date ? formatDate(r.date) : "—"}</TableCell>
+                <TableCell className="text-right text-sm tnum">{r.amount ? formatWireINR(r.amount) : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
     </SectionCard>
   );
 }
 
-function ReconItem({ name, control, detail }: { name: string; control: number; detail: number }) {
-  const diff = control - detail;
-  const ok = Math.abs(diff) < 1;
-  return (
-    <div className="rounded-lg border border-border p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">{name}</p>
-        {ok ? (
-          <Pill tone="success">Reconciled</Pill>
-        ) : (
-          <Pill tone="danger">Difference {formatINR(Math.abs(diff))}</Pill>
-        )}
-      </div>
-      <div className="mt-3 grid grid-cols-3 gap-4 text-sm">
-        <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Control account</p>
-          <p className="tnum font-semibold">{formatINR(control)}</p>
-        </div>
-        <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Subledger detail</p>
-          <p className="tnum font-semibold">{formatINR(detail)}</p>
-        </div>
-        <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Difference</p>
-          <p className={`tnum font-semibold ${ok ? "text-muted-foreground" : "text-destructive"}`}>
-            {ok ? "—" : formatINR(Math.abs(diff))}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
+// ---------------------------------------------------------------------------
+// Party statement from the server control-account journal lines.
+// ---------------------------------------------------------------------------
 
 function PartyStatement() {
   const state = useStore();
   const [selectedParty, setSelectedParty] = useState(state.parties[0]?.id ?? "");
 
-  const party = state.parties.find((p) => p.id === selectedParty);
-  if (!party) return <EmptyState icon={FileText} title="No parties" />;
-  const opening = party.type === "supplier" ? party.openingPayable : party.openingReceivable;
-  const invoices = state.invoices.filter((i) => i.partyId === selectedParty && i.status === "posted");
-  const bills = state.bills.filter((b) => b.partyId === selectedParty);
-  const receipts = state.receipts.filter((r) => r.partyId === selectedParty);
-  const payments = state.payments.filter((p) => p.partyId === selectedParty);
-
-  type Row = { date: string; ref: string; type: string; debit: number; credit: number };
-  const rows: Row[] = [];
-  if (party.type === "customer" || party.type === "both") {
-    if (opening > 0) rows.push({ date: `${state.selectedPeriod}-01`, ref: "Opening", type: "Opening balance", debit: opening, credit: 0 });
-    invoices.forEach((i) => rows.push({ date: i.date, ref: i.number, type: "Invoice", debit: i.total, credit: 0 }));
-    receipts.forEach((r) => rows.push({ date: r.date, ref: r.number, type: "Receipt", debit: 0, credit: r.amount }));
-  }
-  if (party.type === "supplier" || party.type === "both") {
-    if (opening > 0) rows.push({ date: `${state.selectedPeriod}-01`, ref: "Opening", type: "Opening balance", debit: 0, credit: opening });
-    bills.forEach((b) => rows.push({ date: b.date, ref: b.number, type: "Bill", debit: 0, credit: b.total }));
-    payments.forEach((p) => rows.push({ date: p.date, ref: p.number, type: "Payment", debit: p.amount, credit: 0 }));
-  }
-  rows.sort((a, b) => a.date.localeCompare(b.date));
-  const totalDr = rows.reduce((s, r) => s + r.debit, 0);
-  const totalCr = rows.reduce((s, r) => s + r.credit, 0);
-  const closing = totalDr - totalCr;
+  const partyId = selectedParty || state.parties[0]?.id || "";
+  const { data, loading, error, reload } = useReport<WirePartyStatementLine[]>(partyId ? `/api/v1/reports/party-statement?partyId=${encodeURIComponent(partyId)}&to=${monthEnd(state.selectedPeriod)}` : null);
+  if (!partyId) return <EmptyState icon={FileText} title="No parties" />;
+  const rows = data ?? [];
+  const totalDr = rows.reduce((sum, row) => sum + paise(row.debit), 0);
+  const totalCr = rows.reduce((sum, row) => sum + paise(row.credit), 0);
+  const closing = rows.length ? paise(rows[rows.length - 1].balance) : 0;
 
   return (
     <SectionCard
@@ -461,7 +688,7 @@ function PartyStatement() {
       description="Open item detail linked to the control account"
       right={
         <select
-          value={selectedParty}
+          value={partyId}
           onChange={(e) => setSelectedParty(e.target.value)}
           className="h-9 rounded-md border border-input bg-background px-3 text-sm"
         >
@@ -485,22 +712,19 @@ function PartyStatement() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(() => {
-              let running = 0;
-              return rows.map((r, i) => {
-                running += r.debit - r.credit;
-                return (
+            {loading && <TableRow><TableCell colSpan={6}><ReportSkeleton rows={4} /></TableCell></TableRow>}
+            {error && <TableRow><TableCell colSpan={6}><ReportError message={error} onRetry={reload} /></TableCell></TableRow>}
+            {!loading && !error && rows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">No statement lines for this period.</TableCell></TableRow>}
+            {!loading && !error && rows.map((r, i) => (
                   <TableRow key={i}>
                     <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
-                    <TableCell className="font-mono text-xs">{r.ref}</TableCell>
-                    <TableCell className="text-sm">{r.type}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{r.debit > 0 ? formatINR(r.debit) : "—"}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{r.credit > 0 ? formatINR(r.credit) : "—"}</TableCell>
-                    <TableCell className="text-right text-sm tnum font-medium">{formatINR(running)}</TableCell>
+                    <TableCell className="text-xs">{r.description}</TableCell>
+                    <TableCell className="text-sm">{r.kind}</TableCell>
+                    <TableCell className="text-right text-sm tnum">{paise(r.debit) > 0 ? formatWireINR(r.debit) : "—"}</TableCell>
+                    <TableCell className="text-right text-sm tnum">{paise(r.credit) > 0 ? formatWireINR(r.credit) : "—"}</TableCell>
+                    <TableCell className="text-right text-sm tnum font-medium">{formatWireINR(r.balance)}</TableCell>
                   </TableRow>
-                );
-              });
-            })()}
+            ))}
           </TableBody>
           <tfoot>
             <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">

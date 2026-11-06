@@ -3,6 +3,7 @@
 import { useStore, accountBalance } from "@/lib/store";
 import { KpiCard, SectionCard, StatusBadge, Pill, EmptyState } from "@/components/fui";
 import { formatINR, formatINRShort, formatDate, daysBetween, addDays } from "@/lib/money";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import {
   TrendingUp,
   TrendingDown,
@@ -107,10 +108,11 @@ export function Dashboard() {
   ].filter((d) => d.value > 0);
 
   const today = new Date().toISOString().slice(0, 10);
+  const periodLabel = new Date(`${state.selectedPeriod}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
   const agingBuckets = { current: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
   for (const inv of invoices) {
     if (inv.status !== "posted") continue;
-    const due = inv.total - inv.allocated;
+    const due = invoiceOutstanding(inv);
     if (due <= 0) continue;
     const party = state.parties.find((p) => p.id === inv.partyId);
     const dueIso = inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30);
@@ -136,7 +138,7 @@ export function Dashboard() {
 
   const overdueInvoices = invoices.filter((inv) => {
     if (inv.status !== "posted") return false;
-    const due = inv.total - inv.allocated;
+    const due = invoiceOutstanding(inv);
     if (due <= 0) return false;
     const party = state.parties.find((p) => p.id === inv.partyId);
     return (inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30)) < today;
@@ -147,10 +149,10 @@ export function Dashboard() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Welcome back, Rahul
+            {state.business.name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {state.business.name} · {state.business.fy} · October 2026
+            {state.business.fy} · {periodLabel}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -212,7 +214,7 @@ export function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-3">
         <SectionCard
           title="Sales vs collections"
-          description="Daily for October 2026 (₹)"
+          description={`Daily for ${periodLabel} (₹)`}
           className="lg:col-span-2"
           bodyClassName="p-2"
         >
@@ -328,7 +330,7 @@ export function Dashboard() {
           </ResponsiveContainer>
         </SectionCard>
 
-        <SectionCard title="Top items by sales" description="Taxable value, October 2026">
+        <SectionCard title="Top items by sales" description={`Taxable value, ${periodLabel}`}>
           <div className="space-y-3">
             {topItems.length === 0 ? (
               <EmptyState icon={Package} title="No sales yet" />
@@ -424,7 +426,7 @@ export function Dashboard() {
                 tone="danger"
                 title={`${overdueInvoices.length} overdue invoice${overdueInvoices.length > 1 ? "s" : ""}`}
                 description={
-                  formatINR(overdueInvoices.reduce((s, i) => s + (i.total - i.allocated), 0)) +
+                  formatINR(overdueInvoices.reduce((s, i) => s + invoiceOutstanding(i), 0)) +
                   " past due"
                 }
                 onClick={() => setModule("collections")}

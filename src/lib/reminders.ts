@@ -7,6 +7,7 @@
 
 import type { Business, Invoice, Party } from "./types";
 import { formatINR } from "./money";
+import { invoiceOutstanding } from "./invoiceBalance";
 
 export type ReminderChannel = "whatsapp" | "sms" | "email";
 
@@ -166,12 +167,12 @@ export function buildReminderQueue(args: {
 
   for (const inv of invoices) {
     if (inv.status !== "posted") continue;
-    if (inv.allocated >= inv.total) continue;
+    const outstanding = invoiceOutstanding(inv);
+    if (outstanding <= 0) continue;
     const party = partyById.get(inv.partyId);
     if (!party || !party.phone) continue;
 
-    // Compute due date (invoice date + party's credit days)
-    const dueDate = addDays(inv.date, party.creditDays);
+    const dueDate = inv.dueDate ?? inv.date;
     const diff = daysBetween(today, dueDate); // negative = overdue
 
     // Pick the right template
@@ -186,8 +187,8 @@ export function buildReminderQueue(args: {
     }
     if (!template) continue;
 
-    const amount = formatINR(inv.total - inv.allocated);
-    const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(business.name)}&am=${((inv.total - inv.allocated) / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}`;
+    const amount = formatINR(outstanding);
+    const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(business.name)}&am=${(outstanding / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}`;
 
     const vars = {
       name: party.name,

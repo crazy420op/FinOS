@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useStore, accountBalance } from "@/lib/store";
-import { SectionCard, StatusBadge, Pill } from "@/components/fui";
-import { formatINR, formatDate } from "@/lib/money";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "@/lib/store";
+import { SectionCard, Pill } from "@/components/fui";
+import { formatINR, formatDate, formatDateTime } from "@/lib/money";
 import {
   Table,
   TableBody,
@@ -15,94 +15,353 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Landmark, FileText, Download, AlertCircle, CheckCircle2, Info } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  createGstSnapshot,
+  fetchGstRegister,
+  fetchGstSnapshots,
+  fetchGstSummary,
+  fetchPeriods,
+  fetchPortalReturn,
+  gstrDueDate,
+  paiseFromMoney,
+  periodLabel,
+  reviewGstSnapshot,
+  taxRatePercent,
+  type GstPeriod,
+  type GstRegister,
+  type GstRegisterRow,
+  type GstSnapshot,
+  type GstSnapshotKind,
+  type GstSummary,
+  type GstTaxBucket,
+} from "@/lib/client/gst";
+import { FileText, Download, AlertCircle, CheckCircle2, Info, Camera } from "lucide-react";
+
+const SNAPSHOT_KIND_LABEL: Record<GstSnapshotKind, string> = {
+  GSTR1: "GSTR-1",
+  GSTR3B: "GSTR-3B",
+};
+
+const FALLBACK_LIMITATIONS = [
+  "Preparation only; filing and portal submission remain outside R1.",
+  "Input tax is recorded, not assessed for eligibility or matched to GSTR-2B.",
+  "A purchase invoice alone does not establish final input-tax credit entitlement.",
+];
+
+interface HsnRow {
+  hsn: string;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  cess: number;
+  rates: number[];
+}
+
+interface HsnAccumulator {
+  hsn: string;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  cess: number;
+  rates: Set<number>;
+}
+
+function bucketTax(buckets: GstTaxBucket[], component: string): number {
+  return buckets
+    .filter((bucket) => bucket.component === component)
+    .reduce((sum, bucket) => sum + paiseFromMoney(bucket.taxAmount), 0);
+}
+
+function rowTax(row: GstRegisterRow, component: string): number {
+  return row.taxLines
+    .filter((line) => line.component === component)
+    .reduce((sum, line) => sum + paiseFromMoney(line.amount), 0);
+}
+
+function buildHsnSummary(register: GstRegister | null): HsnRow[] {
+  if (!register) return [];
+  const byHsn = new Map<string, HsnAccumulator>();
+  for (const row of register.rows) {
+    const key = row.hsn || "—";
+    const entry = byHsn.get(key) ?? {
+      hsn: key,
+      taxable: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      cess: 0,
+      rates: new Set<number>(),
+    };
+    entry.taxable += paiseFromMoney(row.taxableValue);
+    entry.cgst += rowTax(row, "CGST");
+    entry.sgst += rowTax(row, "SGST");
+    entry.igst += rowTax(row, "IGST");
+    entry.cess += rowTax(row, "CESS");
+    // HSN rates are stated as the combined rate for the line (CGST + SGST or
+    // IGST), so sum the component rates instead of listing each component.
+    const combinedRate = row.taxLines.reduce(
+      (total, line) => total + taxRatePercent(line.rate),
+      0,
+    );
+    if (combinedRate > 0) entry.rates.add(Number(combinedRate.toFixed(2)));
+    byHsn.set(key, entry);
+  }
+  return Array.from(byHsn.values())
+    .map((entry): HsnRow => ({
+      hsn: entry.hsn,
+      taxable: entry.taxable,
+      cgst: entry.cgst,
+      sgst: entry.sgst,
+      igst: entry.igst,
+      cess: entry.cess,
+      rates: Array.from(entry.rates).sort((a, b) => a - b),
+    }))
+    .sort((a, b) => a.hsn.localeCompare(b.hsn));
+}
 
 export function GST() {
-  const state = useStore();
+  const selectedPeriod = useStore((state) => state.selectedPeriod);
+  const setSelectedPeriod = useStore((state) => state.setPeriod);
   const [tab, setTab] = useState("gstr1");
-  const downloadReturn = async (kind: "gstr1" | "gstr3b") => {
-    const response = await fetch(`/api/v1/${kind}?period=${state.selectedPeriod}`, { cache: "no-store" });
-    if (!response.ok) return;
-    const payload = (await response.json()).data;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a"); link.href = url; link.download = `${kind}_${state.selectedPeriod}.json`; link.click(); URL.revokeObjectURL(url);
+  const [period, setPeriod] = useState(selectedPeriod);
+  const [periods, setPeriods] = useState<GstPeriod[]>([]);
+  const [register, setRegister] = useState<GstRegister | null>(null);
+  const [summary, setSummary] = useState<GstSummary | null>(null);
+  const [snapshots, setSnapshots] = useState<GstSnapshot[]>([]);
+  const [snapshotKind, setSnapshotKind] = useState<GstSnapshotKind>("GSTR3B");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const requestId = useRef(0);
+  const resolvedPeriods = useRef(false);
+
+  useEffect(() => {
+    setPeriod(selectedPeriod);
+  }, [selectedPeriod]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPeriods()
+      .then((rows) => {
+        if (!cancelled) setPeriods(rows);
+      })
+      .catch(() => {
+        // Periods are only a selector convenience; the selected/store period is
+        // a safe fallback when the list is unavailable or empty.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (resolvedPeriods.current || periods.length === 0) return;
+    resolvedPeriods.current = true;
+    if (periods.some((entry) => entry.periodKey === period)) return;
+    const latest = periods.map((entry) => entry.periodKey).sort((a, b) => b.localeCompare(a))[0];
+    if (latest) {
+      setPeriod(latest);
+      setSelectedPeriod(latest);
+    }
+  }, [period, periods, setSelectedPeriod]);
+
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setError("");
+    try {
+      const [registerData, summaryData, snapshotData] = await Promise.all([
+        fetchGstRegister(period),
+        fetchGstSummary(period),
+        fetchGstSnapshots(period),
+      ]);
+      if (id !== requestId.current) return;
+      setRegister(registerData);
+      setSummary(summaryData);
+      setSnapshots(snapshotData);
+    } catch (cause) {
+      if (id !== requestId.current) return;
+      setRegister(null);
+      setSummary(null);
+      setSnapshots([]);
+      setError(cause instanceof Error ? cause.message : "Unable to load GST workpapers");
+    } finally {
+      if (id === requestId.current) setLoading(false);
+    }
+  }, [period]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const changePeriod = (next: string) => {
+    setPeriod(next);
+    setSelectedPeriod(next);
+    setError("");
+    setNotice("");
   };
 
-  const monthInvoices = state.invoices.filter((i) => i.status === "posted" && i.date.startsWith(state.selectedPeriod));
-  const monthBills = state.bills.filter((b) => b.date.startsWith(state.selectedPeriod));
-
-  // GSTR-1: outward supplies
-  const b2b = monthInvoices.filter((i) => i.partySnapshot.gstin);
-  const b2c = monthInvoices.filter((i) => !i.partySnapshot.gstin);
-
-  // Output tax totals
-  const outputCgst = monthInvoices.reduce((s, i) => s + i.cgst, 0);
-  const outputSgst = monthInvoices.reduce((s, i) => s + i.sgst, 0);
-  const outputIgst = monthInvoices.reduce((s, i) => s + i.igst, 0);
-  const outputTotal = outputCgst + outputSgst + outputIgst;
-  const taxableOutward = monthInvoices.reduce((s, i) => s + i.taxable, 0);
-
-  // Input tax (from purchases)
-  const inputCgst = monthBills.reduce((s, b) => s + b.cgst, 0);
-  const inputSgst = monthBills.reduce((s, b) => s + b.sgst, 0);
-  const inputIgst = monthBills.reduce((s, b) => s + b.igst, 0);
-  const inputTotal = inputCgst + inputSgst + inputIgst;
-  const taxableInward = monthBills.reduce((s, b) => s + b.taxable, 0);
-
-  // HSN summary
-  const hsnMap: Record<string, { description: string; qty: number; taxable: number; cgst: number; sgst: number; igst: number; rate: number }> = {};
-  for (const inv of monthInvoices) {
-    for (const l of inv.lines) {
-      const key = `${l.hsn}-${l.taxRate}`;
-      if (!hsnMap[key]) {
-        const item = state.items.find((i) => i.id === l.itemId);
-        hsnMap[key] = {
-          description: item?.name ?? l.description,
-          qty: 0,
-          taxable: 0,
-          cgst: 0,
-          sgst: 0,
-          igst: 0,
-          rate: l.taxRate,
-        };
-      }
-      hsnMap[key].qty += l.qty;
-      hsnMap[key].taxable += l.taxable;
-      hsnMap[key].cgst += l.cgst;
-      hsnMap[key].sgst += l.sgst;
-      hsnMap[key].igst += l.igst;
+  const handleCreateSnapshot = async () => {
+    setBusy("create");
+    setError("");
+    setNotice("");
+    try {
+      const { snapshot } = await createGstSnapshot({ kind: snapshotKind, period });
+      const refreshedSnapshots = await fetchGstSnapshots(period);
+      setSnapshots(refreshedSnapshots);
+      setNotice(
+        `${SNAPSHOT_KIND_LABEL[snapshot.kind]} snapshot ${snapshot.id} created for ${periodLabel(snapshot.periodKey)} (${snapshot.status}).`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create the GST snapshot");
+    } finally {
+      setBusy(null);
     }
-  }
-  const hsnSummary = Object.entries(hsnMap).map(([key, v]) => ({
-    hsn: key.split("-")[0],
-    ...v,
-  }));
+  };
 
-  // Net tax payable
-  const netPayable = Math.max(0, outputTotal - inputTotal);
+  const handleReviewSnapshot = async (id: string) => {
+    setBusy(id);
+    setError("");
+    setNotice("");
+    try {
+      const { snapshot } = await reviewGstSnapshot(id);
+      const refreshedSnapshots = await fetchGstSnapshots(period);
+      setSnapshots(refreshedSnapshots);
+      setNotice(
+        `Snapshot ${snapshot.id} approved for ${periodLabel(snapshot.periodKey)} by ${snapshot.reviewedBy ?? "the reviewer"}.`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to review the GST snapshot");
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  // Control account balances
-  const outputCgstBalance = accountBalance(state.accounts, state.journals, "2200");
-  const outputSgstBalance = accountBalance(state.accounts, state.journals, "2201");
-  const outputIgstBalance = accountBalance(state.accounts, state.journals, "2202");
-  const inputCgstBalance = accountBalance(state.accounts, state.journals, "1500");
-  const inputSgstBalance = accountBalance(state.accounts, state.journals, "1501");
-  const inputIgstBalance = accountBalance(state.accounts, state.journals, "1502");
+  const downloadReturn = async (kind: "gstr1" | "gstr3b") => {
+    setError("");
+    setNotice("");
+    try {
+      const payload = await fetchPortalReturn(kind, period);
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${kind}_${period}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setNotice(`${kind.toUpperCase()} portal JSON exported for ${periodLabel(period)}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Unable to export ${kind.toUpperCase()}`);
+    }
+  };
+
+  const periodOptions = useMemo(() => {
+    const byKey = new Map(periods.map((entry) => [entry.periodKey, entry]));
+    if (!byKey.has(period)) {
+      byKey.set(period, { periodKey: period, financialYear: "", status: "OPEN" });
+    }
+    return Array.from(byKey.values()).sort((a, b) => b.periodKey.localeCompare(a.periodKey));
+  }, [periods, period]);
+
+  const b2b = useMemo(
+    () => register?.rows.filter((row) => Boolean(row.partyGstin)) ?? [],
+    [register],
+  );
+  const b2c = useMemo(
+    () => register?.rows.filter((row) => !row.partyGstin) ?? [],
+    [register],
+  );
+  const hsnSummary = useMemo(() => buildHsnSummary(register), [register]);
+
+  // Authoritative GST figures come from the GstSummary endpoint. Bucket
+  // component splits are server buckets; the client only groups them for the
+  // existing return-table layout.
+  const outputCgst = summary ? bucketTax(summary.outwardBuckets, "CGST") : 0;
+  const outputSgst = summary ? bucketTax(summary.outwardBuckets, "SGST") : 0;
+  const outputIgst = summary ? bucketTax(summary.outwardBuckets, "IGST") : 0;
+  const outputCess = summary ? bucketTax(summary.outwardBuckets, "CESS") : 0;
+  const outputTotal = summary ? paiseFromMoney(summary.outwardTax) : 0;
+  const taxableOutward = summary ? paiseFromMoney(summary.outwardTaxableValue) : 0;
+
+  const inputCgst = summary ? bucketTax(summary.inputBuckets, "CGST") : 0;
+  const inputSgst = summary ? bucketTax(summary.inputBuckets, "SGST") : 0;
+  const inputIgst = summary ? bucketTax(summary.inputBuckets, "IGST") : 0;
+  const inputTotal = summary ? paiseFromMoney(summary.inputTax) : 0;
+  const taxableInward = summary ? paiseFromMoney(summary.inputTaxableValue) : 0;
+
+  const netPayable = summary ? paiseFromMoney(summary.netTaxPayable) : 0;
+
+  const registerTaxable = register ? paiseFromMoney(register.taxableValue) : 0;
+  const registerTax = register ? paiseFromMoney(register.taxAmount) : 0;
+  const registerCgst = register ? bucketTax(register.buckets, "CGST") : 0;
+  const registerSgst = register ? bucketTax(register.buckets, "SGST") : 0;
+  const registerIgst = register ? bucketTax(register.buckets, "IGST") : 0;
+
+  const b2bTaxable = b2b.reduce((sum, row) => sum + paiseFromMoney(row.taxableValue), 0);
+  const b2bCgst = b2b.reduce((sum, row) => sum + rowTax(row, "CGST"), 0);
+  const b2bSgst = b2b.reduce((sum, row) => sum + rowTax(row, "SGST"), 0);
+  const b2bIgst = b2b.reduce((sum, row) => sum + rowTax(row, "IGST"), 0);
+  const b2bTotal = b2b.reduce((sum, row) => sum + paiseFromMoney(row.documentTotal), 0);
+
+  const reconciliation = summary?.reconciliation;
+  const outputWorkpaper = reconciliation ? paiseFromMoney(reconciliation.outputTaxWorkpaper) : 0;
+  const outputLedger = reconciliation ? paiseFromMoney(reconciliation.outputTaxLedger) : 0;
+  const outputVariance = reconciliation ? paiseFromMoney(reconciliation.outputVariance) : 0;
+  const inputWorkpaper = reconciliation ? paiseFromMoney(reconciliation.inputTaxWorkpaper) : 0;
+  const inputLedger = reconciliation ? paiseFromMoney(reconciliation.inputTaxLedger) : 0;
+  const inputVariance = reconciliation ? paiseFromMoney(reconciliation.inputVariance) : 0;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">GST</h1>
           <p className="text-sm text-muted-foreground">
             Preparation workpapers for GSTR-1 and GSTR-3B. Each total drills into source documents. Filing and portal submission remain outside R1.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Pill tone="info">Period: October 2026</Pill>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={period} onValueChange={changePeriod}>
+            <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="GST period">
+              <SelectValue placeholder="Select period" />
+            </SelectTrigger>
+            <SelectContent>
+              {periodOptions.map((entry) => (
+                <SelectItem key={entry.periodKey} value={entry.periodKey}>
+                  {periodLabel(entry.periodKey)}
+                  {entry.status === "CLOSED" ? " · Closed" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Pill tone="warning">Preparation only</Pill>
+          {loading && <Pill tone="info">Refreshing…</Pill>}
         </div>
       </div>
+
+      {error && (
+        <p role="alert" className="rounded-md border border-destructive/20 bg-destructive/5 p-3 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-md border border-success/20 bg-success/5 p-3 text-xs text-success">
+          {notice}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
@@ -112,8 +371,8 @@ export function GST() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-warning-foreground">{formatINR(outputTotal)}</p>
-            <p className="text-xs text-muted-foreground">{monthInvoices.length} sales invoices</p>
+            <p className="text-2xl font-semibold tnum text-warning-foreground">{summary ? formatINR(outputTotal) : "—"}</p>
+            <p className="text-xs text-muted-foreground">{register ? `${register.rows.length} sales documents` : "Loading register…"}</p>
           </CardContent>
         </Card>
         <Card>
@@ -123,8 +382,8 @@ export function GST() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-info">{formatINR(inputTotal)}</p>
-            <p className="text-xs text-muted-foreground">{monthBills.length} purchase bills</p>
+            <p className="text-2xl font-semibold tnum text-info">{summary ? formatINR(inputTotal) : "—"}</p>
+            <p className="text-xs text-muted-foreground">{summary ? `${formatINR(taxableInward)} taxable inward` : "Loading summary…"}</p>
           </CardContent>
         </Card>
         <Card>
@@ -134,7 +393,7 @@ export function GST() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-destructive">{formatINR(netPayable)}</p>
+            <p className="text-2xl font-semibold tnum text-destructive">{summary ? formatINR(netPayable) : "—"}</p>
             <p className="text-xs text-muted-foreground">output − input</p>
           </CardContent>
         </Card>
@@ -145,7 +404,7 @@ export function GST() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold">20 Nov 2026</p>
+            <p className="text-2xl font-semibold">{gstrDueDate(period)}</p>
             <p className="text-xs text-muted-foreground">GSTR-3B monthly</p>
           </CardContent>
         </Card>
@@ -155,11 +414,11 @@ export function GST() {
         <Info className="h-4 w-4 shrink-0 mt-0.5" />
         <div>
           <p className="font-medium">Coverage limitations</p>
-          <p className="mt-0.5">
-            This is preparation only. Per build plan §9, filing and portal submission remain outside R1.
-            Separate recorded input tax, matched evidence, eligibility assessment and tax actually claimed.
-            A purchase invoice alone does not establish final ITC entitlement.
-          </p>
+          <div className="mt-0.5 space-y-1">
+            {(summary?.limitations ?? FALLBACK_LIMITATIONS).map((limitation) => (
+              <p key={limitation}>{limitation}</p>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -169,13 +428,14 @@ export function GST() {
           <TabsTrigger value="gstr3b">GSTR-3B summary</TabsTrigger>
           <TabsTrigger value="hsn">HSN summary</TabsTrigger>
           <TabsTrigger value="control">Control account reconciliation</TabsTrigger>
+          <TabsTrigger value="snapshots">Snapshots</TabsTrigger>
         </TabsList>
 
         <TabsContent value="gstr1">
           <div className="space-y-4">
             <SectionCard
               title="B2B — Invoices"
-              description={`Taxable supplies to registered persons · ${b2b.length} invoices`}
+              description={`Taxable supplies to registered persons · ${b2b.length} documents`}
               bodyClassName="p-0"
             >
               <div className="overflow-x-auto">
@@ -195,29 +455,43 @@ export function GST() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {b2b.map((inv) => (
-                      <TableRow key={inv.id}>
-                        <TableCell className="font-mono text-xs">{inv.number}</TableCell>
-                        <TableCell className="text-sm">{formatDate(inv.date)}</TableCell>
-                        <TableCell className="text-sm font-medium">{inv.partySnapshot.name}</TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">{inv.partySnapshot.gstin}</TableCell>
-                        <TableCell className="text-xs">{inv.partySnapshot.placeOfSupply}</TableCell>
-                        <TableCell className="text-right text-sm tnum">{formatINR(inv.taxable)}</TableCell>
-                        <TableCell className="text-right text-xs tnum">{inv.cgst > 0 ? formatINR(inv.cgst) : "—"}</TableCell>
-                        <TableCell className="text-right text-xs tnum">{inv.sgst > 0 ? formatINR(inv.sgst) : "—"}</TableCell>
-                        <TableCell className="text-right text-xs tnum">{inv.igst > 0 ? formatINR(inv.igst) : "—"}</TableCell>
-                        <TableCell className="text-right text-sm tnum font-semibold">{formatINR(inv.total)}</TableCell>
+                    {b2b.map((row) => {
+                      const cgst = rowTax(row, "CGST");
+                      const sgst = rowTax(row, "SGST");
+                      const igst = rowTax(row, "IGST");
+                      return (
+                        <TableRow key={`${row.documentType}-${row.documentId}`}>
+                          <TableCell className="font-mono text-xs">
+                            {row.documentNumber ?? row.documentId.slice(0, 12)}
+                          </TableCell>
+                          <TableCell className="text-sm">{formatDate(row.documentDate)}</TableCell>
+                          <TableCell className="text-sm font-medium">{row.partyName ?? "—"}</TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">{row.partyGstin ?? "—"}</TableCell>
+                          <TableCell className="text-xs">{row.placeOfSupplyState}</TableCell>
+                          <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(row.taxableValue))}</TableCell>
+                          <TableCell className="text-right text-xs tnum">{cgst > 0 ? formatINR(cgst) : "—"}</TableCell>
+                          <TableCell className="text-right text-xs tnum">{sgst > 0 ? formatINR(sgst) : "—"}</TableCell>
+                          <TableCell className="text-right text-xs tnum">{igst > 0 ? formatINR(igst) : "—"}</TableCell>
+                          <TableCell className="text-right text-sm tnum font-semibold">{formatINR(paiseFromMoney(row.documentTotal))}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {b2b.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                          No B2B outward supplies for {periodLabel(period)}.
+                        </TableCell>
                       </TableRow>
-                    ))}
+                    )}
                   </TableBody>
                   <tfoot>
                     <TableRow className="border-t-2 border-border bg-muted/30 font-medium">
                       <TableCell colSpan={5} className="text-right text-sm">Subtotal</TableCell>
-                      <TableCell className="text-right text-sm tnum">{formatINR(b2b.reduce((s, i) => s + i.taxable, 0))}</TableCell>
-                      <TableCell className="text-right text-xs tnum">{formatINR(b2b.reduce((s, i) => s + i.cgst, 0))}</TableCell>
-                      <TableCell className="text-right text-xs tnum">{formatINR(b2b.reduce((s, i) => s + i.sgst, 0))}</TableCell>
-                      <TableCell className="text-right text-xs tnum">{formatINR(b2b.reduce((s, i) => s + i.igst, 0))}</TableCell>
-                      <TableCell className="text-right text-sm tnum">{formatINR(b2b.reduce((s, i) => s + i.total, 0))}</TableCell>
+                      <TableCell className="text-right text-sm tnum">{formatINR(b2bTaxable)}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{formatINR(b2bCgst)}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{formatINR(b2bSgst)}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{formatINR(b2bIgst)}</TableCell>
+                      <TableCell className="text-right text-sm tnum">{formatINR(b2bTotal)}</TableCell>
                     </TableRow>
                   </tfoot>
                 </Table>
@@ -227,7 +501,7 @@ export function GST() {
             {b2c.length > 0 && (
               <SectionCard
                 title="B2C — Invoices"
-                description={`Supplies to unregistered persons · ${b2c.length} invoices`}
+                description={`Supplies to unregistered persons · ${b2c.length} documents`}
                 bodyClassName="p-0"
               >
                 <div className="overflow-x-auto">
@@ -243,14 +517,16 @@ export function GST() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {b2c.map((inv) => (
-                        <TableRow key={inv.id}>
-                          <TableCell className="font-mono text-xs">{inv.number}</TableCell>
-                          <TableCell className="text-sm">{formatDate(inv.date)}</TableCell>
-                          <TableCell className="text-sm">{inv.partySnapshot.name}</TableCell>
-                          <TableCell className="text-right text-sm tnum">{formatINR(inv.taxable)}</TableCell>
-                          <TableCell className="text-right text-xs tnum">{formatINR(inv.cgst + inv.sgst + inv.igst)}</TableCell>
-                          <TableCell className="text-right text-sm tnum font-semibold">{formatINR(inv.total)}</TableCell>
+                      {b2c.map((row) => (
+                        <TableRow key={`${row.documentType}-${row.documentId}`}>
+                          <TableCell className="font-mono text-xs">
+                            {row.documentNumber ?? row.documentId.slice(0, 12)}
+                          </TableCell>
+                          <TableCell className="text-sm">{formatDate(row.documentDate)}</TableCell>
+                          <TableCell className="text-sm">{row.partyName ?? "—"}</TableCell>
+                          <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(row.taxableValue))}</TableCell>
+                          <TableCell className="text-right text-xs tnum">{formatINR(paiseFromMoney(row.taxAmount))}</TableCell>
+                          <TableCell className="text-right text-sm tnum font-semibold">{formatINR(paiseFromMoney(row.documentTotal))}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -264,7 +540,7 @@ export function GST() {
         <TabsContent value="gstr3b">
           <SectionCard
             title="GSTR-3B preparation summary"
-            description="Monthly return · October 2026"
+            description={`Monthly return · ${periodLabel(period)}`}
             bodyClassName="p-0"
           >
             <div className="space-y-6 p-4">
@@ -290,7 +566,7 @@ export function GST() {
                       <TableCell className="text-right text-sm tnum">{formatINR(outputIgst)}</TableCell>
                       <TableCell className="text-right text-sm tnum">{formatINR(outputCgst)}</TableCell>
                       <TableCell className="text-right text-sm tnum">{formatINR(outputSgst)}</TableCell>
-                      <TableCell className="text-right text-sm tnum text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-sm tnum">{outputCess > 0 ? formatINR(outputCess) : "—"}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell className="text-sm text-muted-foreground">(b) Outward zero-rated supplies</TableCell>
@@ -313,7 +589,7 @@ export function GST() {
                       <TableCell className="text-right text-sm tnum">{formatINR(outputIgst)}</TableCell>
                       <TableCell className="text-right text-sm tnum">{formatINR(outputCgst)}</TableCell>
                       <TableCell className="text-right text-sm tnum">{formatINR(outputSgst)}</TableCell>
-                      <TableCell className="text-right text-sm tnum text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-sm tnum">{outputCess > 0 ? formatINR(outputCess) : "—"}</TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>
@@ -382,46 +658,57 @@ export function GST() {
             description="Required for taxpayers with AATO above ₹5 crore"
             bodyClassName="p-0"
           >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>HSN</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="text-right">Rate</TableHead>
-                  <TableHead className="text-right">Taxable value</TableHead>
-                  <TableHead className="text-right">Integrated tax</TableHead>
-                  <TableHead className="text-right">Central tax</TableHead>
-                  <TableHead className="text-right">State tax</TableHead>
-                  <TableHead className="text-right">Total tax</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {hsnSummary.map((h, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-mono text-xs">{h.hsn}</TableCell>
-                    <TableCell className="text-sm">{h.description}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{h.qty.toFixed(2)}</TableCell>
-                    <TableCell className="text-right text-xs tnum text-muted-foreground">{h.rate}%</TableCell>
-                    <TableCell className="text-right text-sm tnum">{formatINR(h.taxable)}</TableCell>
-                    <TableCell className="text-right text-xs tnum">{h.igst > 0 ? formatINR(h.igst) : "—"}</TableCell>
-                    <TableCell className="text-right text-xs tnum">{h.cgst > 0 ? formatINR(h.cgst) : "—"}</TableCell>
-                    <TableCell className="text-right text-xs tnum">{h.sgst > 0 ? formatINR(h.sgst) : "—"}</TableCell>
-                    <TableCell className="text-right text-sm tnum font-medium">{formatINR(h.cgst + h.sgst + h.igst)}</TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>HSN</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Rate</TableHead>
+                    <TableHead className="text-right">Taxable value</TableHead>
+                    <TableHead className="text-right">Integrated tax</TableHead>
+                    <TableHead className="text-right">Central tax</TableHead>
+                    <TableHead className="text-right">State tax</TableHead>
+                    <TableHead className="text-right">Total tax</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-              <tfoot>
-                <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
-                  <TableCell colSpan={4} className="text-right text-sm">Total</TableCell>
-                  <TableCell className="text-right text-sm tnum">{formatINR(taxableOutward)}</TableCell>
-                  <TableCell className="text-right text-xs tnum">{formatINR(outputIgst)}</TableCell>
-                  <TableCell className="text-right text-xs tnum">{formatINR(outputCgst)}</TableCell>
-                  <TableCell className="text-right text-xs tnum">{formatINR(outputSgst)}</TableCell>
-                  <TableCell className="text-right text-sm tnum">{formatINR(outputTotal)}</TableCell>
-                </TableRow>
-              </tfoot>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {hsnSummary.map((entry) => (
+                    <TableRow key={entry.hsn}>
+                      <TableCell className="font-mono text-xs">{entry.hsn}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-sm tnum text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-xs tnum text-muted-foreground">
+                        {entry.rates.length > 0 ? entry.rates.map((rate) => `${rate}%`).join(", ") : "—"}
+                      </TableCell>
+                      <TableCell className="text-right text-sm tnum">{formatINR(entry.taxable)}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{entry.igst > 0 ? formatINR(entry.igst) : "—"}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{entry.cgst > 0 ? formatINR(entry.cgst) : "—"}</TableCell>
+                      <TableCell className="text-right text-xs tnum">{entry.sgst > 0 ? formatINR(entry.sgst) : "—"}</TableCell>
+                      <TableCell className="text-right text-sm tnum font-medium">{formatINR(entry.cgst + entry.sgst + entry.igst + entry.cess)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {hsnSummary.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                        No HSN lines for {periodLabel(period)}.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+                <tfoot>
+                  <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
+                    <TableCell colSpan={4} className="text-right text-sm">Total</TableCell>
+                    <TableCell className="text-right text-sm tnum">{formatINR(registerTaxable)}</TableCell>
+                    <TableCell className="text-right text-xs tnum">{formatINR(registerIgst)}</TableCell>
+                    <TableCell className="text-right text-xs tnum">{formatINR(registerCgst)}</TableCell>
+                    <TableCell className="text-right text-xs tnum">{formatINR(registerSgst)}</TableCell>
+                    <TableCell className="text-right text-sm tnum">{formatINR(registerTax)}</TableCell>
+                  </TableRow>
+                </tfoot>
+              </Table>
+            </div>
           </SectionCard>
         </TabsContent>
 
@@ -443,42 +730,141 @@ export function GST() {
               </TableHeader>
               <TableBody>
                 <ReconRow
-                  name="Output CGST (2200)"
-                  workpaper={outputCgst}
-                  ledger={outputCgstBalance}
+                  name="Output GST (2300)"
+                  workpaper={outputWorkpaper}
+                  ledger={outputLedger}
+                  variance={outputVariance}
+                  ready={Boolean(reconciliation)}
                 />
                 <ReconRow
-                  name="Output SGST (2201)"
-                  workpaper={outputSgst}
-                  ledger={outputSgstBalance}
-                />
-                <ReconRow
-                  name="Output IGST (2202)"
-                  workpaper={outputIgst}
-                  ledger={outputIgstBalance}
-                />
-                <ReconRow
-                  name="Input CGST (1500)"
-                  workpaper={inputCgst}
-                  ledger={inputCgstBalance}
-                />
-                <ReconRow
-                  name="Input SGST (1501)"
-                  workpaper={inputSgst}
-                  ledger={inputSgstBalance}
-                />
-                <ReconRow
-                  name="Input IGST (1502)"
-                  workpaper={inputIgst}
-                  ledger={inputIgstBalance}
+                  name="Input GST (1500)"
+                  workpaper={inputWorkpaper}
+                  ledger={inputLedger}
+                  variance={inputVariance}
+                  ready={Boolean(reconciliation)}
                 />
               </TableBody>
             </Table>
             <div className="border-t border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-              <p>
-                <CheckCircle2 className="mr-1 inline h-3 w-3 text-success" />
-                All tax control accounts reconcile to workpapers. Cached balances are rebuildable from posted journals.
-              </p>
+              {reconciliation?.balanced ? (
+                <p>
+                  <CheckCircle2 className="mr-1 inline h-3 w-3 text-success" />
+                  All tax control accounts reconcile to workpapers. Cached balances are rebuildable from posted journals.
+                </p>
+              ) : (
+                <p className={reconciliation ? "text-warning-foreground" : undefined}>
+                  <AlertCircle className="mr-1 inline h-3 w-3" />
+                  {reconciliation
+                    ? "A control account differs from the workpaper. Investigate the variance before filing."
+                    : "Reconciliation loads with the GSTR-3B summary for the selected period."}
+                </p>
+              )}
+            </div>
+          </SectionCard>
+        </TabsContent>
+
+        <TabsContent value="snapshots">
+          <SectionCard
+            title="Preparation snapshots"
+            description="Immutable month-end preparation records with review state"
+            bodyClassName="p-0"
+            right={
+              <div className="flex items-center gap-2">
+                <Select
+                  value={snapshotKind}
+                  onValueChange={(value) => setSnapshotKind(value as GstSnapshotKind)}
+                  disabled={busy !== null}
+                >
+                  <SelectTrigger className="h-8 w-[130px] text-xs" aria-label="Snapshot kind">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="GSTR3B">GSTR-3B</SelectItem>
+                    <SelectItem value="GSTR1">GSTR-1</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => void handleCreateSnapshot()}
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  {busy === "create" ? "Creating…" : "Create snapshot"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Snapshot</TableHead>
+                    <TableHead>Kind</TableHead>
+                    <TableHead>Period</TableHead>
+                    <TableHead>Generated</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Taxable value</TableHead>
+                    <TableHead className="text-right">Tax</TableHead>
+                    <TableHead className="text-right">Net payable</TableHead>
+                    <TableHead>Reviewed by</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {snapshots.map((snapshot) => {
+                    const prepared = snapshot.status === "PREPARED";
+                    return (
+                      <TableRow key={snapshot.id}>
+                        <TableCell className="font-mono text-xs">{snapshot.id}</TableCell>
+                        <TableCell>
+                          <Pill tone={snapshot.kind === "GSTR1" ? "info" : "neutral"}>
+                            {SNAPSHOT_KIND_LABEL[snapshot.kind]}
+                          </Pill>
+                        </TableCell>
+                        <TableCell className="text-sm">{periodLabel(snapshot.periodKey)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{formatDateTime(snapshot.generatedAt)}</TableCell>
+                        <TableCell>
+                          {prepared ? (
+                            <Pill tone="warning">Prepared</Pill>
+                          ) : (
+                            <Pill tone="success"><CheckCircle2 className="h-3 w-3" /> Reviewed</Pill>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(snapshot.taxableValue))}</TableCell>
+                        <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(snapshot.taxAmount))}</TableCell>
+                        <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(snapshot.netTaxPayable))}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {snapshot.status === "REVIEWED" ? snapshot.reviewedBy ?? "—" : "—"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {prepared ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy !== null}
+                              onClick={() => void handleReviewSnapshot(snapshot.id)}
+                            >
+                              {busy === snapshot.id ? "Reviewing…" : "Review"}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              {snapshot.reviewedAt ? formatDateTime(snapshot.reviewedAt) : "—"}
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {snapshots.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                        No snapshots yet. Create one after reviewing the workpaper for {periodLabel(period)}.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </SectionCard>
         </TabsContent>
@@ -488,7 +874,7 @@ export function GST() {
         <div className="flex items-center gap-2 text-sm">
           <AlertCircle className="h-4 w-4 text-warning-foreground" />
           <span className="text-muted-foreground">
-            Review the tax workpaper before filing. Downloaded JSON reflects the selected period.
+            Review the tax workpaper before filing. Downloaded JSON reflects the selected period ({periodLabel(period)}).
           </span>
         </div>
         <div className="flex gap-2">
@@ -506,19 +892,20 @@ export function GST() {
   );
 }
 
-function ReconRow({ name, workpaper, ledger }: { name: string; workpaper: number; ledger: number }) {
-  const diff = workpaper - ledger;
-  const ok = Math.abs(diff) < 1;
+function ReconRow({ name, workpaper, ledger, variance, ready }: { name: string; workpaper: number; ledger: number; variance: number; ready: boolean }) {
+  const ok = ready && Math.abs(variance) < 1;
   return (
     <TableRow>
       <TableCell className="text-sm font-medium">{name}</TableCell>
-      <TableCell className="text-sm tnum">{formatINR(workpaper)}</TableCell>
-      <TableCell className="text-sm tnum">{formatINR(ledger)}</TableCell>
-      <TableCell className={`text-right text-sm tnum ${ok ? "text-muted-foreground" : "text-destructive"}`}>
-        {ok ? "—" : formatINR(Math.abs(diff))}
+      <TableCell className="text-sm tnum">{ready ? formatINR(workpaper) : "—"}</TableCell>
+      <TableCell className="text-sm tnum">{ready ? formatINR(ledger) : "—"}</TableCell>
+      <TableCell className={`text-right text-sm tnum ${!ready || ok ? "text-muted-foreground" : "text-destructive"}`}>
+        {!ready || ok ? "—" : formatINR(Math.abs(variance))}
       </TableCell>
       <TableCell>
-        {ok ? (
+        {!ready ? (
+          <Pill tone="neutral">Pending</Pill>
+        ) : ok ? (
           <Pill tone="success"><CheckCircle2 className="h-3 w-3" /> Matched</Pill>
         ) : (
           <Pill tone="danger">Difference</Pill>

@@ -19,8 +19,7 @@ import { CommandPalette, useKeyboardChords } from "@/components/CommandPalette";
 import { ShortcutsDialog } from "@/components/ShortcutsDialog";
 import { useToast } from "@/hooks/use-toast";
 import { usePersistence } from "@/hooks/usePersistence";
-import { buildGstr1JSON, buildGstr3BJSON } from "@/lib/gstr";
-import { buildTallyMastersXML, buildTallyVouchersXML } from "@/lib/tally";
+import { Button } from "@/components/ui/button";
 
 export default function Home() {
   const activeModule = useStore((s) => s.activeModule);
@@ -32,8 +31,7 @@ export default function Home() {
 
   const { toast } = useToast();
 
-  // Persistence: hydrate from server on mount + debounced push-sync on change.
-  usePersistence();
+  const workspace = usePersistence();
 
   const goto = useCallback((m: typeof activeModule) => setModule(m), [setModule]);
 
@@ -48,13 +46,6 @@ export default function Home() {
 
   // Export handlers
   const business = useStore((s) => s.business);
-  const invoices = useStore((s) => s.invoices);
-  const bills = useStore((s) => s.bills);
-  const receipts = useStore((s) => s.receipts);
-  const payments = useStore((s) => s.payments);
-  const journals = useStore((s) => s.journals);
-  const parties = useStore((s) => s.parties);
-  const accounts = useStore((s) => s.accounts);
   const selectedPeriod = useStore((s) => s.selectedPeriod);
 
   const downloadFile = useCallback(
@@ -73,39 +64,17 @@ export default function Home() {
     [toast],
   );
 
-  const handleExportTally = useCallback(() => {
-    const xml =
-      buildTallyMastersXML(parties, accounts, business) +
-      "\n" +
-      buildTallyVouchersXML({
-        invoices,
-        bills,
-        receipts,
-        payments,
-        journals,
-        parties,
-        accounts,
-      });
-    downloadFile(`finos_tally_${selectedPeriod}.xml`, xml, "application/xml");
-  }, [business, parties, accounts, invoices, bills, receipts, payments, journals, downloadFile, selectedPeriod]);
-
-  const handleExportGstr1 = useCallback(() => {
-    const json = buildGstr1JSON(business, invoices, selectedPeriod);
-    downloadFile(
-      `gstr1_${business.gstin}_${selectedPeriod}.json`,
-      JSON.stringify(json, null, 2),
-      "application/json",
-    );
-  }, [business, invoices, selectedPeriod, downloadFile]);
-
-  const handleExportGstr3b = useCallback(() => {
-    const json = buildGstr3BJSON(business, invoices, bills, journals, accounts, selectedPeriod);
-    downloadFile(
-      `gstr3b_${business.gstin}_${selectedPeriod}.json`,
-      JSON.stringify(json, null, 2),
-      "application/json",
-    );
-  }, [business, invoices, bills, journals, accounts, selectedPeriod, downloadFile]);
+  const downloadEndpoint = useCallback(async (path: string, filename: string, xml = false) => {
+    try {
+      const response = await fetch(path, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Export failed (${response.status})`);
+      const content = xml ? await response.text() : JSON.stringify((await response.json()).data, null, 2);
+      downloadFile(filename, content, xml ? "application/xml" : "application/json");
+    } catch (error) { toast({ title: error instanceof Error ? error.message : "Export failed", variant: "destructive" }); }
+  }, [downloadFile, toast]);
+  const handleExportTally = useCallback(() => { void downloadEndpoint("/api/v1/tally?which=all", "finos_tally_all.xml", true); }, [downloadEndpoint]);
+  const handleExportGstr1 = useCallback(() => { void downloadEndpoint(`/api/v1/gstr1?period=${encodeURIComponent(selectedPeriod)}`, `gstr1_${business.gstin}_${selectedPeriod}.json`); }, [business.gstin, selectedPeriod, downloadEndpoint]);
+  const handleExportGstr3b = useCallback(() => { void downloadEndpoint(`/api/v1/gstr3b?period=${encodeURIComponent(selectedPeriod)}`, `gstr3b_${business.gstin}_${selectedPeriod}.json`); }, [business.gstin, selectedPeriod, downloadEndpoint]);
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -134,6 +103,10 @@ export default function Home() {
         <Topbar onMenuClick={() => setMobileNavOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
         <main className="flex-1 p-4 lg:p-6">
           <div className="mx-auto max-w-7xl">
+            {workspace.status === "loading" && <div role="status" className="rounded-md border bg-card p-6 text-sm">Loading workspace…</div>}
+            {workspace.status === "error" && <div role="alert" className="space-y-3 rounded-md border border-destructive/30 bg-card p-6"><p className="font-medium">Unable to load the workspace</p><p className="text-sm text-muted-foreground">{workspace.error}</p><Button onClick={workspace.retry}>Try again</Button></div>}
+            {workspace.status === "ready" && workspace.saveError && <p role="alert" className="mb-4 rounded-md border border-destructive/30 p-3 text-sm">{workspace.saveError}. Please try saving settings again.</p>}
+            {workspace.status === "ready" && <>
             {activeModule === "dashboard" && <Dashboard />}
             {activeModule === "sales" && <Sales />}
             {activeModule === "purchases" && <Purchases />}
@@ -145,6 +118,7 @@ export default function Home() {
             {activeModule === "reports" && <Reports />}
             {activeModule === "operations" && <Operations />}
             {activeModule === "settings" && <Settings />}
+            </>}
           </div>
         </main>
         <footer className="mt-auto border-t border-border bg-card px-4 py-3 lg:px-6">
@@ -155,13 +129,13 @@ export default function Home() {
               <span>Books, payments &amp; stock in one ledger</span>
             </div>
             <div className="flex items-center gap-3">
-              <span>Region: India (Mumbai)</span>
+              <span>Region: India ({business.city || business.state || "—"})</span>
               <span>·</span>
-              <span>Period: October 2026</span>
+              <span>Period: {selectedPeriod}</span>
               <span>·</span>
               <span className="flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                All systems healthy
+                {workspace.status === "ready" ? "Workspace loaded" : "Workspace unavailable"}
               </span>
             </div>
           </div>

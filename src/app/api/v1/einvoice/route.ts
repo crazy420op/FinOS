@@ -12,6 +12,7 @@ import { authPool } from "@/lib/server/authDb";
 export async function POST(req: NextRequest) {
   try {
   const { businessId, auth } = await requireApiOrSession(req, "sales.post");
+  if (process.env.NODE_ENV === "production") return apiError(501, "IRN_PROVIDER_NOT_CONFIGURED", "Live e-invoicing is not configured for this deployment.");
   const body = await req.json().catch(() => ({}));
   const invoiceId = body.invoiceId;
   if (!invoiceId) return apiError(400, "bad_request", "Body must be { invoiceId }");

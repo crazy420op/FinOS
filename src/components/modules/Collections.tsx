@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
 import { postCommand } from "@/lib/commandClient";
-import { BankReconciliation } from "@/components/modules/BankReconciliation";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, todayISO, parsePaise } from "@/lib/money";
@@ -92,8 +92,8 @@ export function Collections() {
       const json = await res.json();
       if (json.data?.verified) {
         toast({
-          title: "Payment verified",
-          description: `UPI txn ${json.data.upiTxnId} matched receipt ${json.data.receiptNumber}`,
+          title: "Simulation matched receipt",
+          description: `Test UPI txn ${json.data.upiTxnId} matched receipt ${json.data.receiptNumber}. No gateway confirmation was made.`,
         });
       } else {
         toast({
@@ -126,12 +126,12 @@ export function Collections() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
 
   const totalCollected = receipts.reduce((s, r) => s + r.amount, 0);
-  const totalFees = receipts.reduce((s, r) => s + (r.fee ?? 0), 0);
+  const totalUnallocated = receipts.reduce((s, r) => s + Math.max(0, r.amount - r.allocated), 0);
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
-  const netCash = totalCollected - totalFees - totalPaid;
+  const netCash = totalCollected - totalPaid;
 
-  const outstandingInvoices = state.invoices.filter((i) => i.allocated < i.total);
-  const outstandingBills = state.bills.filter((b) => b.allocated < b.total);
+  const outstandingInvoices = state.invoices.filter((i) => invoiceOutstanding(i) > 0);
+  const outstandingBills = state.bills.filter((b) => Math.max(0, b.total - b.allocated - (b.returned ?? 0)) > 0);
 
   return (
     <div className="space-y-4">
@@ -169,12 +169,12 @@ export function Collections() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Provider fees
+              Unallocated receipts
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-warning-foreground">{formatINR(totalFees)}</p>
-            <p className="text-xs text-muted-foreground">deducted</p>
+            <p className="text-2xl font-semibold tnum text-warning-foreground">{formatINR(totalUnallocated)}</p>
+            <p className="text-xs text-muted-foreground">awaiting allocation</p>
           </CardContent>
         </Card>
         <Card>
@@ -207,10 +207,9 @@ export function Collections() {
             <CardTitle className="text-sm">Reconciliation summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <ReconRow label="Customer allocations" count={receipts.length} tone="success" />
-            <ReconRow label="Provider clearing matched" count={receipts.length} tone="success" />
-            <ReconRow label="Bank statements matched" count={receipts.length + payments.length} tone="success" />
-            <ReconRow label="Pending review" count={0} tone="warning" />
+            <div className="flex items-center justify-between"><span className="text-muted-foreground">Fully allocated</span><Pill tone="success">{receipts.filter((receipt) => receipt.allocated === receipt.amount).length}</Pill></div>
+            <div className="flex items-center justify-between"><span className="text-muted-foreground">Partially allocated</span><Pill tone="warning">{receipts.filter((receipt) => receipt.allocated > 0 && receipt.allocated < receipt.amount).length}</Pill></div>
+            <div className="flex items-center justify-between"><span className="text-muted-foreground">Unallocated</span><Pill tone="danger">{receipts.filter((receipt) => receipt.allocated === 0).length}</Pill></div>
             <div className="rounded-md bg-info/5 border border-info/20 p-2 text-xs text-info">
               <p>
                 Per build plan §7: only auto-allocate when identifiers establish ownership. Same-amount ambiguous receipts route to review.
@@ -264,7 +263,7 @@ export function Collections() {
                             <TableCell className="text-sm">{party?.name}</TableCell>
                             <TableCell className="text-right text-sm tnum">{formatINR(inv.total)}</TableCell>
                             <TableCell className="text-right text-sm tnum font-medium text-warning-foreground">
-                              {formatINR(inv.total - inv.allocated)}
+                              {formatINR(invoiceOutstanding(inv))}
                             </TableCell>
                             <TableCell className="text-right">
                               <Button
@@ -314,7 +313,7 @@ export function Collections() {
                             <TableCell className="text-sm">{party?.name}</TableCell>
                             <TableCell className="text-right text-sm tnum">{formatINR(b.total)}</TableCell>
                             <TableCell className="text-right text-sm tnum font-medium text-destructive">
-                              {formatINR(b.total - b.allocated)}
+                              {formatINR(Math.max(0, b.total - b.allocated - (b.returned ?? 0)))}
                             </TableCell>
                           </TableRow>
                         );
@@ -327,8 +326,6 @@ export function Collections() {
           </Tabs>
         </SectionCard>
       </div>
-
-      <BankReconciliation />
 
       <SectionCard
         title="Transactions"
@@ -384,7 +381,7 @@ export function Collections() {
                       <TableCell>
                         <div className="flex items-center gap-1.5">
                           <StatusBadge status={t.status} />
-                          {t.kind === "receipt" && t.status === "pending" && (
+                          {process.env.NODE_ENV !== "production" && t.kind === "receipt" && t.status === "pending" && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -393,7 +390,7 @@ export function Collections() {
                               onClick={() => handleVerifyReceipt(t.id)}
                             >
                               <ShieldCheck className="h-3 w-3" />
-                              Verify
+                              Simulate check
                             </Button>
                           )}
                         </div>
@@ -412,20 +409,6 @@ export function Collections() {
   );
 }
 
-function ReconRow({ label, count, tone }: { label: string; count: number; tone: "success" | "warning" | "danger" }) {
-  const toneCls: Record<string, string> = {
-    success: "bg-success/10 text-success",
-    warning: "bg-warning/15 text-warning-foreground",
-    danger: "bg-destructive/10 text-destructive",
-  };
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <Pill tone={tone}>{count} matched</Pill>
-    </div>
-  );
-}
-
 function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
   const state = useStore();
   const { toast } = useToast();
@@ -439,13 +422,13 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
 
   const partyInvoices = state.invoices
-    .filter((i) => i.partyId === partyId && i.allocated < i.total)
+    .filter((i) => i.partyId === partyId && invoiceOutstanding(i) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const amountPaise = parsePaise(amount);
   const selectedTotal = state.invoices
     .filter((i) => selectedInvoices.includes(i.id))
-    .reduce((s, i) => s + (i.total - i.allocated), 0);
+    .reduce((s, i) => s + invoiceOutstanding(i), 0);
 
   function toggleInvoice(id: string) {
     setSelectedInvoices((prev) =>
@@ -466,9 +449,13 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
       toast({ title: "Select at least one invoice to allocate", variant: "destructive" });
       return;
     }
+    if (amountPaise > selectedTotal) {
+      toast({ title: "Amount exceeds selected invoices", description: "Record the excess as a separate customer advance allocation.", variant: "destructive" });
+      return;
+    }
     let remaining = amountPaise;
     const allocations = partyInvoices.filter((inv) => selectedInvoices.includes(inv.id)).flatMap((inv) => {
-      const applied = Math.min(remaining, inv.total - inv.allocated);
+      const applied = Math.min(remaining, invoiceOutstanding(inv));
       remaining -= applied;
       return applied > 0 ? [{ invoiceId: inv.id, amount: (applied / 100).toFixed(2) }] : [];
     });
@@ -476,6 +463,7 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
       const result = await postCommand<{ receipt: { number: string; amount: number } }>("/api/v1/receipts", {
         partyId, businessDate: date, amount: (amountPaise / 100).toFixed(2),
         method: method === "upi" ? "UPI" : method === "cash" ? "CASH" : "BANK_TRANSFER",
+        providerPaymentId: providerRef.trim() || undefined,
         allocations,
       });
       toast({ title: `Receipt ${result.receipt.number} recorded`, description: `${formatINR(result.receipt.amount)} received` });
@@ -556,7 +544,7 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="max-h-64 space-y-1 overflow-y-auto scroll-slim rounded-md border border-border p-2">
               {partyInvoices.map((inv) => {
-                const balance = inv.total - inv.allocated;
+                const balance = invoiceOutstanding(inv);
                 const checked = selectedInvoices.includes(inv.id);
                 return (
                   <label
@@ -584,8 +572,8 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
         {amountPaise > 0 && selectedInvoices.length > 0 && (
           <div className="rounded-md border border-info/20 bg-info/5 p-3 text-xs text-info">
             {amountPaise > selectedTotal ? (
-              <p>
-                Amount exceeds selected invoices by <strong>{formatINR(amountPaise - selectedTotal)}</strong>. Excess will be held as a customer advance.
+              <p className="text-destructive">
+                Amount exceeds selected invoices by <strong>{formatINR(amountPaise - selectedTotal)}</strong>. Reduce the receipt or record an explicit customer advance.
               </p>
             ) : amountPaise < selectedTotal ? (
               <p>
@@ -621,13 +609,13 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
   const [selectedBills, setSelectedBills] = useState<string[]>([]);
 
   const partyBills = state.bills
-    .filter((b) => b.partyId === partyId && b.allocated < b.total)
+    .filter((b) => b.partyId === partyId && Math.max(0, b.total - b.allocated - (b.returned ?? 0)) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const amountPaise = parsePaise(amount);
   const selectedTotal = state.bills
     .filter((b) => selectedBills.includes(b.id))
-    .reduce((s, b) => s + (b.total - b.allocated), 0);
+    .reduce((s, b) => s + Math.max(0, b.total - b.allocated - (b.returned ?? 0)), 0);
 
   function toggleBill(id: string) {
     setSelectedBills((prev) =>
@@ -650,7 +638,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
     }
     let remaining = amountPaise;
     const items = partyBills.filter((bill) => selectedBills.includes(bill.id)).flatMap((bill) => {
-      const applied = Math.min(remaining, bill.total - bill.allocated);
+      const applied = Math.min(remaining, Math.max(0, bill.total - bill.allocated - (bill.returned ?? 0)));
       remaining -= applied;
       return applied > 0 ? [{ billId: bill.id, amount: (applied / 100).toFixed(2) }] : [];
     });

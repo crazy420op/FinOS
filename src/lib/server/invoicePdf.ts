@@ -14,6 +14,7 @@ import type { Business, Invoice, Party } from "@/lib/types";
 import { generateUpiLink } from "@/lib/payments";
 import { buildInvoiceQRString } from "@/lib/einvoice";
 import QRCode from "qrcode";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 
 // ---------- font registration ----------
 
@@ -265,7 +266,7 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Buffer> {
 
       // ===== QR section =====
       // UPI QR (left)
-      const dueAmt = inv.total - inv.allocated;
+      const dueAmt = invoiceOutstanding(inv);
       const qrSize = 96;
       if (dueAmt > 0) {
         const upi = await generateUpiLink({

@@ -8,7 +8,7 @@ export type Permission =
   | "collect.view" | "collect.record" | "collect.allocate" | "collect.settle"
   | "bank.view" | "bank.reconcile" | "reports.view" | "gst.view" | "gst.prepare"
   | "imports.view" | "imports.commit" | "parties.manage" | "items.manage"
-  | "periods.manage" | "settings.view" | "settings.manage" | "audit.view";
+  | "journals.manage" | "periods.manage" | "settings.view" | "settings.manage" | "audit.view";
 
 const allPermissions: Permission[] = [
   "dashboard.view", "sales.view", "sales.draft", "sales.post", "sales.credit",
@@ -16,12 +16,16 @@ const allPermissions: Permission[] = [
   "collect.view", "collect.record", "collect.allocate", "collect.settle",
   "bank.view", "bank.reconcile", "reports.view", "gst.view", "gst.prepare",
   "imports.view", "imports.commit", "parties.manage", "items.manage",
-  "periods.manage", "settings.view", "settings.manage", "audit.view",
+  "journals.manage", "periods.manage", "settings.view", "settings.manage", "audit.view",
 ];
 const accountantDenied = new Set<Permission>(["settings.manage", "periods.manage"]);
 const staffPermissions = new Set<Permission>([
   "dashboard.view", "sales.view", "sales.draft", "collect.view", "collect.record",
   "collect.allocate", "parties.manage", "settings.view",
+]);
+const supportPermissions = new Set<Permission>([
+  "dashboard.view", "sales.view", "purchases.view", "collect.view", "bank.view",
+  "reports.view", "gst.view", "imports.view", "settings.view", "audit.view",
 ]);
 
 export const SESSION_COOKIE = "finos_session";
@@ -38,7 +42,7 @@ const loginFailures = globalAuth.finosLoginFailures ??= new Map();
 
 export interface BusinessView {
   id: string; name: string; legalName: string; gstin?: string; stateCode?: string;
-  address?: string; state?: string; placeOfSupply?: string; upiId?: string; invoicePrefix?: string;
+  address?: string; city?: string; state?: string; placeOfSupply?: string; upiId?: string; invoicePrefix?: string; financialYearStartMonth?: number;
 }
 export interface SessionView {
   user: { id: string; name: string; email: string };
@@ -75,7 +79,8 @@ function verifyPassword(password: string, stored: string): boolean {
 function tokenHash(token: string): string { return createHash("sha256").update(token).digest("hex"); }
 function apiKeyHash(key: string): string { return createHash("sha256").update(key).digest("hex"); }
 function permissionsFor(role: Role): Permission[] {
-  if (role === "OWNER" || role === "SUPPORT") return [...allPermissions];
+  if (role === "OWNER") return [...allPermissions];
+  if (role === "SUPPORT") return allPermissions.filter((permission) => supportPermissions.has(permission));
   if (role === "ACCOUNTANT") return allPermissions.filter((p) => !accountantDenied.has(p));
   return allPermissions.filter((p) => staffPermissions.has(p));
 }
@@ -106,14 +111,15 @@ function recordFailure(email: string, now: number): void {
 
 export async function login(email: string, password: string, requestedBusinessId?: string, meta: { ip?: string; userAgent?: string } = {}) {
   const normalized = email.trim().toLowerCase();
+  const failureKey = `${meta.ip ?? "unknown"}:${normalized}`;
   const now = Date.now();
-  const failure = loginFailures.get(normalized);
+  const failure = loginFailures.get(failureKey);
   if (failure?.blockedUntil && failure.blockedUntil > now) throw new AuthError(429, "RATE_LIMITED", "Too many sign-in attempts. Try again later.", Math.ceil((failure.blockedUntil - now) / 1000));
   const client = authPool();
   const userResult = await client.query(`SELECT id, email, display_name, password_hash, active FROM finos.users WHERE lower(email) = $1`, [normalized]);
   const user = userResult.rows[0];
   if (!user || !user.active || !user.password_hash || !verifyPassword(password, user.password_hash)) {
-    recordFailure(normalized, now);
+    recordFailure(failureKey, now);
     throw new AuthError(401, "UNAUTHENTICATED", "Email or password is incorrect.");
   }
   const memberships = await client.query(
@@ -131,7 +137,7 @@ export async function login(email: string, password: string, requestedBusinessId
     `INSERT INTO finos.sessions (user_id, business_id, token_hash, csrf_token, expires_at, ip, user_agent)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`, [user.id, membership.business_id, tokenHash(token), csrf, expires, meta.ip ?? null, meta.userAgent ?? null],
   );
-  loginFailures.delete(normalized);
+  loginFailures.delete(failureKey);
   return { token, csrfToken: csrf, expiresAt: expires, userId: user.id as string, businessId: membership.business_id as string };
 }
 
@@ -145,12 +151,12 @@ async function viewFor(userId: string, businessId: string, csrfToken: string, ex
   const memberships = (await client.query(
     `SELECT m.business_id, m.role, b.name AS business_name FROM finos.memberships m JOIN finos.businesses b ON b.id = m.business_id WHERE m.user_id = $1 AND m.status = 'ACTIVE' ORDER BY b.name`, [userId],
   )).rows;
-  const business = (await client.query(`SELECT id, name, legal_name, gstin, state_code, address, state, place_of_supply, upi_id, invoice_prefix FROM finos.businesses WHERE id = $1`, [businessId])).rows[0];
+  const business = (await client.query(`SELECT id, name, legal_name, gstin, state_code, address, city, state, place_of_supply, upi_id, invoice_prefix, financial_year_start_month FROM finos.businesses WHERE id = $1`, [businessId])).rows[0];
   const membership = memberships.find((r) => r.business_id === businessId);
   if (!user || !business || !membership) throw new AuthError(401, "UNAUTHENTICATED", "Session is invalid or expired.");
   return {
     user: { id: user.id, name: user.display_name ?? user.email, email: user.email },
-    business: { id: business.id, name: business.name ?? business.legal_name, legalName: business.legal_name, gstin: business.gstin ?? undefined, stateCode: business.state_code ?? undefined, address: business.address ?? undefined, state: business.state ?? undefined, placeOfSupply: business.place_of_supply ?? undefined, upiId: business.upi_id ?? undefined, invoicePrefix: business.invoice_prefix ?? undefined },
+    business: { id: business.id, name: business.name ?? business.legal_name, legalName: business.legal_name, gstin: business.gstin ?? undefined, stateCode: business.state_code ?? undefined, address: business.address ?? undefined, city: business.city ?? undefined, state: business.state ?? undefined, placeOfSupply: business.place_of_supply ?? undefined, upiId: business.upi_id ?? undefined, invoicePrefix: business.invoice_prefix ?? undefined, financialYearStartMonth: business.financial_year_start_month ?? 4 },
     role: membership.role as Role,
     permissions: permissionsFor(membership.role as Role),
     memberships: memberships.map((r) => ({ businessId: r.business_id, businessName: r.business_name, role: r.role as Role })),
@@ -168,31 +174,30 @@ export async function authenticateRequest(request: Request, permission?: Permiss
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.active`, [tokenHash(token)],
   )).rows[0];
   if (!row) throw new AuthError(401, "UNAUTHENTICATED", "Session is invalid or expired.");
+  const mutation = options.mutation ?? !["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase());
+  if (mutation && (!sameOrigin(request) || csrfTokenFromRequest(request) !== row.csrf_token)) throw new AuthError(403, "FORBIDDEN", "CSRF validation failed. Refresh the page and try again.");
   const requestedBusiness = request.headers.get(BUSINESS_HEADER)?.trim();
   let businessId = row.business_id as string;
   if (requestedBusiness && requestedBusiness !== businessId) {
     const allowed = await authPool().query(`SELECT 1 FROM finos.memberships WHERE user_id = $1 AND business_id = $2 AND status = 'ACTIVE'`, [row.user_id, requestedBusiness]);
     if (!allowed.rowCount) throw new AuthError(403, "FORBIDDEN", "You do not have access to that business.");
     businessId = requestedBusiness;
-    await authPool().query(`UPDATE finos.sessions SET business_id = $1, last_seen_at = now() WHERE id = $2`, [businessId, row.id]);
-  } else {
-    await authPool().query(`UPDATE finos.sessions SET last_seen_at = now() WHERE id = $1`, [row.id]);
   }
+  await authPool().query(`UPDATE finos.sessions SET last_seen_at = now() WHERE id = $1`, [row.id]);
   const view = await viewFor(row.user_id, businessId, row.csrf_token, new Date(row.expires_at));
   if (permission && !view.permissions.includes(permission)) throw new AuthError(403, "FORBIDDEN", `Your ${view.role.toLowerCase()} role cannot perform this action.`);
-  const mutation = options.mutation ?? !["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase());
-  if (mutation && (!sameOrigin(request) || csrfTokenFromRequest(request) !== row.csrf_token)) throw new AuthError(403, "FORBIDDEN", "CSRF validation failed. Refresh the page and try again.");
   return { sessionId: row.id, userId: row.user_id, businessId, role: view.role, view };
 }
 
-export async function authenticateApiKey(request: Request): Promise<{ businessId: string; keyId: string }> {
+export async function authenticateApiKey(request: Request, permission?: Permission): Promise<{ businessId: string; keyId: string }> {
   const raw = request.headers.get("x-api-key") ?? request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!raw) throw new AuthError(401, "UNAUTHENTICATED", "Missing API key.");
-  const row = (await authPool().query(`SELECT id, business_id, key_hash FROM finos.api_keys WHERE active`, [])).rows.find((r) => {
+  const row = (await authPool().query(`SELECT id, business_id, key_hash, permissions FROM finos.api_keys WHERE active`, [])).rows.find((r) => {
     const a = Buffer.from(r.key_hash, "hex"); const b = Buffer.from(apiKeyHash(raw), "hex");
     return a.length === b.length && timingSafeEqual(a, b);
   });
   if (!row) throw new AuthError(401, "UNAUTHENTICATED", "Invalid API key.");
+  if (permission && !(row.permissions as string[] | null)?.includes(permission)) throw new AuthError(403, "FORBIDDEN", `API key lacks ${permission} permission.`);
   await authPool().query(`UPDATE finos.api_keys SET last_used_at = now() WHERE id = $1`, [row.id]);
   return { businessId: row.business_id, keyId: row.id };
 }

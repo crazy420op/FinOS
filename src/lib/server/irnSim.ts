@@ -115,7 +115,7 @@ export async function generateIrn(
 
   const irn = irnFrom(business.gstin, inv.number, inv.date);
   const ackNo = Math.floor(1_000_000_000 + Math.random() * 8_999_999_999);
-  const ackDt = new Date().toISOString().slice(0, 19) + "00"; // NIC-style timestamp
+  const ackDt = new Date().toISOString();
 
   return {
     AckNo: ackNo,

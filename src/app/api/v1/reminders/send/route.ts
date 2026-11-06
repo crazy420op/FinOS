@@ -9,10 +9,14 @@ import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { REMINDER_TEMPLATES, renderTemplate, buildWhatsAppDeepLink } from "@/lib/reminders";
+import { invoiceOutstanding } from "@/lib/invoiceBalance";
 
 export async function POST(req: NextRequest) {
   try {
-  const { businessId, auth } = await requireApiOrSession(req, "collect.view");
+  const { businessId, auth } = await requireApiOrSession(req, "collect.record");
+  if (process.env.NODE_ENV === "production") {
+    return apiError(501, "REMINDER_PROVIDER_NOT_CONFIGURED", "Reminder delivery provider is not configured. No message was sent.");
+  }
   const body = await req.json().catch(() => ({}));
   const invoiceId = body.invoiceId;
   const channel: "whatsapp" | "sms" = body.channel ?? "whatsapp";
@@ -33,7 +37,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Pick template by aging (same logic as the reminder queue builder)
-  const dueDate = addDays(inv.date, party.creditDays);
+  const dueDate = inv.dueDate ?? inv.date;
   const diff = daysBetween(new Date().toISOString().slice(0, 10), dueDate);
   const tplId =
     diff >= -1
@@ -43,7 +47,8 @@ export async function POST(req: NextRequest) {
         : "wa_en_overdue_7";
   const template = REMINDER_TEMPLATES.find((t) => t.id === tplId) ?? REMINDER_TEMPLATES[0];
 
-  const dueAmt = inv.total - inv.allocated;
+  const dueAmt = invoiceOutstanding(inv);
+  if (dueAmt === 0) return apiError(400, "already_settled", "Invoice has no remaining balance");
   const upiId = auth?.view.business.upiId ?? "";
   const upiLink = upiId ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(state.business.name)}&am=${(dueAmt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}` : "";
   const { body: message } = renderTemplate(template, {
@@ -73,12 +78,6 @@ export async function POST(req: NextRequest) {
     },
   });
   } catch (error) { return handleApiError(error); }
-}
-
-function addDays(iso: string, days: number): string {
-  const d = new Date(iso + "T00:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 function daysBetween(a: string, b: string): number {

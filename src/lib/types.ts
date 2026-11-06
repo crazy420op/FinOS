@@ -35,6 +35,12 @@ export interface Item {
   reorderLevel: number;
 }
 
+export interface StockLocation {
+  id: ID;
+  name: string;
+  active: boolean;
+}
+
 export type InvoiceStatus = "draft" | "validated" | "posted" | "cancelled";
 export type CollectionState = "unpaid" | "partial" | "paid" | "overdue";
 
@@ -72,6 +78,7 @@ export interface Invoice {
   igst: number;
   total: number;
   allocated: number; // paise allocated against receipts
+  credited?: number; // paise reversed by posted credit notes
   cogs: number; // paise
   isInterState: boolean;
   createdAt: string;
@@ -160,6 +167,19 @@ export interface PurchaseReturnRecord {
   createdAt: string;
 }
 
+export interface CreditNoteRecord {
+  id: ID;
+  number: string;
+  invoiceId: ID;
+  partyId: ID;
+  date: string;
+  reason: string;
+  taxable: number;
+  tax: number;
+  total: number;
+  lines: { invoiceLineId: ID; quantity: number }[];
+}
+
 export interface SupplierAdjustmentRecord {
   id: ID;
   number: string;
@@ -228,11 +248,13 @@ export interface Business {
   id: ID;
   name: string;
   legalName: string;
+  upiId?: string;
   gstin: string;
   city: string;
   state: string;
   placeOfSupply: string;
   fy: string;
+  financialYearStartMonth?: number;
   period: string; // YYYY-MM
   currency: "INR";
 }

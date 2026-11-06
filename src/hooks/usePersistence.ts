@@ -1,27 +1,32 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useStore, type PersistedPayload } from "@/lib/store";
 import { setWorkspaceVersion } from "@/lib/commandClient";
 
 /** Hydrate the UI from the authoritative domain workspace. Mutations use
  * command endpoints; whole-state PUT sync is intentionally removed. */
 export function usePersistence() {
-  const hydrated = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
   useEffect(() => {
-    if (hydrated.current) return;
-    hydrated.current = true;
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
       try {
+        setStatus("loading");
+        setError("");
         const response = await fetch("/api/v1/state", { cache: "no-store" });
-        if (!response.ok) return;
+        if (!response.ok) throw new Error(`Workspace request failed (${response.status})`);
         const body = await response.json() as { data?: PersistedPayload; meta?: { version: string } };
+        if (!body.data) throw new Error("Workspace response has no data");
         if (!cancelled && body.data) {
           useStore.getState().replaceState(body.data);
           setWorkspaceVersion(body.meta?.version);
+          setStatus("ready");
           let previous = useStore.getState();
           unsubscribe = useStore.subscribe((next) => {
             const before = JSON.stringify([previous.business, previous.partner, previous.costCenters, previous.budgets, previous.invoiceTemplate, previous.customFields, previous.settings]);
@@ -35,15 +40,16 @@ export function usePersistence() {
               void fetch("/api/v1/settings", { method: "PUT", headers: { "content-type": "application/json", "x-csrf-token": csrf },
                 body: JSON.stringify({ business: state.business, partner: state.partner, costCenters: state.costCenters,
                   budgets: state.budgets, invoiceTemplate: state.invoiceTemplate, customFields: state.customFields, settings: state.settings }) })
-                .then((result) => { if (!result.ok) throw new Error(`Settings save failed (${result.status})`); })
-                .catch((error) => console.warn("[finOS] settings save failed", error));
+                .then((result) => { if (!result.ok) throw new Error(`Settings save failed (${result.status})`); if (!cancelled) setSaveError(""); })
+                .catch((error) => { if (!cancelled) setSaveError(error instanceof Error ? error.message : "Settings save failed"); });
             }, 400);
           });
         }
       } catch (error) {
-        console.warn("[finOS] workspace hydration failed", error);
+        if (!cancelled) { setError(error instanceof Error ? error.message : "Unable to load workspace"); setStatus("error"); }
       }
     })();
     return () => { cancelled = true; unsubscribe?.(); if (saveTimer) clearTimeout(saveTimer); };
-  }, []);
+  }, [attempt]);
+  return { status, error, saveError, retry: () => setAttempt((value) => value + 1) };
 }
