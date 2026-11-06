@@ -292,6 +292,11 @@ export class MemoryStore
     return this.staged ?? this.state;
   }
 
+  /** Read-only copy for server adapters; callers cannot mutate the working set. */
+  snapshot(): MemoryState {
+    return deepClone(this.current);
+  }
+
   // ---- accounts -----------------------------------------------------------
   seedAccounts(accounts: Account[]): void {
     for (const account of accounts) {
