@@ -64,6 +64,7 @@ export { VersionConflictError };
 // One Node instance per business for v1 (plan §2 decision 4). The map keeps the
 // working set warm; `runCommand` bumps the stored version after every flush.
 const cache = new Map<string, Workspace>();
+const pending = new Map<string, Promise<void>>();
 
 function makeServices(store: MemoryStore): WorkspaceServices {
   const ledger = new LedgerService({ store, audit: store, outbox: store, clock: systemClock });
@@ -138,12 +139,26 @@ export async function runCommand<T>(
   expectedVersion: bigint | null | undefined,
   fn: (workspace: Workspace) => T,
 ): Promise<CommandOutcome<T>> {
-  const workspace = await loadWorkspace(businessId, expectedVersion ?? null);
-  const result = fn(workspace);
-  const changes = workspace.store.drainChanges();
-  const version = await workspaceRepo().persist(businessId, workspace.version, changes);
-  cache.set(businessId, { ...workspace, version });
-  return { result, version };
+  const prior = pending.get(businessId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  pending.set(businessId, current);
+  await prior;
+  try {
+    const workspace = await loadWorkspace(businessId, expectedVersion ?? null);
+    const result = fn(workspace);
+    const changes = workspace.store.drainChanges();
+    if (changes.length === 0) return { result, version: workspace.version };
+    const version = await workspaceRepo().persist(businessId, workspace.version, changes);
+    cache.set(businessId, { ...workspace, version });
+    return { result, version };
+  } catch (error) {
+    invalidateWorkspace(businessId);
+    throw error;
+  } finally {
+    if (pending.get(businessId) === current) pending.delete(businessId);
+    release();
+  }
 }
 
 /**
