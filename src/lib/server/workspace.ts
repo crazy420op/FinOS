@@ -26,6 +26,7 @@ import {
   type MemoryState,
 } from "@finos/domain";
 import { VersionConflictError } from "@finos/database";
+import { loadBusinessView, type BusinessView } from "./auth";
 import { workspaceRepo } from "./pg";
 
 /** Domain application services wired to one business working set. */
@@ -66,7 +67,19 @@ export { VersionConflictError };
 const cache = new Map<string, Workspace>();
 const pending = new Map<string, Promise<void>>();
 
-function makeServices(store: MemoryStore): WorkspaceServices {
+/**
+ * The business's own GST state code, from its profile (`finos.businesses`).
+ * Sales/PurchasingService derive INTRASTATE/INTERSTATE against this code, so it
+ * must be the business's real registration state (`state_code`, with
+ * `place_of_supply` as fallback) — otherwise non-Maharashtra tenants are
+ * validated against the domain's Maharashtra default and their correctly
+ * derived invoices get rejected.
+ */
+function sellerStateOf(business: BusinessView): string | undefined {
+  return business.stateCode ?? business.placeOfSupply;
+}
+
+function makeServices(store: MemoryStore, sellerState?: string): WorkspaceServices {
   const ledger = new LedgerService({ store, audit: store, outbox: store, clock: systemClock });
   const tax = new TaxService(store);
   const inventory = new InventoryService(store);
@@ -78,8 +91,8 @@ function makeServices(store: MemoryStore): WorkspaceServices {
     inventory,
     catalogue,
     parties,
-    sales: new SalesService({ store, ledger, tax, inventory, clock: systemClock }),
-    purchasing: new PurchasingService({ store, ledger, tax, inventory, clock: systemClock }),
+    sales: new SalesService({ store, ledger, tax, inventory, clock: systemClock, sellerState }),
+    purchasing: new PurchasingService({ store, ledger, tax, inventory, clock: systemClock, sellerState }),
     payments: new PaymentsService({ store, ledger, clock: systemClock }),
     migration: new MigrationService({ store, ledger, inventory, clock: systemClock }),
     reports: new ReportService({ store }),
@@ -89,10 +102,10 @@ function makeServices(store: MemoryStore): WorkspaceServices {
   };
 }
 
-function buildWorkspace(businessId: string, version: bigint, hydration: MemoryState): Workspace {
+function buildWorkspace(businessId: string, version: bigint, hydration: MemoryState, sellerState?: string): Workspace {
   const store = new MemoryStore();
   store.hydrate(hydration);
-  return { businessId, version, store, services: makeServices(store) };
+  return { businessId, version, store, services: makeServices(store, sellerState) };
 }
 
 /**
@@ -109,7 +122,11 @@ export async function loadWorkspace(businessId: string, expectedVersion?: bigint
     }
     return cached;
   }
-  const workspace = buildWorkspace(businessId, version, await repo.hydrate(businessId));
+  const [hydration, business] = await Promise.all([
+    repo.hydrate(businessId),
+    loadBusinessView(businessId),
+  ]);
+  const workspace = buildWorkspace(businessId, version, hydration, sellerStateOf(business));
   cache.set(businessId, workspace);
   if (expectedVersion != null && expectedVersion !== version) {
     throw new VersionConflictError(businessId, version, expectedVersion);

@@ -37,7 +37,13 @@ export interface Finos {
   bankAccountId: string;
 }
 
-export function makeFinos(): Finos {
+/**
+ * Build a wired domain working set. `options.sellerState` mirrors what the app
+ * layer passes from the business profile (`finos.businesses.state_code`); when
+ * omitted the services fall back to the domain's Maharashtra ("27") default —
+ * the path standalone scripts and the worker demo take.
+ */
+export function makeFinos(options: { sellerState?: string } = {}): Finos {
   const store = new MemoryStore();
   const bank = bankAccount(BIZ, "b1", "HDFC Current Account");
   store.seedAccounts([...standardChart(BIZ), bank]);
@@ -46,8 +52,8 @@ export function makeFinos(): Finos {
   const inventory = new InventoryService(store);
   const catalogue = new CatalogueService(store);
   const parties = new PartyService(store);
-  const sales = new SalesService({ store, ledger, tax, inventory, clock: systemClock });
-  const purchasing = new PurchasingService({ store, ledger, tax, inventory, clock: systemClock });
+  const sales = new SalesService({ store, ledger, tax, inventory, clock: systemClock, sellerState: options.sellerState });
+  const purchasing = new PurchasingService({ store, ledger, tax, inventory, clock: systemClock, sellerState: options.sellerState });
   const payments = new PaymentsService({ store, ledger, clock: systemClock });
   const migration = new MigrationService({ store, ledger, inventory, clock: systemClock });
   const reports = new ReportService({ store });

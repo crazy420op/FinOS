@@ -1,11 +1,18 @@
 import { apiOk, handleApiError, requireApiOrSession } from "../_lib";
 import { authPool } from "@/lib/server/authDb";
+import { invalidateWorkspace } from "@/lib/server/workspace";
 
 export async function PUT(request: Request) {
   try {
     const { businessId } = await requireApiOrSession(request, "settings.manage");
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Settings must be an object");
+    // The business profile (state_code/place_of_supply) is the source of the
+    // sellerState wired into Sales/PurchasingService at workspace build time,
+    // so a profile change must drop the cached working set (settings updates do
+    // not bump finos.business_state.version, which is what normally triggers a
+    // re-hydrate).
+    const updatesBusinessProfile = Boolean(body.business && typeof body.business === "object" && !Array.isArray(body.business));
     const allowed = ["partner", "costCenters", "budgets", "invoiceTemplate", "customFields", "settings"];
     const payload = Object.fromEntries(allowed.filter((key) => Object.hasOwn(body, key)).map((key) => [key, body[key]]));
     const client = await authPool().connect();
@@ -48,6 +55,7 @@ export async function PUT(request: Request) {
     } finally {
       client.release();
     }
+    if (updatesBusinessProfile) invalidateWorkspace(businessId);
     return apiOk({ saved: true });
   } catch (error) { return handleApiError(error); }
 }
