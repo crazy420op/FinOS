@@ -165,6 +165,7 @@ const customer1 = parties.create({
   gstin: gstin("27", "1"),
   phone: "+919820011223",
   email: "accounts@parekhdist.example",
+  creditDays: 30,
   kind: "CUSTOMER",
   addresses: [{ line1: "22 Andheri East", city: "Mumbai", stateCode: "27", pincode: "400093" }],
 }, CUTOFF_DATE);
@@ -174,6 +175,7 @@ const customer2 = parties.create({
   gstin: gstin("24", "2"),
   phone: "+919898765432",
   email: "purchase@surattextiles.example",
+  creditDays: 45,
   kind: "CUSTOMER",
   addresses: [{ line1: "7 Ring Road", city: "Surat", stateCode: "24", pincode: "395002" }],
 }, CUTOFF_DATE);
@@ -182,6 +184,7 @@ const customer3 = parties.create({
   name: "Sai Provisions",
   phone: "+919172345678",
   email: "sai.provisions@example.com",
+  creditDays: 15,
   kind: "CUSTOMER", // unregistered consumer
   addresses: [{ line1: "90 Kalyan Road", city: "Thane", stateCode: "27", pincode: "421301" }],
 }, CUTOFF_DATE);
@@ -191,13 +194,14 @@ const supplier1 = parties.create({
   gstin: gstin("27", "3"),
   phone: "+919833445566",
   email: "sales@vibrantsteel.example",
+  creditDays: 30,
   kind: "SUPPLIER",
   addresses: [{ line1: "3 Kalbadevi", city: "Mumbai", stateCode: "27", pincode: "400002" }],
 }, CUTOFF_DATE);
 
-const itemA = catalogue.createItem({ businessId: BIZ, sku: "STL-ROD-12", name: "Steel Rod 12mm", hsn: "7214", baseUnit: "NOS", taxCategoryId: categories.get("GST 18%") });
-const itemB = catalogue.createItem({ businessId: BIZ, sku: "STL-SHT-2", name: "Steel Sheet 2mm", hsn: "7208", baseUnit: "NOS", taxCategoryId: categories.get("GST 18%") });
-const itemC = catalogue.createItem({ businessId: BIZ, sku: "BND-WIRE-18", name: "Binding Wire 18g", hsn: "7217", baseUnit: "KG", taxCategoryId: categories.get("GST 5%") });
+const itemA = catalogue.createItem({ businessId: BIZ, sku: "STL-ROD-12", name: "Steel Rod 12mm", hsn: "7214", baseUnit: "NOS", taxCategoryId: categories.get("GST 18%"), reorderLevel: 150 });
+const itemB = catalogue.createItem({ businessId: BIZ, sku: "STL-SHT-2", name: "Steel Sheet 2mm", hsn: "7208", baseUnit: "NOS", taxCategoryId: categories.get("GST 18%"), reorderLevel: 80 });
+const itemC = catalogue.createItem({ businessId: BIZ, sku: "BND-WIRE-18", name: "Binding Wire 18g", hsn: "7217", baseUnit: "KG", taxCategoryId: categories.get("GST 5%"), reorderLevel: 100 });
 store.insertUnitConversion({ businessId: BIZ, itemId: itemB.id, fromUnit: "BOX", toUnit: "NOS", factor: Decimal.fromString("12") });
 
 // ---------------------------------------------------------------------------

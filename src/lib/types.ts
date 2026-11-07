@@ -236,7 +236,7 @@ export interface Journal {
   id: ID;
   number: string;
   date: string;
-  source: string; // e.g. "sales.post", "payments.receipt"
+  source: string; // e.g. "INVOICE.post", "RECEIPT.record"
   refId?: ID;
   description: string;
   lines: JournalLine[];

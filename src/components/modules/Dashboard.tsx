@@ -109,6 +109,7 @@ export function Dashboard() {
 
   const today = new Date().toISOString().slice(0, 10);
   const periodLabel = new Date(`${state.selectedPeriod}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  const periodMonth = new Date(`${state.selectedPeriod}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" });
   const agingBuckets = { current: 0, "1-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
   for (const inv of invoices) {
     if (inv.status !== "posted") continue;
@@ -132,7 +133,7 @@ export function Dashboard() {
   ];
 
   const recentJournals = [...journals]
-    .filter((j) => j.date.startsWith(state.selectedPeriod) && j.source !== "migration.opening")
+    .filter((j) => j.date.startsWith(state.selectedPeriod) && !j.source.startsWith("OPENING_BALANCE"))
     .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number))
     .slice(0, 6);
 
@@ -169,7 +170,7 @@ export function Dashboard() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
-          label="Sales (Oct)"
+          label={`Sales (${periodMonth})`}
           value={formatINR(totalSales)}
           delta={`+${monthInvoices.length} invoices · GP ${formatINRShort(grossProfit)}`}
           deltaTone="success"
@@ -382,10 +383,10 @@ export function Dashboard() {
           <div className="divide-y divide-border">
             {recentJournals.map((j) => {
               const dr = j.lines.reduce((s, l) => s + l.debit, 0);
-              const isReceipt = j.source === "payments.receipt";
-              const isPayment = j.source === "payments.payout";
-              const isSale = j.source === "sales.post";
-              const isPurchase = j.source === "purchase.post";
+              const isReceipt = j.source === "RECEIPT.record";
+              const isPayment = j.source === "PAYOUT.pay-bill";
+              const isSale = j.source === "INVOICE.post";
+              const isPurchase = j.source === "BILL.post";
               const Icon = isReceipt
                 ? ArrowDownRight
                 : isPayment

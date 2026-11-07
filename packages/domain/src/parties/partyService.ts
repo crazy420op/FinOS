@@ -13,6 +13,7 @@ export interface CreatePartyInput {
   kind: Party["kind"];
   addresses: Party["addresses"];
   terms?: string;
+  creditDays?: number;
 }
 
 export interface UpdatePartyInput {
@@ -23,6 +24,7 @@ export interface UpdatePartyInput {
   kind?: Party["kind"];
   addresses?: Party["addresses"];
   terms?: string;
+  creditDays?: number;
   active?: boolean;
 }
 
@@ -34,6 +36,9 @@ export class PartyService {
     if (input.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(input.gstin)) {
       throw validationError("gstin", "GSTIN must be 15 characters in a valid format");
     }
+    if (input.creditDays !== undefined && (!Number.isInteger(input.creditDays) || input.creditDays < 0)) {
+      throw validationError("creditDays", "Credit days must be a non-negative whole number");
+    }
     const party: Party = {
       id: newId("pty"),
       businessId: input.businessId,
@@ -44,6 +49,7 @@ export class PartyService {
       kind: input.kind,
       addresses: input.addresses,
       terms: input.terms,
+      creditDays: input.creditDays ?? 0,
       active: true,
       version: 1,
       createdAt: today,
@@ -62,6 +68,9 @@ export class PartyService {
   ): Party {
     const existing = this.store.getParty(businessId, id);
     if (!existing) throw domainError("NOT_FOUND", `Party ${id} not found`);
+    if (input.creditDays !== undefined && (!Number.isInteger(input.creditDays) || input.creditDays < 0)) {
+      throw validationError("creditDays", "Credit days must be a non-negative whole number");
+    }
     const updated: Party = {
       ...existing,
       name: input.name ?? existing.name,
@@ -71,6 +80,7 @@ export class PartyService {
       kind: input.kind ?? existing.kind,
       addresses: input.addresses ?? existing.addresses,
       terms: input.terms ?? existing.terms,
+      creditDays: input.creditDays ?? existing.creditDays,
       active: input.active ?? existing.active,
       version: existing.version + 1,
       updatedAt: today,

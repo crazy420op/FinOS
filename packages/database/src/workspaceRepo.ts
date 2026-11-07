@@ -215,6 +215,7 @@ function mapParty(businessId: string, r: Record<string, unknown>): Party {
     kind: r.kind as Party["kind"],
     addresses: [], // filled from party_addresses
     terms: (r.terms as string | null) ?? undefined,
+    creditDays: Number(r.credit_days ?? 0),
     active: r.active as boolean,
     version: r.version as number,
     createdAt: toIsoDate(r.created_at) ?? "1970-01-01",
@@ -231,6 +232,7 @@ function mapItem(businessId: string, r: Record<string, unknown>): Item {
     hsn: r.hsn as string,
     baseUnit: r.base_unit as string,
     taxCategoryId: r.tax_category_id as string,
+    reorderLevel: Number(r.reorder_level ?? 0),
     active: r.active as boolean,
     version: r.version as number,
   };
@@ -582,7 +584,7 @@ export class WorkspaceRepo {
       }
 
       state.parties = (await client.query(
-        `SELECT id, name, gstin, phone, email, kind, terms, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
+        `SELECT id, name, gstin, phone, email, kind, terms, credit_days, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
         [businessId],
       )).rows.map((r) => mapParty(businessId, r));
       const addresses = (await client.query(
@@ -601,7 +603,7 @@ export class WorkspaceRepo {
       }
 
       state.items = (await client.query(
-        `SELECT id, sku, name, hsn, base_unit, tax_category_id, active, version FROM finos.items WHERE business_id = $1`,
+        `SELECT id, sku, name, hsn, base_unit, tax_category_id, reorder_level, active, version FROM finos.items WHERE business_id = $1`,
         [businessId],
       )).rows.map((r) => mapItem(businessId, r));
 
@@ -936,10 +938,10 @@ export class WorkspaceRepo {
 
   private async upsertParty(client: PoolClient, p: Party): Promise<void> {
     await client.query(
-      `INSERT INTO finos.parties (id, business_id, name, gstin, phone, email, kind, terms, active, version, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-       ON CONFLICT (business_id, id) DO UPDATE SET name = EXCLUDED.name, gstin = EXCLUDED.gstin, phone = EXCLUDED.phone, email = EXCLUDED.email, kind = EXCLUDED.kind, terms = EXCLUDED.terms, active = EXCLUDED.active, version = EXCLUDED.version, updated_at = EXCLUDED.updated_at`,
-      [p.id, p.businessId, p.name, p.gstin ?? null, p.phone ?? null, p.email ?? null, p.kind, p.terms ?? null, p.active, p.version, p.createdAt, p.updatedAt],
+      `INSERT INTO finos.parties (id, business_id, name, gstin, phone, email, kind, terms, credit_days, active, version, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ON CONFLICT (business_id, id) DO UPDATE SET name = EXCLUDED.name, gstin = EXCLUDED.gstin, phone = EXCLUDED.phone, email = EXCLUDED.email, kind = EXCLUDED.kind, terms = EXCLUDED.terms, credit_days = EXCLUDED.credit_days, active = EXCLUDED.active, version = EXCLUDED.version, updated_at = EXCLUDED.updated_at`,
+      [p.id, p.businessId, p.name, p.gstin ?? null, p.phone ?? null, p.email ?? null, p.kind, p.terms ?? null, p.creditDays, p.active, p.version, p.createdAt, p.updatedAt],
     );
     await client.query(`DELETE FROM finos.party_addresses WHERE business_id = $1 AND party_id = $2`, [p.businessId, p.id]);
     for (const addr of p.addresses) {
@@ -953,10 +955,10 @@ export class WorkspaceRepo {
 
   private async upsertItem(client: PoolClient, i: Item): Promise<void> {
     await client.query(
-      `INSERT INTO finos.items (id, business_id, sku, name, hsn, base_unit, tax_category_id, active, version)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (business_id, id) DO UPDATE SET sku = EXCLUDED.sku, name = EXCLUDED.name, hsn = EXCLUDED.hsn, base_unit = EXCLUDED.base_unit, tax_category_id = EXCLUDED.tax_category_id, active = EXCLUDED.active, version = EXCLUDED.version`,
-      [i.id, i.businessId, i.sku, i.name, i.hsn, i.baseUnit, i.taxCategoryId, i.active, i.version],
+      `INSERT INTO finos.items (id, business_id, sku, name, hsn, base_unit, tax_category_id, reorder_level, active, version)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (business_id, id) DO UPDATE SET sku = EXCLUDED.sku, name = EXCLUDED.name, hsn = EXCLUDED.hsn, base_unit = EXCLUDED.base_unit, tax_category_id = EXCLUDED.tax_category_id, reorder_level = EXCLUDED.reorder_level, active = EXCLUDED.active, version = EXCLUDED.version`,
+      [i.id, i.businessId, i.sku, i.name, i.hsn, i.baseUnit, i.taxCategoryId, i.reorderLevel, i.active, i.version],
     );
   }
 

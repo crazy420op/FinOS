@@ -6,6 +6,7 @@
 // adapters send server-side; the response shape is identical.
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
+import { optionalEnum } from "@/lib/server/commands";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { REMINDER_TEMPLATES, renderTemplate, buildWhatsAppDeepLink } from "@/lib/reminders";
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
   }
   const body = await req.json().catch(() => ({}));
   const invoiceId = body.invoiceId;
-  const channel: "whatsapp" | "sms" = body.channel ?? "whatsapp";
+  const channel = (optionalEnum(body, "channel", ["WHATSAPP", "SMS"] as const) ?? "WHATSAPP").toLowerCase() as "whatsapp" | "sms";
   if (!invoiceId) {
     return apiError(400, "bad_request", "Body must be { invoiceId, channel? }");
   }

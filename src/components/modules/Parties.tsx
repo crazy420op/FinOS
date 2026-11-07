@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore, partyReceivable, partyPayable } from "@/lib/store";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
-import { formatINR, formatDate, daysBetween } from "@/lib/money";
+import { formatINR, formatDate, daysBetween, addDays } from "@/lib/money";
 import {
   Table,
   TableBody,
@@ -247,7 +247,8 @@ function PartyDetailDrawer({
               <div className="space-y-1">
                 {invoices.slice(0, 8).map((inv) => {
                   const balance = invoiceOutstanding(inv);
-                  const overdueDays = daysBetween(inv.date, new Date().toISOString().slice(0, 10)) - party.creditDays;
+                  const dueIso = inv.dueDate ?? addDays(inv.date, party.creditDays);
+                  const overdueDays = daysBetween(dueIso, new Date().toISOString().slice(0, 10));
                   return (
                     <div key={inv.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm">
                       <div>
@@ -274,7 +275,7 @@ function PartyDetailDrawer({
               </p>
               <div className="space-y-1">
                 {bills.map((b) => {
-                  const balance = b.total - b.allocated;
+                  const balance = Math.max(0, b.total - b.allocated - (b.returned ?? 0));
                   return (
                     <div key={b.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm">
                       <div>

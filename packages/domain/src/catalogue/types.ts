@@ -10,6 +10,8 @@ export interface Item {
   hsn: string;
   baseUnit: string;
   taxCategoryId: string;
+  /** Stock threshold at or below which the item is flagged for reorder. */
+  reorderLevel: number;
   active: boolean;
   version: number;
 }

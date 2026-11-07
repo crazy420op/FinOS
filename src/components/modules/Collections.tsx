@@ -41,6 +41,7 @@ import { useToast } from "@/hooks/use-toast";
 
 export function Collections() {
   const state = useStore();
+  const verifyReceipt = useStore((s) => s.verifyReceipt);
   const { toast } = useToast();
   const [remindingId, setRemindingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -91,6 +92,9 @@ export function Collections() {
       });
       const json = await res.json();
       if (json.data?.verified) {
+        // Apply the gateway verdict locally (upi-link/verify doesn't mutate the
+        // workspace): mark the receipt verified with the provider ref.
+        verifyReceipt(json.data.receiptId, json.data.providerRef);
         toast({
           title: "Simulation matched receipt",
           description: `Test UPI txn ${json.data.upiTxnId} matched receipt ${json.data.receiptNumber}. No gateway confirmation was made.`,
@@ -196,7 +200,7 @@ export function Collections() {
           </CardHeader>
           <CardContent className="pt-0">
             <p className={`text-2xl font-semibold tnum ${netCash >= 0 ? "text-success" : "text-destructive"}`}>{formatINR(netCash)}</p>
-            <p className="text-xs text-muted-foreground">month-to-date</p>
+            <p className="text-xs text-muted-foreground">all receipts minus payments</p>
           </CardContent>
         </Card>
       </div>
@@ -713,7 +717,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="max-h-64 space-y-1 overflow-y-auto scroll-slim rounded-md border border-border p-2">
               {partyBills.map((b) => {
-                const balance = b.total - b.allocated;
+                const balance = Math.max(0, b.total - b.allocated - (b.returned ?? 0));
                 const checked = selectedBills.includes(b.id);
                 return (
                   <label

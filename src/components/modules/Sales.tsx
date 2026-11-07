@@ -604,8 +604,8 @@ function ViewInvoiceDialog({
   const party = state.parties.find((p) => p.id === invoice.partyId);
   const balance = invoiceOutstanding(invoice);
   const relatedReceipts = state.receipts.filter((r) => r.invoiceIds.includes(invoice.id));
-  const relatedJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "sales.post");
-  const cogsJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "sales.cogs");
+  const relatedJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "INVOICE.post");
+  const cogsJournal = state.journals.find((j) => j.refId === invoice.id && j.source === "STOCK_MOVEMENT.cogs");
 
   const handleDownloadPdf = () => {
     window.open(

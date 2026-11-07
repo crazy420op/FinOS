@@ -22,6 +22,8 @@ export interface Party {
   addresses: PartyAddress[];
   /** Credit terms description (e.g. "net 30"); not a computation rule in R1. */
   terms?: string;
+  /** Default credit period in days used when an invoice has no explicit due date. */
+  creditDays: number;
   active: boolean;
   /** Optimistic concurrency version. */
   version: number;

@@ -1,6 +1,6 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
-import { decimal, jsonBody, requiredString } from "@/lib/server/commands";
+import { decimal, jsonBody, optionalString, requiredEnum, requiredString } from "@/lib/server/commands";
 
 export async function POST(request: Request) {
   try {
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     const workspace = await loadWorkspace(businessId);
     const lines = rows.map((row, i) => {
       const r = row as Record<string, unknown>;
-      const line = workspace.services.sales.computeLine(businessId, { id: typeof r.id === "string" ? r.id : `preview-${i + 1}`, itemId: typeof r.itemId === "string" ? r.itemId : undefined, taxCategoryId: typeof r.taxCategoryId === "string" ? r.taxCategoryId : undefined, description: requiredString(r, "description"), hsn: requiredString(r, "hsn"), quantity: decimal(r.quantity), unit: requiredString(r, "unit"), unitPrice: decimal(r.unitPrice), discountRate: decimal(r.discountRate ?? "0") }, requiredString(body, "supplyType") as "INTRASTATE" | "INTERSTATE", requiredString(body, "invoiceDate"));
+      const line = workspace.services.sales.computeLine(businessId, { id: optionalString(r, "id") ?? `preview-${i + 1}`, itemId: optionalString(r, "itemId"), taxCategoryId: optionalString(r, "taxCategoryId"), description: requiredString(r, "description"), hsn: requiredString(r, "hsn"), quantity: decimal(r.quantity), unit: requiredString(r, "unit"), unitPrice: decimal(r.unitPrice), discountRate: decimal(r.discountRate ?? "0") }, requiredEnum(body, "supplyType", ["INTRASTATE", "INTERSTATE"] as const), requiredString(body, "invoiceDate"));
       return { id: line.id, description: line.description, taxablePaise: line.taxableValue.paise.toString(), taxPaise: line.taxAmount.paise.toString(), totalPaise: line.lineTotal.paise.toString(), taxLines: line.taxLines.map((tax) => ({ component: tax.component, amountPaise: tax.amount.paise.toString(), rate: tax.rate.toString() })) };
     });
     return setCors(apiOk({ lines }));

@@ -6,7 +6,7 @@
 // client-side heuristic: the accountant either accepts a suggestion, records the
 // missing book movement, or excludes the row with a reason.
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { SectionCard, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate } from "@/lib/money";
 import { postCommand } from "@/lib/commandClient";
@@ -360,90 +360,94 @@ export function BankReconciliation() {
                   const amountPaise = pOf(row.amount);
                   const expanded = manualFor === row.id;
                   return (
-                    <TableRow key={row.id}>
-                      <TableCell className="text-sm">{formatDate(row.valueDate)}</TableCell>
-                      <TableCell className="max-w-[220px] truncate text-sm" title={row.reference}>{row.reference}</TableCell>
-                      <TableCell className={`text-right text-sm font-semibold tnum ${amountPaise >= 0 ? "text-success" : "text-destructive"}`}>
-                        {amountPaise >= 0 ? "+" : "−"}{formatINR(Math.abs(amountPaise))}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tnum text-muted-foreground">
-                        {row.balance ? formatINR(pOf(row.balance)) : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-0.5">
-                          <Pill tone={statusTone(row.status)}>{row.status.toLowerCase()}</Pill>
-                          {row.status === "EXCLUDED" && row.excludeReason && (
-                            <span className="text-xs text-muted-foreground">{row.excludeReason}</span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {row.status === "UNMATCHED" && suggestion ? (
-                          <Pill tone="info">
-                            {suggestion.targetType.toLowerCase()} · {suggestion.confidence.toLowerCase().replace(/_/g, " ")}
-                          </Pill>
-                        ) : row.status === "UNMATCHED" ? (
-                          <span className="text-xs text-muted-foreground">None — record the movement or exclude</span>
-                        ) : row.status === "MATCHED" ? (
-                          <span className="text-xs text-muted-foreground">{row.matchedTargetType} · {String(row.matchedTargetId ?? "").slice(0, 8)}</span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1.5">
-                          {row.status === "UNMATCHED" && suggestion && (
-                            <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" disabled={busy} onClick={() => void matchRow(row, suggestion)}>
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Accept suggestion
-                            </Button>
-                          )}
-                          {row.status === "UNMATCHED" && (
-                            <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => setManualFor(expanded ? null : row.id)}>
-                              {suggestion ? "Other target…" : "Match…"}
-                            </Button>
-                          )}
-                          {row.status === "UNMATCHED" && (
-                            <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void excludeRow(row)}>
-                              <ShieldOff className="h-3.5 w-3.5" />
-                              Exclude
-                            </Button>
-                          )}
-                          {row.status === "MATCHED" && (
-                            <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void unmatchRow(row)}>
-                              Unmatch
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                      {manualFor === row.id ? (
-                        <TableCell colSpan={7}>
-                          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 p-2">
-                            <Select value={manualType} onValueChange={(v) => setManualType(v as typeof manualType)}>
-                              <SelectTrigger className="h-8 w-[150px]">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="RECEIPT">Receipt</SelectItem>
-                                <SelectItem value="SETTLEMENT">Settlement</SelectItem>
-                                <SelectItem value="BILL_PAYMENT">Bill payment</SelectItem>
-                                <SelectItem value="JOURNAL">Journal</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <Input
-                              value={manualId}
-                              onChange={(e) => setManualId(e.target.value)}
-                              placeholder={`${manualType.toLowerCase().replace("_", " ")} record ID`}
-                              className="h-8 w-[240px] font-mono text-xs"
-                            />
-                            <Button size="sm" className="h-8 text-xs" disabled={busy || !manualId.trim()} onClick={() => void matchRow(row)}>
-                              Match
-                            </Button>
-                            <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => { setManualFor(null); setManualId(""); }}>
-                              Cancel
-                            </Button>
+                    <Fragment key={row.id}>
+                      <TableRow>
+                        <TableCell className="text-sm">{formatDate(row.valueDate)}</TableCell>
+                        <TableCell className="max-w-[220px] truncate text-sm" title={row.reference}>{row.reference}</TableCell>
+                        <TableCell className={`text-right text-sm font-semibold tnum ${amountPaise >= 0 ? "text-success" : "text-destructive"}`}>
+                          {amountPaise >= 0 ? "+" : "−"}{formatINR(Math.abs(amountPaise))}
+                        </TableCell>
+                        <TableCell className="text-right text-sm tnum text-muted-foreground">
+                          {row.balance ? formatINR(pOf(row.balance)) : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col gap-0.5">
+                            <Pill tone={statusTone(row.status)}>{row.status.toLowerCase()}</Pill>
+                            {row.status === "EXCLUDED" && row.excludeReason && (
+                              <span className="text-xs text-muted-foreground">{row.excludeReason}</span>
+                            )}
                           </div>
                         </TableCell>
-                      ) : null}
-                    </TableRow>
+                        <TableCell>
+                          {row.status === "UNMATCHED" && suggestion ? (
+                            <Pill tone="info">
+                              {suggestion.targetType.toLowerCase()} · {suggestion.confidence.toLowerCase().replace(/_/g, " ")}
+                            </Pill>
+                          ) : row.status === "UNMATCHED" ? (
+                            <span className="text-xs text-muted-foreground">None — record the movement or exclude</span>
+                          ) : row.status === "MATCHED" ? (
+                            <span className="text-xs text-muted-foreground">{row.matchedTargetType} · {String(row.matchedTargetId ?? "").slice(0, 8)}</span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            {row.status === "UNMATCHED" && suggestion && (
+                              <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" disabled={busy} onClick={() => void matchRow(row, suggestion)}>
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Accept suggestion
+                              </Button>
+                            )}
+                            {row.status === "UNMATCHED" && (
+                              <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => setManualFor(expanded ? null : row.id)}>
+                                {suggestion ? "Other target…" : "Match…"}
+                              </Button>
+                            )}
+                            {row.status === "UNMATCHED" && (
+                              <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void excludeRow(row)}>
+                                <ShieldOff className="h-3.5 w-3.5" />
+                                Exclude
+                              </Button>
+                            )}
+                            {row.status === "MATCHED" && (
+                              <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void unmatchRow(row)}>
+                                Unmatch
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {expanded && (
+                        <TableRow>
+                          <TableCell colSpan={7}>
+                            <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 p-2">
+                              <Select value={manualType} onValueChange={(v) => setManualType(v as typeof manualType)}>
+                                <SelectTrigger className="h-8 w-[150px]">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="RECEIPT">Receipt</SelectItem>
+                                  <SelectItem value="SETTLEMENT">Settlement</SelectItem>
+                                  <SelectItem value="BILL_PAYMENT">Bill payment</SelectItem>
+                                  <SelectItem value="JOURNAL">Journal</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <Input
+                                value={manualId}
+                                onChange={(e) => setManualId(e.target.value)}
+                                placeholder={`${manualType.toLowerCase().replace("_", " ")} record ID`}
+                                className="h-8 w-[240px] font-mono text-xs"
+                              />
+                              <Button size="sm" className="h-8 text-xs" disabled={busy || !manualId.trim()} onClick={() => void matchRow(row)}>
+                                Match
+                              </Button>
+                              <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => { setManualFor(null); setManualId(""); }}>
+                                Cancel
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
                   );
                 })}
               </TableBody>

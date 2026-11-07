@@ -1,6 +1,6 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
-import { expectedVersion, jsonBody, money, requiredString } from "@/lib/server/commands";
+import { expectedVersion, jsonBody, money, optionalString, requiredString } from "@/lib/server/commands";
 import { loadWorkspace, runCommand } from "@/lib/server/workspace";
 
 export async function GET(request: Request) {
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
         createdBy: auth?.userId,
         lines: rows.map((row) => {
           const r = row as Record<string, unknown>;
-          return { account: requiredString(r, "account"), debit: money(r.debit ?? "0.00"), credit: money(r.credit ?? "0.00"), partyId: typeof r.partyId === "string" ? r.partyId : undefined };
+          return { account: requiredString(r, "account"), debit: money(r.debit ?? "0.00"), credit: money(r.credit ?? "0.00"), partyId: optionalString(r, "partyId") };
         }),
       });
       return { journalId: journal.id };

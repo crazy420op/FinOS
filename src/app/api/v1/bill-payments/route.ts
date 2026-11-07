@@ -1,5 +1,5 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
-import { expectedVersion, idempotencyKey, jsonBody, money, requestHash, requiredString } from "@/lib/server/commands";
+import { expectedVersion, idempotencyKey, jsonBody, money, requestHash, requiredEnum, requiredString } from "@/lib/server/commands";
 import { runCommand } from "@/lib/server/workspace";
 
 export async function POST(request: Request) {
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
       const execute = () => ({ paymentIds: (body.items as Record<string, unknown>[]).map((row) => workspace.services.purchasing.recordBillPayment({
         businessId, billId: requiredString(row, "billId"), amount: money(row.amount),
         businessDate: requiredString(body, "businessDate"),
-        method: requiredString(body, "method") as "BANK_TRANSFER" | "UPI" | "CASH" | "OTHER",
+        method: requiredEnum(body, "method", ["BANK_TRANSFER", "UPI", "CASH", "OTHER"] as const),
         createdBy: auth?.userId,
       }).id) });
       return key ? workspace.services.idempotency.run(businessId, "bill-payment.batch", key, requestHash(body), execute) : { result: execute(), replayed: false };

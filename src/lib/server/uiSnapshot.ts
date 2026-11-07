@@ -16,6 +16,11 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     return rule ? rule.components.reduce((sum, component) => sum + Number(component.rate.toString()) * 100, 0) : 0;
   };
   const movementBalances = new Map<string, { qty: number; value: number }>();
+  // Return movements carry the return/credit-note id as their source. The UI's
+  // reference column resolves bill/invoice ids, so map back to the originating
+  // document (falling back to the source id if it is not in the snapshot).
+  const purchaseReturnBill = new Map(state.purchaseReturns.map((r) => [r.id, r.billId]));
+  const creditNoteInvoice = new Map(state.creditNotes.map((n) => [n.id, n.invoiceId]));
   const stockMovements = state.movements.slice().sort((a, b) => a.businessDate.localeCompare(b.businessDate)).map((m) => {
     const old = movementBalances.get(m.itemId) ?? { qty: 0, value: 0 };
     const qty = Number(m.quantity.toString()); const value = paise(m.value);
@@ -24,8 +29,9 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     const kind = m.source.kind;
     const type = kind === "OPENING_STOCK" ? "opening" as const : kind === "PURCHASE_RECEIPT" ? "purchase" as const : kind === "SALE_ISSUE" ? "sale" as const : kind === "SALES_RETURN" ? "return-in" as const : kind === "PURCHASE_RETURN" ? "return-out" as const : "adjustment" as const;
     const refType = kind === "OPENING_STOCK" ? "opening" as const : kind === "PURCHASE_RECEIPT" || kind === "PURCHASE_RETURN" ? "bill" as const : kind === "SALE_ISSUE" || kind === "SALES_RETURN" ? "invoice" as const : "manual" as const;
+    const refId = kind === "PURCHASE_RETURN" ? purchaseReturnBill.get(m.source.id) ?? m.source.id : kind === "SALES_RETURN" ? creditNoteInvoice.get(m.source.id) ?? m.source.id : m.source.id;
     return { id: m.id, itemId: m.itemId, date: iso(m.businessDate), type, qty, rate: qty ? Math.abs(value / qty) : 0,
-      value, refType, refId: m.source.id, runningQty: next.qty, runningValue: next.value };
+      value, refType, refId, runningQty: next.qty, runningValue: next.value };
   });
   const allocationsByReceipt = new Map<string, bigint>();
   const allocationsByInvoice = new Map<string, bigint>();
@@ -48,16 +54,16 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       city: business.city ?? "", state: business.state ?? "", placeOfSupply: business.placeOfSupply ?? business.stateCode ?? "", fy: `FY ${fyYear}-${String((fyYear + 1) % 100).padStart(2, "0")}`, financialYearStartMonth: fyStart, period: today.toISOString().slice(0, 7), currency: "INR",
     },
     accounts: state.accounts.map((a) => ({ code: a.code, name: a.name, type: a.type.toLowerCase() as "asset" | "liability" | "equity" | "income" | "expense", isControl: Boolean(a.control), openingBalance: 0 })),
-    parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, phone: p.phone, email: p.email, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: 0, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
+    parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, phone: p.phone, email: p.email, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: p.creditDays, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
     items: state.items.map((i) => {
       const saleLine = state.invoices.filter((invoice) => invoice.status === "POSTED").flatMap((invoice) => invoice.lines).reverse().find((line) => line.itemId === i.id);
       const purchaseLine = state.bills.flatMap((bill) => bill.lines).reverse().find((line) => line.itemId === i.id);
       const opening = state.movements.filter((move) => move.itemId === i.id && move.source.kind === "OPENING_STOCK");
       return { id: i.id, sku: i.sku, name: i.name, hsn: i.hsn, unit: i.baseUnit, taxRate: taxRateFor(i.taxCategoryId),
-        salePrice: saleLine ? Number(saleLine.unitPrice.toString()) * 100 : 0,
-        purchasePrice: purchaseLine ? Number(purchaseLine.unitPrice.toString()) * 100 : 0,
+        salePrice: saleLine ? Number(saleLine.unitPrice.toPaise().unscaled) : 0,
+        purchasePrice: purchaseLine ? Number(purchaseLine.unitPrice.toPaise().unscaled) : 0,
         openingQty: opening.reduce((sum, move) => sum + Number(move.quantity.toString()), 0),
-        openingValue: opening.reduce((sum, move) => sum + paise(move.value), 0), reorderLevel: 0 };
+        openingValue: opening.reduce((sum, move) => sum + paise(move.value), 0), reorderLevel: i.reorderLevel };
     }),
     locations: state.locations.map((location) => ({
       id: location.id,
@@ -69,7 +75,7 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       partySnapshot: { name: i.buyerSnapshot?.name ?? partyById.get(i.buyerPartyId)?.name ?? "", gstin: i.buyerSnapshot?.gstin, placeOfSupply: i.placeOfSupply },
       date: iso(i.invoiceDate), dueDate: i.dueDate ? iso(i.dueDate) : undefined, status: i.status.toLowerCase() as "draft" | "validated" | "posted" | "cancelled",
       lines: i.lines.map((l) => ({ id: l.id, itemId: l.itemId ?? "", description: l.description, hsn: l.hsn,
-        qty: Number(l.quantity.toString()), rate: Number(l.unitPrice.toString()) * 100,
+        qty: Number(l.quantity.toString()), rate: Number(l.unitPrice.toPaise().unscaled),
         taxRate: l.taxLines.reduce((sum, tax) => sum + Number(tax.rate.toString()) * 100, 0), taxable: paise(l.taxableValue),
         cgst: paise(l.taxLines.find((t) => t.component === "CGST")?.amount),
         sgst: paise(l.taxLines.find((t) => t.component === "SGST")?.amount),
@@ -86,7 +92,7 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       partySnapshot: { name: partyById.get(b.supplierPartyId)?.name ?? "", gstin: partyById.get(b.supplierPartyId)?.gstin, placeOfSupply: "" },
       date: iso(b.billDate), status: "posted" as const,
       lines: b.lines.map((l) => ({ id: l.id, itemId: l.itemId ?? "", description: l.description, hsn: l.hsn,
-        qty: Number(l.quantity.toString()), rate: Number(l.unitPrice.toString()) * 100,
+        qty: Number(l.quantity.toString()), rate: Number(l.unitPrice.toPaise().unscaled),
         taxRate: l.taxLines.reduce((sum, tax) => sum + Number(tax.rate.toString()) * 100, 0), taxable: paise(l.taxableValue),
         cgst: paise(l.taxLines.find((t) => t.component === "CGST")?.amount),
         sgst: paise(l.taxLines.find((t) => t.component === "SGST")?.amount),
@@ -100,8 +106,8 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       returned: returnsByBill.get(b.id) ?? 0,
       createdAt: b.createdAt,
     })),
-    receipts: state.receipts.map((r) => ({ id: r.id, number: r.id.slice(0, 8), partyId: r.partyId ?? "", invoiceIds: state.allocations.filter((a) => a.receiptId === r.id && a.targetType === "INVOICE").map((a) => a.targetId!).filter(Boolean), date: iso(r.businessDate), amount: paise(r.amount), method: r.method === "UPI" ? "upi" as const : r.method === "CASH" ? "cash" as const : "bank" as const, providerRef: r.providerPaymentId, status: r.status === "CONFIRMED" ? "verified" as const : "pending" as const, allocated: Number(allocationsByReceipt.get(r.id) ?? BigInt(0)), createdAt: r.receivedAt })),
-    payments: state.billPayments.map((p) => ({ id: p.id, number: p.id.slice(0, 8), partyId: p.supplierPartyId, billIds: [p.billId], date: iso(p.businessDate), amount: paise(p.amount), method: "rtgs" as const, status: "verified" as const, allocated: paise(p.amount), createdAt: p.createdAt })),
+    receipts: state.receipts.map((r) => ({ id: r.id, number: r.id.slice(0, 8), partyId: r.partyId ?? "", invoiceIds: state.allocations.filter((a) => a.receiptId === r.id && a.targetType === "INVOICE" && !a.reversedByAllocationId).map((a) => a.targetId!).filter(Boolean), date: iso(r.businessDate), amount: paise(r.amount), method: r.method === "UPI" ? "upi" as const : r.method === "CASH" ? "cash" as const : "bank" as const, providerRef: r.providerPaymentId, status: r.status === "CONFIRMED" ? "verified" as const : r.status === "PENDING" ? "pending" as const : "failed" as const, allocated: Number(allocationsByReceipt.get(r.id) ?? BigInt(0)), createdAt: r.receivedAt })),
+    payments: state.billPayments.map((p) => ({ id: p.id, number: p.id.slice(0, 8), partyId: p.supplierPartyId, billIds: [p.billId], date: iso(p.businessDate), amount: paise(p.amount), method: p.method === "UPI" ? "upi" as const : p.method === "CASH" ? "cash" as const : "rtgs" as const, status: "verified" as const, allocated: paise(p.amount), createdAt: p.createdAt })),
     journals: state.journals.map((j) => ({ id: j.id, number: j.id.slice(0, 8), date: iso(j.effectiveDate), source: `${j.source.kind}.${j.source.action}`, refId: j.source.id, description: j.description, lines: j.lines.map((l) => ({ accountCode: l.account, debit: paise(l.debit), credit: paise(l.credit), partyId: l.partyId })), reversalOf: j.reversalOf, postedAt: j.createdAt })),
     purchaseReturns,
     creditNotes,

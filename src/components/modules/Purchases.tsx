@@ -40,6 +40,7 @@ import { Plus, Search, FileText, Trash2, ShoppingCart, MapPin, Landmark } from "
 import { useToast } from "@/hooks/use-toast";
 
 interface DraftLine {
+  key: string; // stable React key — rows are reordered by add/remove
   itemId: string;
   qty: string;
   rate: string;
@@ -63,7 +64,7 @@ export function Purchases() {
       if (statusFilter === "unpaid") return b.allocated === 0 && (b.returned ?? 0) === 0;
       if (statusFilter === "partial")
         return (b.allocated > 0 || (b.returned ?? 0) > 0) && b.total - b.allocated - (b.returned ?? 0) > 0;
-      if (statusFilter === "paid") return b.allocated - (b.returned ?? 0) >= b.total;
+      if (statusFilter === "paid") return b.allocated + (b.returned ?? 0) >= b.total;
       return true;
     })
     .filter((b) => {
@@ -393,7 +394,7 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
   const firstItem = state.items[0];
   const [lines, setLines] = useState<DraftLine[]>(
     firstItem
-      ? [{ itemId: firstItem.id, qty: "10", rate: String(firstItem.purchasePrice / 100) }]
+      ? [{ key: crypto.randomUUID(), itemId: firstItem.id, qty: "10", rate: String(firstItem.purchasePrice / 100) }]
       : [],
   );
 
@@ -403,7 +404,7 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
 
   function addLine() {
     if (!firstItem) return;
-    setLines([...lines, { itemId: firstItem.id, qty: "1", rate: String(firstItem.purchasePrice / 100) }]);
+    setLines([...lines, { key: crypto.randomUUID(), itemId: firstItem.id, qty: "1", rate: String(firstItem.purchasePrice / 100) }]);
   }
   function removeLine(idx: number) {
     setLines(lines.filter((_, i) => i !== idx));
@@ -517,7 +518,7 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
             </TableHeader>
             <TableBody>
               {computed.map((l, i) => (
-                <TableRow key={i}>
+                <TableRow key={l.key}>
                   <TableCell>
                     <Select value={l.itemId} onValueChange={(v) => updateLine(i, "itemId", v)}>
                       <SelectTrigger className="h-9">
@@ -637,7 +638,7 @@ function ViewBillDialog({
   const returned = bill.returned ?? 0;
   const balance = bill.total - bill.allocated - returned;
   const relatedPayments = state.payments.filter((p) => p.billIds.includes(bill.id));
-  const relatedJournal = state.journals.find((j) => j.refId === bill.id && j.source === "purchase.post");
+  const relatedJournal = state.journals.find((j) => j.refId === bill.id && j.source === "BILL.post");
 
   const handleReturn = async () => {
     const reason = window.prompt("Reason for the purchase return");

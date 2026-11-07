@@ -13,9 +13,13 @@ export class CatalogueService {
     hsn: string;
     baseUnit: string;
     taxCategoryId: string;
+    reorderLevel?: number;
   }): Item {
     if (!input.sku.trim()) throw validationError("sku", "SKU is required");
     if (!input.hsn.trim()) throw validationError("hsn", "HSN/SAC is required");
+    if (input.reorderLevel !== undefined && (!Number.isFinite(input.reorderLevel) || input.reorderLevel < 0)) {
+      throw validationError("reorderLevel", "Reorder level must be a non-negative number");
+    }
     const taxCategory = this.store.getTaxCategory(input.businessId, input.taxCategoryId);
     if (!taxCategory) throw validationError("taxCategoryId", "Tax category does not exist");
     if (this.store.findItemBySku(input.businessId, input.sku.trim())) {
@@ -29,6 +33,7 @@ export class CatalogueService {
       hsn: input.hsn.trim(),
       baseUnit: input.baseUnit.trim() || "NOS",
       taxCategoryId: input.taxCategoryId,
+      reorderLevel: input.reorderLevel ?? 0,
       active: true,
       version: 1,
     };

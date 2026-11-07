@@ -238,15 +238,22 @@ function ItemDetailDrawer({
   const state = useStore();
   const item = state.items.find((i) => i.id === itemId);
   if (!item) return null;
-  const movements = state.stockMovements
-    .filter((m) => m.itemId === itemId)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  // Snapshot movements are already in date order (server computes running
+  // balances in the same pass) — take the last one so this drawer always
+  // matches the valuation list.
+  const movements = state.stockMovements.filter((m) => m.itemId === itemId);
   const last = movements[movements.length - 1];
   const qty = last?.runningQty ?? 0;
   const value = last?.runningValue ?? 0;
   const avgCost = qty > 0 ? Math.round(value / qty) : 0;
-  const saleInvoices = state.invoices.filter((i) => i.lines.some((l) => l.itemId === itemId));
-  const purchaseBills = state.bills.filter((b) => b.lines.some((l) => l.itemId === itemId));
+  // Only posted invoices/bills contribute to traded quantities — drafts
+  // haven't moved stock and cancelled documents don't exist in stock terms.
+  const saleInvoices = state.invoices.filter(
+    (i) => i.status === "posted" && i.lines.some((l) => l.itemId === itemId),
+  );
+  const purchaseBills = state.bills.filter(
+    (b) => b.status === "posted" && b.lines.some((l) => l.itemId === itemId),
+  );
   const totalSold = saleInvoices.reduce(
     (s, i) => s + i.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + l.qty, 0),
     0,

@@ -102,7 +102,17 @@ export function sameOrigin(request: Request): boolean {
   try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
 }
 
+function pruneFailures(now: number): void {
+  if (loginFailures.size < 500) return;
+  for (const [key, failure] of loginFailures) {
+    const windowExpired = now - failure.firstAt > LOGIN_WINDOW_MS;
+    const notBlocked = !failure.blockedUntil || failure.blockedUntil <= now;
+    if (windowExpired && notBlocked) loginFailures.delete(key);
+  }
+}
+
 function recordFailure(email: string, now: number): void {
+  pruneFailures(now);
   const old = loginFailures.get(email);
   if (!old || now - old.firstAt > LOGIN_WINDOW_MS) { loginFailures.set(email, { count: 1, firstAt: now }); return; }
   const count = old.count + 1;

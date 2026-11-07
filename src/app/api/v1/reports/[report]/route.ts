@@ -1,10 +1,10 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
-import { jsonSafe, requiredString } from "@/lib/server/commands";
+import { businessDate, jsonSafe, requiredString } from "@/lib/server/commands";
 import { loadWorkspace } from "@/lib/server/workspace";
 
 export async function GET(request: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
-    const { businessId } = await requireApiOrSession(request, "reports.view", { mutation: false }); const { report } = await params; const url = new URL(request.url); const today = new Date(); const from = url.searchParams.get("from") ?? `${today.getUTCFullYear() - (today.getUTCMonth() < 3 ? 1 : 0)}-04-01`; const to = url.searchParams.get("to") ?? today.toISOString().slice(0, 10); const workspace = await loadWorkspace(businessId);
+    const { businessId } = await requireApiOrSession(request, "reports.view", { mutation: false }); const { report } = await params; const url = new URL(request.url); const today = new Date(); const from = businessDate(url.searchParams.get("from") ?? `${today.getUTCFullYear() - (today.getUTCMonth() < 3 ? 1 : 0)}-04-01`, "from"); const to = businessDate(url.searchParams.get("to") ?? today.toISOString().slice(0, 10), "to"); const workspace = await loadWorkspace(businessId);
     let result: unknown;
     switch (report) {
       case "trial-balance": result = workspace.services.reports.trialBalance(businessId, to); break;
