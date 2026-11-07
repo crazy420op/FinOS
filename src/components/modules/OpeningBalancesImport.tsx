@@ -1050,7 +1050,7 @@ export function OpeningBalancesImport() {
                     className="text-xs h-7"
                     onClick={() => setXmlContent(SAMPLE_TALLY_XML)}
                   >
-                    <Sparkles className="mr-1 h-3 w-3 text-amber-500" />
+                    <Sparkles className="mr-1 h-3 w-3 text-warning" />
                     Load Sample Tally XML
                   </Button>
                 </div>
@@ -1137,7 +1137,7 @@ export function OpeningBalancesImport() {
                   disabled={isTbBalanced}
                   className="text-xs"
                 >
-                  <Sparkles className="mr-1.5 h-3 w-3 text-amber-500" />
+                  <Sparkles className="mr-1.5 h-3 w-3 text-warning" />
                   Auto-balance to Opening Equity (3000)
                 </Button>
                 <Button
@@ -1306,7 +1306,7 @@ export function OpeningBalancesImport() {
                   {isArReconciled ? (
                     <CheckCircle2 className="h-3 w-3 text-success" />
                   ) : (
-                    <AlertCircle className="h-3 w-3 text-amber-500" />
+                    <AlertCircle className="h-3 w-3 text-warning" />
                   )}
                 </TabsTrigger>
                 <TabsTrigger value="ap" className="text-xs flex items-center gap-1.5">
@@ -1314,7 +1314,7 @@ export function OpeningBalancesImport() {
                   {isApReconciled ? (
                     <CheckCircle2 className="h-3 w-3 text-success" />
                   ) : (
-                    <AlertCircle className="h-3 w-3 text-amber-500" />
+                    <AlertCircle className="h-3 w-3 text-warning" />
                   )}
                 </TabsTrigger>
                 <TabsTrigger value="stock" className="text-xs flex items-center gap-1.5">
@@ -1322,7 +1322,7 @@ export function OpeningBalancesImport() {
                   {isStockReconciled ? (
                     <CheckCircle2 className="h-3 w-3 text-success" />
                   ) : (
-                    <AlertCircle className="h-3 w-3 text-amber-500" />
+                    <AlertCircle className="h-3 w-3 text-warning" />
                   )}
                 </TabsTrigger>
               </TabsList>

@@ -25,6 +25,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -51,6 +52,7 @@
 
 :root {
   --radius: 0.625rem;
+  color-scheme: light;
   /* finOS light theme: warm paper background, emerald primary, slate text */
   --background: oklch(0.99 0.005 95);
   --foreground: oklch(0.21 0.02 230);
@@ -67,9 +69,10 @@
   --accent: oklch(0.95 0.025 80);
   --accent-foreground: oklch(0.32 0.06 60);
   --destructive: oklch(0.58 0.22 25);
+  --destructive-foreground: oklch(0.99 0.005 95);
   --success: oklch(0.6 0.13 152);
   --success-foreground: oklch(0.99 0.005 95);
-  --warning: oklch(0.78 0.16 75);
+  --warning: oklch(0.56 0.14 75);
   --warning-foreground: oklch(0.25 0.05 75);
   --info: oklch(0.6 0.09 230);
   --info-foreground: oklch(0.99 0.005 95);
@@ -92,6 +95,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.16 0.015 230);
   --foreground: oklch(0.96 0.005 95);
   --card: oklch(0.21 0.018 230);
@@ -107,6 +111,7 @@
   --accent: oklch(0.32 0.05 75);
   --accent-foreground: oklch(0.95 0.02 75);
   --destructive: oklch(0.7 0.2 25);
+  --destructive-foreground: oklch(0.99 0.005 95);
   --success: oklch(0.7 0.15 152);
   --success-foreground: oklch(0.16 0.015 230);
   --warning: oklch(0.8 0.16 75);
@@ -139,6 +144,10 @@
     @apply bg-background text-foreground;
     font-feature-settings: "tnum" 1, "cv11" 1;
   }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
+    color: var(--foreground);
+  }
   /* tabular figures for money columns everywhere */
   .tnum {
     font-variant-numeric: tabular-nums;
@@ -160,4 +169,26 @@
 }
 .dark .scroll-slim::-webkit-scrollbar-thumb {
   background: oklch(0.35 0.02 230);
+}
+
+/* Printed invoices and reports should remain paper-like even when the UI is dark. */
+@media print {
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.21 0.02 230);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.21 0.02 230);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.21 0.02 230);
+    --secondary: oklch(0.96 0.012 162);
+    --secondary-foreground: oklch(0.35 0.04 162);
+    --muted: oklch(0.965 0.006 95);
+    --muted-foreground: oklch(0.45 0.02 230);
+    --accent: oklch(0.95 0.025 80);
+    --accent-foreground: oklch(0.32 0.06 60);
+    --border: oklch(0.85 0.008 95);
+    --input: oklch(0.9 0.008 95);
+  }
 }

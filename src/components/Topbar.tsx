@@ -27,6 +27,7 @@ import { Bell, Menu, Search, ChevronDown, Building2, Globe, Command as CommandIc
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/lib/useLocale";
 import { LOCALES, type Locale } from "@/lib/i18n";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => void; onOpenPalette?: () => void }) {
   const router = useRouter();
@@ -143,6 +144,8 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <ThemeToggle />
+
       {/* Period selector */}
       <Select value={selectedPeriod} onValueChange={setPeriod}>
         <SelectTrigger className="h-9 w-[150px] text-sm">
@@ -210,7 +213,7 @@ function BalanceChip({
   const toneCls: Record<string, string> = {
     info: "text-info",
     success: "text-success",
-    warning: "text-warning-foreground",
+    warning: "text-warning",
     danger: "text-destructive",
   };
   return (
