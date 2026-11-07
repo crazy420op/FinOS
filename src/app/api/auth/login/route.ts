@@ -8,7 +8,12 @@ export async function POST(request: Request) {
     if (!sameOrigin(request)) throw new AuthError(403, "FORBIDDEN", "Cross-origin sign-in is not allowed.");
     const body = await request.json() as { email?: unknown; password?: unknown; businessId?: unknown };
     if (typeof body.email !== "string" || typeof body.password !== "string") throw new AuthError(400, "BAD_REQUEST", "Email and password are required.");
-    const result = await login(body.email, body.password, typeof body.businessId === "string" ? body.businessId : undefined, { ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(), userAgent: request.headers.get("user-agent") ?? undefined });
+    // x-real-ip is set by the hosting platform and is the only server-derived
+    // client IP we trust. x-forwarded-for is client-controlled, so it is never
+    // used for security decisions (the login lockout keys on the email, see
+    // auth.ts) and is kept only as session audit metadata.
+    const ip = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+    const result = await login(body.email, body.password, typeof body.businessId === "string" ? body.businessId : undefined, { ip, userAgent: request.headers.get("user-agent") ?? undefined });
     const response = NextResponse.json({ data: { signedIn: true, expiresAt: result.expiresAt.toISOString() } });
     response.headers.append("Set-Cookie", sessionCookie(result.token));
     response.headers.append("Set-Cookie", csrfCookie(result.csrfToken));

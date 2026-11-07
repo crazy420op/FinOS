@@ -62,6 +62,19 @@ export function expectedVersion(request: Request, body?: Record<string, unknown>
   const value = request.headers.get("x-workspace-version") ?? (typeof body?.version === "string" || typeof body?.version === "number" ? String(body.version) : undefined);
   return value === undefined ? null : BigInt(value);
 }
+/** Thrown when a state-changing route is called without the workspace version, mapped to HTTP 428 by the API error handler. */
+export class MissingWorkspaceVersionError extends Error {
+  constructor() {
+    super("Missing workspace version: send the x-workspace-version header with the version your view was loaded at.");
+    this.name = "MissingWorkspaceVersionError";
+  }
+}
+/** Like {@link expectedVersion}, but mandatory: throws (HTTP 428) when the caller omits the version, so last-writer-wins interleaving cannot happen silently. */
+export function requiredExpectedVersion(request: Request, body?: Record<string, unknown>): bigint {
+  const version = expectedVersion(request, body);
+  if (version === null) throw new MissingWorkspaceVersionError();
+  return version;
+}
 export function jsonSafe<T>(value: T): T {
   return JSON.parse(JSON.stringify(value, (_key, item: unknown) => typeof item === "bigint" ? item.toString() : item)) as T;
 }

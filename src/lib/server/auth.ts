@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { authPool } from "./authDb";
 
 export type Role = "OWNER" | "ACCOUNTANT" | "STAFF" | "SUPPORT";
@@ -37,6 +37,9 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 
 interface Failure { count: number; firstAt: number; blockedUntil?: number }
+// In-memory (single-instance prototype) failure lockout keyed by normalized
+// email — IP-independent, so distributed or header-spoofed guessing still
+// locks the account after LOGIN_MAX_FAILURES within LOGIN_WINDOW_MS.
 const globalAuth = globalThis as unknown as { finosLoginFailures?: Map<string, Failure> };
 const loginFailures = globalAuth.finosLoginFailures ??= new Map();
 
@@ -62,18 +65,83 @@ export class AuthError extends Error {
   }
 }
 
-function hashPassword(password: string, salt = randomBytes(16).toString("hex")): string {
-  return `scrypt$${salt}$${scryptSync(password, salt, 32).toString("hex")}`;
+// scrypt parameters for stored passwords. N=2^16 with r=8, p=1 sits above
+// OWASP's interactive minimum (N=2^14, which is also Node's default). The
+// parameters are written into the hash (`scrypt$N$r$p$salt$hash`) so a future
+// cost raise needs no out-of-band migration.
+const SCRYPT_N = 2 ** 16;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEY_LENGTH = 32;
+// 128 * N * r ≈ 64 MiB of working memory — above Node's 32 MiB default maxmem.
+const SCRYPT_MAXMEM = 80 * 1024 * 1024;
+// Hashes written before the self-describing format used Node's default cost.
+const LEGACY_SCRYPT_N = 2 ** 14;
+// Fixed salt for the dummy derivation burned when no user row matches, so the
+// response time for an unknown email matches a real verification and sign-in
+// timing cannot enumerate valid emails.
+const TIMING_EQUALIZER_SALT = "finos-login-timing-equalizer";
+
+function scryptDerive(password: string, salt: string, n: number, r: number, p: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, SCRYPT_KEY_LENGTH, { N: n, r, p, maxmem: SCRYPT_MAXMEM }, (error, derivedKey) => {
+      if (error) reject(error); else resolve(derivedKey);
+    });
+  });
 }
 
-export function passwordHash(password: string): string { return hashPassword(password); }
+async function hashPassword(password: string, salt = randomBytes(16).toString("hex")): Promise<string> {
+  const derived = await scryptDerive(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P);
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived.toString("hex")}`;
+}
 
-function verifyPassword(password: string, stored: string): boolean {
-  const [scheme, salt, expected] = stored.split("$");
-  if (scheme !== "scrypt" || !salt || !expected) return false;
-  const actual = scryptSync(password, salt, 32);
+export async function passwordHash(password: string): Promise<string> { return hashPassword(password); }
+
+async function verifyWithParameters(password: string, salt: string, expected: string, n: number, r: number, p: number, upgrade: boolean): Promise<{ valid: boolean; upgradedHash?: string }> {
+  let actual: Buffer;
+  try { actual = await scryptDerive(password, salt, n, r, p); } catch { return { valid: false }; }
   const expectedBytes = Buffer.from(expected, "hex");
-  return expectedBytes.length === actual.length && timingSafeEqual(actual, expectedBytes);
+  if (expectedBytes.length !== actual.length || !timingSafeEqual(actual, expectedBytes)) return { valid: false };
+  if (!upgrade) return { valid: true };
+  return { valid: true, upgradedHash: await hashPassword(password) };
+}
+
+/**
+ * Verify a password against a stored hash in either format:
+ * `scrypt$N$r$p$salt$hash` (current, self-describing cost) or `scrypt$salt$hash`
+ * (legacy, Node default cost). For a legacy row that verifies, the returned
+ * `upgradedHash` re-hashes the password in the current format so callers can
+ * transparently rewrite it after a successful sign-in.
+ */
+export async function verifyStoredPassword(password: string, stored: string): Promise<{ valid: boolean; upgradedHash?: string }> {
+  const parts = stored.split("$");
+  if (parts[0] !== "scrypt") return { valid: false };
+  if (parts.length === 3) {
+    const [scheme, salt, expected] = parts;
+    if (scheme !== "scrypt" || !salt || !expected) return { valid: false };
+    return verifyWithParameters(password, salt, expected, LEGACY_SCRYPT_N, SCRYPT_R, SCRYPT_P, true);
+  }
+  if (parts.length === 6) {
+    const n = Number(parts[1]);
+    const r = Number(parts[2]);
+    const p = Number(parts[3]);
+    const salt = parts[4];
+    const expected = parts[5];
+    if (!salt || !expected || !Number.isSafeInteger(n) || n <= 0 || !Number.isSafeInteger(r) || r <= 0 || !Number.isSafeInteger(p) || p <= 0) return { valid: false };
+    return verifyWithParameters(password, salt, expected, n, r, p, false);
+  }
+  return { valid: false };
+}
+
+/**
+ * Burn one scrypt derivation at the current cost and discard the result. Used
+ * when no user row matches so unknown-email responses take roughly the same
+ * time as a real verification.
+ */
+async function timingEqualizer(password: string): Promise<void> {
+  // The result is deliberately discarded; a derivation failure (only possible
+  // under resource exhaustion) still falls through to the generic 401 below.
+  await scryptDerive(password, TIMING_EQUALIZER_SALT, SCRYPT_N, SCRYPT_R, SCRYPT_P).catch(() => undefined);
 }
 
 function tokenHash(token: string): string { return createHash("sha256").update(token).digest("hex"); }
@@ -121,16 +189,38 @@ function recordFailure(email: string, now: number): void {
 
 export async function login(email: string, password: string, requestedBusinessId?: string, meta: { ip?: string; userAgent?: string } = {}) {
   const normalized = email.trim().toLowerCase();
-  const failureKey = `${meta.ip ?? "unknown"}:${normalized}`;
+  // Lockout is keyed by the normalized email alone, never by the client IP:
+  // an IP-derived key would let a spoofed x-forwarded-for header rotate the
+  // key between attempts and defeat the limit with distributed guessing.
+  // meta.ip is kept for the session audit row only.
+  const failureKey = normalized;
   const now = Date.now();
   const failure = loginFailures.get(failureKey);
   if (failure?.blockedUntil && failure.blockedUntil > now) throw new AuthError(429, "RATE_LIMITED", "Too many sign-in attempts. Try again later.", Math.ceil((failure.blockedUntil - now) / 1000));
   const client = authPool();
   const userResult = await client.query(`SELECT id, email, display_name, password_hash, active FROM finos.users WHERE lower(email) = $1`, [normalized]);
   const user = userResult.rows[0];
-  if (!user || !user.active || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+  if (!user || !user.active || !user.password_hash) {
+    await timingEqualizer(password);
     recordFailure(failureKey, now);
     throw new AuthError(401, "UNAUTHENTICATED", "Email or password is incorrect.");
+  }
+  const verified = await verifyStoredPassword(password, user.password_hash);
+  if (!verified.valid) {
+    recordFailure(failureKey, now);
+    throw new AuthError(401, "UNAUTHENTICATED", "Email or password is incorrect.");
+  }
+  if (verified.upgradedHash) {
+    // Transparent credential upgrade: a legacy-cost hash that verified is
+    // rewritten in the current self-describing format. Opportunistic by
+    // design — the restricted runtime role (finos_identity) has no UPDATE on
+    // finos.users, and sign-in must not fail on an optional hardening write;
+    // the row simply stays legacy until a role that can write it re-hashes.
+    try {
+      await client.query(`UPDATE finos.users SET password_hash = $2 WHERE id = $1`, [user.id, verified.upgradedHash]);
+    } catch (error) {
+      console.warn(`[finos:auth] Could not upgrade legacy password hash (role may lack UPDATE on finos.users): ${error instanceof Error ? error.message : error}`);
+    }
   }
   const memberships = await client.query(
     `SELECT m.business_id, m.role, b.name AS business_name

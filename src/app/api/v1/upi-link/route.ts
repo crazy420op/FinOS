@@ -11,8 +11,11 @@ export async function POST(req: NextRequest) {
     const amountPaise = Number(body.amount_paise);
     const txnNote = body.txn_note ?? "";
     const txnRef = body.txn_ref ?? `FINOS-${Date.now()}`;
-    if (!amountPaise || amountPaise <= 0) {
-      return apiError(400, "bad_request", "amount_paise is required and must be > 0");
+    // Input cap: integer paise only, at most 10000000000 paise (₹10 crore), so
+    // a typo or hostile payload cannot mint an unbounded payment link.
+    const MAX_AMOUNT_PAISE = 10000000000;
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > MAX_AMOUNT_PAISE) {
+      return apiError(400, "bad_request", "amount_paise is required and must be a positive integer of at most 10000000000 paise (₹10 crore)");
     }
     const link = await generateUpiLink({ upiId, payeeName, amountPaise, txnNote, txnRef });
     return Response.json({ data: link });
