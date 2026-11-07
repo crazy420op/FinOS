@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
+import { postCommand } from "@/lib/commandClient";
 import { BankReconciliation } from "@/components/modules/BankReconciliation";
 import { OpeningBalancesImport } from "@/components/modules/OpeningBalancesImport";
 import { DataPagination, useDataPagination } from "@/components/ui/data-pagination";
@@ -19,7 +20,6 @@ async function readApi<T>(path: string): Promise<T> {
   if (!response.ok) throw new Error(body.error?.message ?? `Request failed (${response.status})`);
   return body.data as T;
 }
-function csrfToken(): string { return document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? ""; }
 
 export function Operations() {
   const business = useStore((state) => state.business);
@@ -45,9 +45,9 @@ export function Operations() {
     setBusy(true);
     try {
       if (!periodReason.trim()) throw new Error("Enter a reason for the period change");
-      const response = await fetch(`/api/v1/periods/${period.periodKey}/${action}`, { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrfToken() }, body: JSON.stringify({ reason: periodReason }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error?.message ?? `Period ${action} failed`);
+      // postCommand attaches x-workspace-version, which period close/reopen
+      // require (HTTP 428 without it) for optimistic concurrency.
+      await postCommand(`/api/v1/periods/${period.periodKey}/${action}`, { reason: periodReason });
       await refresh(); setPeriodReason(""); setMessage(`Period ${period.periodKey} ${action} complete`);
     } catch (error) { setMessage(error instanceof Error ? error.message : `Period ${action} failed`); }
     finally { setBusy(false); }

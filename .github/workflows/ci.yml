@@ -46,6 +46,7 @@ jobs:
       - run: npm ci
       - run: npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations
       - run: npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations
+      - run: npm run test:server
 
   build:
     runs-on: ubuntu-latest
