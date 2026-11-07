@@ -9,7 +9,10 @@ import {
 } from "./csv.js";
 
 export interface SettlementRow {
-  utr: string;
+  /** Bank transfer reference; undefined when the file keys rows by Payment Id only. */
+  utr?: string;
+  /** Provider payment id when the file carries a Payment Id column instead of a bank UTR. */
+  paymentId?: string;
   amountPaise: bigint;
   feePaise: bigint;
   feeTaxPaise: bigint;
@@ -17,7 +20,10 @@ export interface SettlementRow {
   settledAt?: string;
 }
 
-const UTR_ALIASES = ["utr", "settlementid", "settlementutr", "paymentid"];
+// UTRs (bank transfer references) and provider payment ids are different key
+// spaces; keep them in separate fields so dedup on `utr` never sees payment ids.
+const UTR_ALIASES = ["utr", "settlementid", "settlementutr"];
+const PAYMENT_ID_ALIASES = ["paymentid"];
 const AMOUNT_ALIASES = ["amount", "paymentamount", "grossamount"];
 const FEE_ALIASES = ["fee", "fees", "servicefee"];
 // `Service Fee Percentage` is a rate (e.g. 18 meaning 18%), not a paise amount,
@@ -28,6 +34,7 @@ const NET_ALIASES = ["netamount", "settlementamount", "net"];
 const DATE_ALIASES = ["settledat", "settlementdate", "date"];
 const ALL_ALIASES = [
   ...UTR_ALIASES,
+  ...PAYMENT_ID_ALIASES,
   ...AMOUNT_ALIASES,
   ...FEE_ALIASES,
   ...FEE_TAX_ALIASES,
@@ -39,8 +46,8 @@ const ALL_ALIASES = [
  * Parse a provider settlement report (e.g. Razorpay settlement CSV). Columns
  * are matched by name tolerantly so provider header variants still map.
  *
- * Rows with a missing/unparseable required field (UTR, Amount) or any
- * non-empty unparseable money cell are skipped and reported in `errors`
+ * Rows with a missing/unparseable required field (UTR or Payment Id, Amount)
+ * or any non-empty unparseable money cell are skipped and reported in `errors`
  * (each message references its 1-based CSV row) rather than being silently
  * dropped or zero-filled. A file whose first row matches no known settlement
  * column is reported as likely headerless.
@@ -54,7 +61,7 @@ export function parseSettlementCsv(text: string): CsvParseResult<SettlementRow> 
     return {
       rows: [],
       errors: [
-        "row 1: header matches no known settlement column (UTR, Amount, Fees, Fee Tax, Net Amount); the file may be missing its header row",
+        "row 1: header matches no known settlement column (UTR, Payment Id, Amount, Fees, Fee Tax, Net Amount); the file may be missing its header row",
       ],
     };
   }
@@ -64,7 +71,8 @@ export function parseSettlementCsv(text: string): CsvParseResult<SettlementRow> 
     const row = rows[i]!;
     const problems: string[] = [];
     const utr = cell(row, index, ...UTR_ALIASES);
-    if (utr === "") problems.push("missing UTR");
+    const paymentId = cell(row, index, ...PAYMENT_ID_ALIASES);
+    if (utr === "" && paymentId === "") problems.push("missing UTR or Payment Id");
     const amount = requiredMoney(header, row, index, problems, "Amount", ...AMOUNT_ALIASES);
     const fee = optionalMoney(header, row, index, problems, ...FEE_ALIASES);
     const feeTax = optionalMoney(header, row, index, problems, ...FEE_TAX_ALIASES);
@@ -75,7 +83,8 @@ export function parseSettlementCsv(text: string): CsvParseResult<SettlementRow> 
       continue;
     }
     out.push({
-      utr,
+      utr: utr || undefined,
+      paymentId: paymentId || undefined,
       // No problem was recorded, so requiredMoney always parsed the Amount.
       amountPaise: amount!,
       feePaise: fee ?? 0n,

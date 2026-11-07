@@ -39,7 +39,7 @@ const latest = (await refreshed.json()).data;
 if (!latest.receipts.some((row) => row.id === receipt.id) || latest.invoices.find((row) => row.id === invoice.id).allocated < invoice.allocated + 100) throw new Error("Receipt allocation did not round-trip");
 console.log("Receipt allocation round-trip OK");
 
-const businessState = (latest.business.placeOfSupply || latest.business.stateCode || "").slice(0, 2);
+const businessState = (latest.business.placeOfSupply || "").slice(0, 2);
 const hasGstin = (row) => (row.type === "customer" || row.type === "both") && row.gstin;
 // Prefer an in-state customer so the smoke exercises the intra-state (CGST/SGST)
 // path; fall back to any registered customer and derive the supply type.

@@ -113,6 +113,24 @@ describe("settlement CSV parser", () => {
     expect(result.rows[0]!.feeTaxPaise).toBe(3600n);
   });
 
+  it("maps a Payment Id column to paymentId, never into the UTR key space", () => {
+    // UTRs (bank transfer references) and provider payment ids are distinct key
+    // spaces; feeding payment ids into `utr` lets them collide in dedup.
+    const paymentOnly = parseSettlementCsv("Payment Id,Amount\npay_ABC123,1000.00\n");
+    expect(paymentOnly.errors).toEqual([]);
+    expect(paymentOnly.rows).toHaveLength(1);
+    expect(paymentOnly.rows[0]).toMatchObject({ paymentId: "pay_ABC123", amountPaise: 100000n, netPaise: 100000n });
+    expect(paymentOnly.rows[0]!.utr).toBeUndefined();
+
+    const utrOnly = parseSettlementCsv("UTR,Amount\nUT123,1000.00\n");
+    expect(utrOnly.errors).toEqual([]);
+    expect(utrOnly.rows[0]).toMatchObject({ utr: "UT123", amountPaise: 100000n });
+    expect(utrOnly.rows[0]!.paymentId).toBeUndefined();
+
+    const both = parseSettlementCsv("UTR,Payment Id,Amount\nUT9,pay_X,1000.00\n");
+    expect(both.rows[0]).toMatchObject({ utr: "UT9", paymentId: "pay_X" });
+  });
+
   it("reports unparseable amounts and fees instead of zero-filling or dropping them", () => {
     const csv = "UTR,Amount,Fees,Net Amount\nUT1,Rs. 1200,abc,\n";
     const result = parseSettlementCsv(csv);
@@ -136,7 +154,7 @@ describe("settlement CSV parser", () => {
     const csv = "UTR,Amount\n,100.00\nUT2,\n";
     const result = parseSettlementCsv(csv);
     expect(result.rows).toHaveLength(0);
-    expect(result.errors).toEqual(["row 2: missing UTR", "row 3: missing Amount"]);
+    expect(result.errors).toEqual(["row 2: missing UTR or Payment Id", "row 3: missing Amount"]);
   });
 
   it("reports a headerless CSV instead of returning nothing silently", () => {

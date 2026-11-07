@@ -4,7 +4,7 @@
 2. Start Postgres with `docker compose up -d db`.
 3. Run `npm run db:migrate`. This records each applied SQL file in `finos.schema_migrations` and checks its SHA-256 checksum on later runs.
 4. Run `npm run db:seed`, then `npm run auth:seed`.
-5. Run `npm run dev`, sign in at `/login`, and use `npm run db:smoke` while the app is running on port 3011. Set `FINOS_BASE_URL=http://localhost:3000` when using the default dev port.
+5. Run `npm run dev`, sign in at `/login`, and use `npm run db:smoke`. The smoke targets `http://localhost:3011` by default (`FINOS_BASE_URL` overrides it), so point it at the dev server with `FINOS_BASE_URL=http://localhost:3000`.
 
 The demo business seed has a fixed business ID. Running `db:seed` again leaves existing financial records in place. Use a fresh disposable database for a clean seed.
 

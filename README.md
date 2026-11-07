@@ -59,8 +59,8 @@ fixed-scale `NUMERIC(20,6)` quantities and HALF_UP rounding.
 6. `npm run dev`, then sign in at `/login` on `http://localhost:3000`
 7. Optional: with the dev server running, `npm run db:smoke` exercises the
    HTTP API end to end (invoice, receipt, bill, supplier payment). Run it
-   against a disposable database and set `FINOS_BASE_URL` if the app is not
-   on the default port.
+   against a disposable database and set `FINOS_BASE_URL=http://localhost:3000`,
+   since the smoke script targets `http://localhost:3011` by default.
 
 Note: the demo seed uses a fixed business ID. Re-running `db:seed` leaves
 existing financial records in place; use a fresh disposable database for a
