@@ -13,6 +13,7 @@ import {
   periodLabel,
   usePeriodOptions,
   useReport,
+  type WireCashBankBookRow,
   type WireException,
   type WirePartyAging,
   type WirePartyStatementLine,
@@ -101,6 +102,11 @@ const severityPillTone: Record<string, "info" | "warning" | "danger"> = {
   WARNING: "warning",
   CRITICAL: "danger",
 };
+
+/** Debit-positive paise → "₹1,234.00 Dr" / "₹1,234.00 Cr", as the server reports balances. */
+function signedBalance(amount: number): string {
+  return `${formatINR(Math.abs(amount))} ${amount >= 0 ? "Dr" : "Cr"}`;
+}
 
 // ---------------------------------------------------------------------------
 // Reports module
@@ -438,72 +444,172 @@ function GeneralLedger({ period }: { period: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Cash flow — no dedicated ReportService endpoint yet; kept client-side from
-// the store's posted journals and scoped to the selected period.
+// Cash & bank book — GET /api/v1/reports/cash-bank-book?from=&to=
 // ---------------------------------------------------------------------------
+
+function CashStat({
+  label,
+  value,
+  tone,
+  loading,
+}: {
+  label: string;
+  value: number;
+  tone?: "success" | "destructive";
+  loading: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      {loading ? (
+        <Skeleton className="mt-2 h-7 w-24" />
+      ) : (
+        <p
+          className={`mt-1 text-xl font-semibold tnum ${
+            tone === "success" ? "text-success" : tone === "destructive" ? "text-destructive" : ""
+          }`}
+        >
+          {formatINR(value)}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function CashFlow() {
   const state = useStore();
   const period = state.selectedPeriod;
-  // Build daily cash flow from journals (excluding opening)
-  const days: Record<string, { date: string; inflow: number; outflow: number }> = {};
-  for (const j of state.journals) {
-    if (j.source === "migration.opening") continue;
-    if (!j.date.startsWith(period)) continue;
-    if (!days[j.date]) days[j.date] = { date: j.date, inflow: 0, outflow: 0 };
-    for (const l of j.lines) {
-      // cash/bank credits = outflow; debits = inflow
-      if (l.accountCode === "1000" || l.accountCode === "1100") {
-        if (l.debit > 0) days[j.date].inflow += l.debit;
-        if (l.credit > 0) days[j.date].outflow += l.credit;
-      }
-    }
-  }
-  const data = Object.values(days)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((d) => ({
-      date: d.date.slice(8),
-      inflow: Math.round(d.inflow / 100),
-      outflow: Math.round(d.outflow / 100),
-      net: Math.round((d.inflow - d.outflow) / 100),
-    }));
+  const from = monthStart(period);
+  const to = monthEnd(period);
+  const { data, loading, error, reload } = useReport<WireCashBankBookRow[]>(
+    `/api/v1/reports/cash-bank-book?from=${from}&to=${to}`,
+  );
+  const rows = useMemo(() => data ?? [], [data]);
 
-  const totalIn = data.reduce((s, d) => s + d.inflow, 0);
-  const totalOut = data.reduce((s, d) => s + d.outflow, 0);
-  const net = totalIn - totalOut;
+  // Cards and chart only aggregate the server rows that are displayed; every
+  // running balance is shown exactly as the report returns it (per account).
+  const totals = useMemo(() => {
+    let inflow = 0;
+    let outflow = 0;
+    for (const row of rows) {
+      inflow += paise(row.debit);
+      outflow += paise(row.credit);
+    }
+    return { inflow, outflow, net: inflow - outflow };
+  }, [rows]);
+
+  const chartData = useMemo(() => {
+    const days = new Map<string, { date: string; inflow: number; outflow: number }>();
+    for (const row of rows) {
+      const day = days.get(row.date) ?? { date: row.date, inflow: 0, outflow: 0 };
+      day.inflow += paise(row.debit);
+      day.outflow += paise(row.credit);
+      days.set(row.date, day);
+    }
+    return [...days.values()]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((day) => ({
+        date: day.date.slice(8),
+        inflow: Math.round(day.inflow / 100),
+        outflow: Math.round(day.outflow / 100),
+        net: Math.round((day.inflow - day.outflow) / 100),
+      }));
+  }, [rows]);
+
+  if (error) {
+    return (
+      <SectionCard
+        title={`Cash & bank book (${periodLabel(period)})`}
+        description={`${formatDate(from)} – ${formatDate(to)} · served by the ReportService`}
+      >
+        <ReportError message={error} onRetry={reload} />
+      </SectionCard>
+    );
+  }
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Inflow</p>
-          <p className="mt-1 text-xl font-semibold tnum text-success">₹{totalIn.toLocaleString("en-IN")}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Outflow</p>
-          <p className="mt-1 text-xl font-semibold tnum text-destructive">₹{totalOut.toLocaleString("en-IN")}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Net</p>
-          <p className={`mt-1 text-xl font-semibold tnum ${net >= 0 ? "text-success" : "text-destructive"}`}>₹{net.toLocaleString("en-IN")}</p>
-        </div>
+        <CashStat label="Inflow" value={totals.inflow} tone="success" loading={loading} />
+        <CashStat label="Outflow" value={totals.outflow} tone="destructive" loading={loading} />
+        <CashStat label="Net" value={totals.net} tone={totals.net >= 0 ? "success" : "destructive"} loading={loading} />
       </div>
-      <SectionCard title={`Cash flow (${periodLabel(period)})`} description="Bank + cash movements from posted journals (₹)">
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={data} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-            <Tooltip
-              contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
-              formatter={(v: number, name: string) => [`₹${v.toLocaleString("en-IN")}`, name]}
-            />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Line type="monotone" dataKey="inflow" name="Inflow" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="outflow" name="Outflow" stroke="var(--chart-4)" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="net" name="Net" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
-          </LineChart>
-        </ResponsiveContainer>
+      <SectionCard
+        title={`Cash flow (${periodLabel(period)})`}
+        description="Daily cash + bank movements from posted journals (₹)"
+      >
+        {loading ? (
+          <ReportSkeleton rows={6} />
+        ) : chartData.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">No cash or bank movements in {periodLabel(period)}.</p>
+        ) : (
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+              <Tooltip
+                contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
+                formatter={(v: number, name: string) => [`₹${v.toLocaleString("en-IN")}`, name]}
+              />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line type="monotone" dataKey="inflow" name="Inflow" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="outflow" name="Outflow" stroke="var(--chart-4)" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="net" name="Net" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </SectionCard>
+      <SectionCard
+        title="Cash & bank book"
+        description={`${formatDate(from)} – ${formatDate(to)} · running balances per account come from the server`}
+        bodyClassName="p-0"
+      >
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="text-right">Debit</TableHead>
+                <TableHead className="text-right">Credit</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading && (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <ReportSkeleton />
+                  </TableCell>
+                </TableRow>
+              )}
+              {!loading && !rows.length && (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <p className="py-6 text-center text-sm text-muted-foreground">No cash or bank postings in this period.</p>
+                  </TableCell>
+                </TableRow>
+              )}
+              {!loading && rows.map((row, i) => (
+                <TableRow key={`${row.accountCode}-${row.date}-${i}`}>
+                  <TableCell className="text-sm">{formatDate(row.date)}</TableCell>
+                  <TableCell className="text-sm font-medium">
+                    {row.accountName}
+                    <span className="ml-1 font-mono text-xs text-muted-foreground">{row.accountCode}</span>
+                  </TableCell>
+                  <TableCell className="text-sm">{row.description}</TableCell>
+                  <TableCell className="text-right text-sm tnum">{paise(row.debit) > 0 ? formatWireINR(row.debit) : "—"}</TableCell>
+                  <TableCell className="text-right text-sm tnum">{paise(row.credit) > 0 ? formatWireINR(row.credit) : "—"}</TableCell>
+                  <TableCell className={`text-right text-sm tnum font-medium ${paise(row.balance) >= 0 ? "" : "text-destructive"}`}>
+                    {formatWireINR(row.balance)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </SectionCard>
     </div>
   );
@@ -667,30 +773,44 @@ function Reconciliation({ period }: { period: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Party statement from the server control-account journal lines.
+// Party statement — GET /api/v1/reports/party-statement?partyId=&to=
 // ---------------------------------------------------------------------------
 
 function PartyStatement() {
   const state = useStore();
-  const [selectedParty, setSelectedParty] = useState(state.parties[0]?.id ?? "");
-
+  const [selectedParty, setSelectedParty] = useState("");
+  const to = monthEnd(state.selectedPeriod);
   const partyId = selectedParty || state.parties[0]?.id || "";
-  const { data, loading, error, reload } = useReport<WirePartyStatementLine[]>(partyId ? `/api/v1/reports/party-statement?partyId=${encodeURIComponent(partyId)}&to=${monthEnd(state.selectedPeriod)}` : null);
-  if (!partyId) return <EmptyState icon={FileText} title="No parties" />;
+  const party = state.parties.find((p) => p.id === partyId);
+  const { data, loading, error, reload } = useReport<WirePartyStatementLine[]>(
+    partyId ? `/api/v1/reports/party-statement?partyId=${encodeURIComponent(partyId)}&to=${to}` : null,
+  );
+
+  if (!partyId) {
+    return <EmptyState icon={FileText} title="No parties" description="Load a workspace snapshot to view a party statement." />;
+  }
+
   const rows = data ?? [];
-  const totalDr = rows.reduce((sum, row) => sum + paise(row.debit), 0);
-  const totalCr = rows.reduce((sum, row) => sum + paise(row.credit), 0);
+  // Opening journals (source kind OPENING_BALANCE, surfaced as "OPENING") are
+  // returned first; the balance on the last of them is the opening position.
+  let openingCount = 0;
+  while (openingCount < rows.length && rows[openingCount].kind === "OPENING") openingCount += 1;
+  const openingBalance = openingCount > 0 ? paise(rows[openingCount - 1].balance) : 0;
+  const transactions = rows.slice(openingCount);
+  const totalDr = transactions.reduce((sum, row) => sum + paise(row.debit), 0);
+  const totalCr = transactions.reduce((sum, row) => sum + paise(row.credit), 0);
   const closing = rows.length ? paise(rows[rows.length - 1].balance) : 0;
 
   return (
     <SectionCard
       title="Party ledger statement"
-      description="Open item detail linked to the control account"
+      description={`${party?.name ?? partyId} · as of ${formatDate(to)} · served by the ReportService`}
       right={
         <select
           value={partyId}
           onChange={(e) => setSelectedParty(e.target.value)}
           className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          aria-label="Party"
         >
           {state.parties.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
@@ -704,8 +824,8 @@ function PartyStatement() {
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
-              <TableHead>Ref</TableHead>
               <TableHead>Type</TableHead>
+              <TableHead>Description</TableHead>
               <TableHead className="text-right">Debit</TableHead>
               <TableHead className="text-right">Credit</TableHead>
               <TableHead className="text-right">Balance</TableHead>
@@ -714,28 +834,44 @@ function PartyStatement() {
           <TableBody>
             {loading && <TableRow><TableCell colSpan={6}><ReportSkeleton rows={4} /></TableCell></TableRow>}
             {error && <TableRow><TableCell colSpan={6}><ReportError message={error} onRetry={reload} /></TableCell></TableRow>}
-            {!loading && !error && rows.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">No statement lines for this period.</TableCell></TableRow>}
-            {!loading && !error && rows.map((r, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
-                    <TableCell className="text-xs">{r.description}</TableCell>
-                    <TableCell className="text-sm">{r.kind}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{paise(r.debit) > 0 ? formatWireINR(r.debit) : "—"}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{paise(r.credit) > 0 ? formatWireINR(r.credit) : "—"}</TableCell>
-                    <TableCell className="text-right text-sm tnum font-medium">{formatWireINR(r.balance)}</TableCell>
-                  </TableRow>
+            {!loading && !error && rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <p className="py-6 text-center text-sm text-muted-foreground">No statement lines for this period.</p>
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && rows.length > 0 && (
+              <TableRow className="bg-muted/20">
+                <TableCell className="text-sm text-muted-foreground">—</TableCell>
+                <TableCell className="text-sm font-medium">Opening balance</TableCell>
+                <TableCell className="text-xs text-muted-foreground">Balance brought forward</TableCell>
+                <TableCell className="text-right text-sm tnum">—</TableCell>
+                <TableCell className="text-right text-sm tnum">—</TableCell>
+                <TableCell className="text-right text-sm tnum font-medium">{signedBalance(openingBalance)}</TableCell>
+              </TableRow>
+            )}
+            {!loading && !error && transactions.map((r, i) => (
+              <TableRow key={`${r.date}-${r.accountCode}-${i}`}>
+                <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
+                <TableCell><Pill tone="neutral">{r.kind.toLowerCase().replace(/_/g, " ")}</Pill></TableCell>
+                <TableCell className="text-sm">{r.description}</TableCell>
+                <TableCell className="text-right text-sm tnum">{paise(r.debit) > 0 ? formatWireINR(r.debit) : "—"}</TableCell>
+                <TableCell className="text-right text-sm tnum">{paise(r.credit) > 0 ? formatWireINR(r.credit) : "—"}</TableCell>
+                <TableCell className="text-right text-sm tnum font-medium">{signedBalance(paise(r.balance))}</TableCell>
+              </TableRow>
             ))}
           </TableBody>
-          <tfoot>
-            <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
-              <TableCell colSpan={3} className="text-right text-sm">Closing balance</TableCell>
-              <TableCell className="text-right text-sm tnum">{formatINR(totalDr)}</TableCell>
-              <TableCell className="text-right text-sm tnum">{formatINR(totalCr)}</TableCell>
-              <TableCell className={`text-right text-sm tnum ${closing >= 0 ? "text-warning-foreground" : "text-destructive"}`}>
-                {formatINR(Math.abs(closing))} {closing >= 0 ? "Dr" : "Cr"}
-              </TableCell>
-            </TableRow>
-          </tfoot>
+          {!loading && !error && rows.length > 0 && (
+            <tfoot>
+              <TableRow className="border-t-2 border-border bg-muted/30 font-semibold">
+                <TableCell colSpan={3} className="text-right text-sm">Closing balance</TableCell>
+                <TableCell className="text-right text-sm tnum">{formatINR(totalDr)}</TableCell>
+                <TableCell className="text-right text-sm tnum">{formatINR(totalCr)}</TableCell>
+                <TableCell className="text-right text-sm tnum">{signedBalance(closing)}</TableCell>
+              </TableRow>
+            </tfoot>
+          )}
         </Table>
       </div>
     </SectionCard>

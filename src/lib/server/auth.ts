@@ -145,6 +145,10 @@ export async function revokeSession(token: string | undefined): Promise<void> {
   if (token) await authPool().query(`UPDATE finos.sessions SET revoked_at = now() WHERE token_hash = $1`, [tokenHash(token)]);
 }
 
+function businessViewFromRow(business: any): BusinessView {
+  return { id: business.id, name: business.name ?? business.legal_name, legalName: business.legal_name, gstin: business.gstin ?? undefined, stateCode: business.state_code ?? undefined, address: business.address ?? undefined, city: business.city ?? undefined, state: business.state ?? undefined, placeOfSupply: business.place_of_supply ?? undefined, upiId: business.upi_id ?? undefined, invoicePrefix: business.invoice_prefix ?? undefined, financialYearStartMonth: business.financial_year_start_month ?? 4 };
+}
+
 async function viewFor(userId: string, businessId: string, csrfToken: string, expiresAt: Date): Promise<SessionView> {
   const client = authPool();
   const user = (await client.query(`SELECT id, email, display_name FROM finos.users WHERE id = $1 AND active`, [userId])).rows[0];
@@ -156,7 +160,7 @@ async function viewFor(userId: string, businessId: string, csrfToken: string, ex
   if (!user || !business || !membership) throw new AuthError(401, "UNAUTHENTICATED", "Session is invalid or expired.");
   return {
     user: { id: user.id, name: user.display_name ?? user.email, email: user.email },
-    business: { id: business.id, name: business.name ?? business.legal_name, legalName: business.legal_name, gstin: business.gstin ?? undefined, stateCode: business.state_code ?? undefined, address: business.address ?? undefined, city: business.city ?? undefined, state: business.state ?? undefined, placeOfSupply: business.place_of_supply ?? undefined, upiId: business.upi_id ?? undefined, invoicePrefix: business.invoice_prefix ?? undefined, financialYearStartMonth: business.financial_year_start_month ?? 4 },
+    business: businessViewFromRow(business),
     role: membership.role as Role,
     permissions: permissionsFor(membership.role as Role),
     memberships: memberships.map((r) => ({ businessId: r.business_id, businessName: r.business_name, role: r.role as Role })),
@@ -187,6 +191,12 @@ export async function authenticateRequest(request: Request, permission?: Permiss
   const view = await viewFor(row.user_id, businessId, row.csrf_token, new Date(row.expires_at));
   if (permission && !view.permissions.includes(permission)) throw new AuthError(403, "FORBIDDEN", `Your ${view.role.toLowerCase()} role cannot perform this action.`);
   return { sessionId: row.id, userId: row.user_id, businessId, role: view.role, view };
+}
+
+export async function loadBusinessView(businessId: string): Promise<BusinessView> {
+  const row = (await authPool().query(`SELECT id, name, legal_name, gstin, state_code, address, city, state, place_of_supply, upi_id, invoice_prefix, financial_year_start_month FROM finos.businesses WHERE id = $1`, [businessId])).rows[0];
+  if (!row) throw new AuthError(401, "UNAUTHENTICATED", "Business not found.");
+  return businessViewFromRow(row);
 }
 
 export async function authenticateApiKey(request: Request, permission?: Permission): Promise<{ businessId: string; keyId: string }> {

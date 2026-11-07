@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const { businessId, auth } = await requireApiOrSession(request, undefined, { mutation: false });
+    const { businessId, business } = await requireApiOrSession(request, undefined, { mutation: false });
     const workspace = await loadWorkspace(businessId);
-    const snapshot = buildUiSnapshot(workspace, auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
+    const snapshot = buildUiSnapshot(workspace, business);
     snapshot.appState = (await authPool().query("SELECT payload FROM finos.app_settings WHERE business_id = $1", [businessId])).rows[0]?.payload ?? {};
     await attachInvoiceIrns(snapshot, businessId);
     return setCors(apiOk(snapshot, { version: workspace.version.toString() }));

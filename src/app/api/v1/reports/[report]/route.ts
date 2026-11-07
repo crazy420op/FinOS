@@ -16,6 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ repo
       case "exceptions": result = workspace.services.reports.reconciliationExceptions(businessId, to); break;
       case "general-ledger": result = workspace.services.reports.generalLedger(businessId, requiredString(Object.fromEntries(url.searchParams), "account"), from, to); break;
       case "party-statement": result = workspace.services.reports.partyStatement(businessId, requiredString(Object.fromEntries(url.searchParams), "partyId"), to); break;
+      case "cash-bank-book": result = workspace.services.reports.cashBankBook(businessId, from, to); break;
       default: return setCors(new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: `Unknown report ${report}` } }), { status: 404, headers: { "Content-Type": "application/json" } }));
     }
     return setCors(apiOk(jsonSafe(result), { businessId, from, to }));

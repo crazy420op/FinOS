@@ -5,8 +5,8 @@ import { loadWorkspace, runCommand } from "@/lib/server/workspace";
 
 export async function GET(request: Request) {
   try {
-    const { businessId, auth } = await requireApiOrSession(request, "reports.view", { mutation: false });
-    const snapshot = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
+    const { businessId, business } = await requireApiOrSession(request, "reports.view", { mutation: false });
+    const snapshot = buildUiSnapshot(await loadWorkspace(businessId), business);
     return setCors(apiOk(snapshot.journals, { count: snapshot.journals.length }));
   } catch (error) {
     return setCors(handleApiError(error));

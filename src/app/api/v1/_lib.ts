@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AuthError, authenticateApiKey, authenticateRequest, type Permission, type RequestAuth } from "@/lib/server/auth";
+import { AuthError, authenticateApiKey, authenticateRequest, loadBusinessView, type BusinessView, type Permission, type RequestAuth } from "@/lib/server/auth";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { VersionConflictError } from "@finos/database";
@@ -10,14 +10,14 @@ export function apiError(status: number, code: string, message: string, extra?: 
 }
 export function apiOk(data: unknown, meta?: Record<string, unknown>) { return NextResponse.json({ data, ...(meta ? { meta } : {}) }); }
 export async function requireAuth(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<RequestAuth> { return authenticateRequest(request, permission, options); }
-export async function requireApiOrSession(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<{ businessId: string; auth?: RequestAuth }> {
-  try { const auth = await authenticateRequest(request, permission, options); return { businessId: auth.businessId, auth }; }
-  catch (error) { if (error instanceof AuthError && error.status === 401) return { businessId: (await authenticateApiKey(request, permission)).businessId }; throw error; }
+export async function requireApiOrSession(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<{ businessId: string; business: BusinessView; auth?: RequestAuth }> {
+  try { const auth = await authenticateRequest(request, permission, options); return { businessId: auth.businessId, business: auth.view.business, auth }; }
+  catch (error) { if (error instanceof AuthError && error.status === 401) { const key = await authenticateApiKey(request, permission); return { businessId: key.businessId, business: await loadBusinessView(key.businessId) }; } throw error; }
 }
 export async function withAuth(request: Request, handler: (snapshot: ReturnType<typeof buildUiSnapshot>) => Promise<Response> | Response, permission?: Permission): Promise<Response> {
   try {
-    const { businessId, auth } = await requireApiOrSession(request, permission);
-    return await handler(buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId }));
+    const { businessId, business } = await requireApiOrSession(request, permission);
+    return await handler(buildUiSnapshot(await loadWorkspace(businessId), business));
   } catch (error) { return handleApiError(error); }
 }
 export function setCors<T extends Response>(response: T): T {

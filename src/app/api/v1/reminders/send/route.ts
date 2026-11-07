@@ -13,7 +13,7 @@ import { invoiceOutstanding } from "@/lib/invoiceBalance";
 
 export async function POST(req: NextRequest) {
   try {
-  const { businessId, auth } = await requireApiOrSession(req, "collect.record");
+  const { businessId, business } = await requireApiOrSession(req, "collect.record");
   if (process.env.NODE_ENV === "production") {
     return apiError(501, "REMINDER_PROVIDER_NOT_CONFIGURED", "Reminder delivery provider is not configured. No message was sent.");
   }
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (!invoiceId) {
     return apiError(400, "bad_request", "Body must be { invoiceId, channel? }");
   }
-  const state = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
+  const state = buildUiSnapshot(await loadWorkspace(businessId), business);
   const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
   if (!inv) {
     return apiError(404, "not_found", `Invoice ${invoiceId} not found`);
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
 
   const dueAmt = invoiceOutstanding(inv);
   if (dueAmt === 0) return apiError(400, "already_settled", "Invoice has no remaining balance");
-  const upiId = auth?.view.business.upiId ?? "";
+  const upiId = business.upiId ?? "";
   const upiLink = upiId ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(state.business.name)}&am=${(dueAmt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}` : "";
   const { body: message } = renderTemplate(template, {
     name: party.name,

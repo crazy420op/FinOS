@@ -14,9 +14,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-  const { businessId, auth } = await requireApiOrSession(req, "sales.view", { mutation: false });
+  const { businessId, business } = await requireApiOrSession(req, "sales.view", { mutation: false });
   const { id } = await params;
-  const state = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
+  const state = buildUiSnapshot(await loadWorkspace(businessId), business);
   await attachInvoiceIrns(state, businessId);
   const inv = state.invoices.find((i) => i.id === id || i.number === id);
   if (!inv) {
@@ -36,7 +36,7 @@ export async function GET(
     invoice: inv,
     party,
     business: state.business,
-    upiId: auth?.view.business.upiId ?? (await authPool().query("SELECT upi_id FROM finos.businesses WHERE id = $1", [businessId])).rows[0]?.upi_id ?? "",
+    upiId: business.upiId ?? (await authPool().query("SELECT upi_id FROM finos.businesses WHERE id = $1", [businessId])).rows[0]?.upi_id ?? "",
   });
   return new NextResponse(new Uint8Array(pdf), {
     headers: {

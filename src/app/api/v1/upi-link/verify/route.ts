@@ -11,7 +11,7 @@ import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 
 export async function POST(req: NextRequest) {
   try {
-  const { businessId, auth } = await requireApiOrSession(req, "collect.view");
+  const { businessId, business } = await requireApiOrSession(req, "collect.view");
   if (process.env.NODE_ENV === "production") return apiError(501, "PAYMENT_PROVIDER_NOT_CONFIGURED", "Gateway payment verification is not configured for this deployment.");
   const body = await req.json().catch(() => ({}));
   const txnRef: string | undefined = body.txnRef;
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     return apiError(400, "bad_request", "Body must be { txnRef, receiptId?, amountPaise? }");
   }
 
-  const state = buildUiSnapshot(await loadWorkspace(businessId), auth?.view.business ?? { id: businessId, name: businessId, legalName: businessId });
+  const state = buildUiSnapshot(await loadWorkspace(businessId), business);
 
   // Find the receipt by providerRef or explicit receiptId
   const receipt =

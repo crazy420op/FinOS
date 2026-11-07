@@ -121,6 +121,21 @@ export interface WirePartyStatementLine {
   balance: WireMoney;
 }
 
+/**
+ * CashBankBookRow from packages/domain/src/reporting/reportService.ts.
+ * `balance` is a debit-positive running balance scoped to `accountCode` and to
+ * the requested `from`/`to` window (the server resets it per account).
+ */
+export interface WireCashBankBookRow {
+  date: string;
+  accountCode: string;
+  accountName: string;
+  description: string;
+  debit: WireMoney;
+  credit: WireMoney;
+  balance: WireMoney;
+}
+
 export interface WirePeriod {
   periodKey: string;
   financialYear?: string;
