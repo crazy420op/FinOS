@@ -4,12 +4,13 @@
 // exactly like the production flow — only the transport (HTTP call to
 // https://einvoice1.gst.gov.in + digital signing) is simulated:
 //
-//   1. IRN = SHA-256 of (sellerGstin + docNumber + docDate) — the actual
-//      NIC v1.03 spec formula (64-char hex).
+//   1. IRN = SHA-256(sellerGstin + financialYear + docType + docNumber) —
+//      the actual NIC v1.03 spec formula (64-char hex, FY as "YYYY-YY").
 //   2. GSTIN validation uses the real mod-36 checksum algorithm (weights
 //      [1..36] cycling over chars "0-9A-Z", check char last).
-//   3. AckNo is a 10-digit reference, AckDt an ISO date — matching the
-//      official response schema.
+//   3. AckNo is a numeric reference and AckDt an ISO timestamp. NIC's wire
+//      format for AckDt is "YYYY-MM-DD HH:MM:SS"; the API layer normalizes
+//      the persisted value to ISO before returning it.
 //
 // Swap-in for production: replace `generateIrn` with a signed POST to the
 // NIC /irp/v1/generate endpoint via your ASP/GSP; the response shape is
@@ -87,10 +88,18 @@ export function validateForIrn(
 
 // ---------- IRN generation (real formula, simulated transport) ----------
 
+/** Indian financial year (1 April – 31 March) in NIC's "YYYY-YY" form. */
+function financialYearOf(docDate: string): string {
+  const year = Number(docDate.slice(0, 4));
+  const month = Number(docDate.slice(5, 7));
+  const startYear = month >= 4 ? year : year - 1;
+  return `${startYear}-${String(startYear + 1).slice(2)}`;
+}
+
 export function irnFrom(gstin: string, docNo: string, docDate: string): string {
-  // docDate per NIC: DD/MM/YYYY
-  const dt = docDate.slice(8, 10) + "/" + docDate.slice(5, 7) + "/" + docDate.slice(0, 4);
-  return createHash("sha256").update(gstin + docNo + dt).digest("hex");
+  // NIC v1.03: hash of Supplier GSTIN + Fin. Year + Doc Type + Doc Number.
+  // The doc type is always "INV" for sales invoices (see buildEInvoicePayload).
+  return createHash("sha256").update(gstin + financialYearOf(docDate) + "INV" + docNo).digest("hex");
 }
 
 export async function generateIrn(

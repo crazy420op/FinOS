@@ -39,9 +39,9 @@ const latest = (await refreshed.json()).data;
 if (!latest.receipts.some((row) => row.id === receipt.id) || latest.invoices.find((row) => row.id === invoice.id).allocated < invoice.allocated + 100) throw new Error("Receipt allocation did not round-trip");
 console.log("Receipt allocation round-trip OK");
 
-const customer = latest.parties.find((row) => row.type === "customer" || row.type === "both");
+const customer = latest.parties.find((row) => (row.type === "customer" || row.type === "both") && row.gstin);
 const item = latest.items[0];
-if (!customer || !item) throw new Error("No customer or item for invoice smoke");
+if (!customer || !item) throw new Error("No GSTIN-registered customer or item for invoice smoke");
 const invoiceResponse = await fetch(`${base}/api/v1/invoices`, {
   method: "POST",
   headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
@@ -54,34 +54,45 @@ const posted = (await invoiceResponse.json()).data.invoice;
 if (posted.status !== "posted") throw new Error("Invoice was not posted");
 console.log(`Invoice posting round-trip OK: ${posted.number}`);
 
-const irnBuyerResponse = await fetch(`${base}/api/v1/parties`, {
-  method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
-  body: JSON.stringify({ name: `IRN Smoke ${crypto.randomUUID().slice(0, 8)}`, kind: "CUSTOMER", gstin: "27AAPFU0939F1ZV",
-    businessDate: "2026-11-05", addresses: [{ line1: "Smoke test", city: "Mumbai", stateCode: "27", pincode: "400001" }] }),
-});
-if (!irnBuyerResponse.ok) throw new Error(`IRN buyer failed: ${irnBuyerResponse.status} ${await irnBuyerResponse.text()}`);
-const irnBuyer = (await irnBuyerResponse.json()).data.party;
-const irnInvoiceResponse = await fetch(`${base}/api/v1/invoices`, {
-  method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
-  body: JSON.stringify({ partyId: irnBuyer.id, invoiceDate: "2026-11-05", placeOfSupply: "27", supplyType: "INTRASTATE",
-    lines: [{ id: crypto.randomUUID(), itemId: item.id, description: item.name, hsn: item.hsn,
-      quantity: "1", unit: item.unit, unitPrice: "100.00", discountRate: "0" }] }),
-});
-if (!irnInvoiceResponse.ok) throw new Error(`IRN invoice failed: ${irnInvoiceResponse.status} ${await irnInvoiceResponse.text()}`);
-const irnInvoice = (await irnInvoiceResponse.json()).data.invoice;
-async function requestIrn() {
-  const response = await fetch(`${base}/api/v1/einvoice`, { method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ invoiceId: irnInvoice.id }) });
-  if (!response.ok) throw new Error(`IRN request failed: ${response.status} ${await response.text()}`);
-  const body = (await response.json()).data;
-  if (!body.ok || !body.response?.Irn || !body.response?.AckNo) throw new Error(`IRN generation failed: ${JSON.stringify(body)}`);
-  return body.response;
+// IRN (e-invoice) generation for the invoice posted above. The route returns
+// HTTP 501 when NODE_ENV=production (no live IRP configured), so skip cleanly.
+async function readInvoice(id) {
+  const response = await fetch(`${base}/api/v1/invoices/${id}`, { headers: { cookie: cookies } });
+  if (!response.ok) throw new Error(`Invoice lookup failed: ${response.status} ${await response.text()}`);
+  return (await response.json()).data;
 }
-const firstIrn = await requestIrn();
-const secondIrn = await requestIrn();
-if (firstIrn.Irn !== secondIrn.Irn || firstIrn.AckNo !== secondIrn.AckNo) throw new Error("Repeated IRN request changed persisted artifacts");
-const irnState = (await (await fetch(`${base}/api/v1/state`, { headers: { cookie: cookies } })).json()).data;
-if (irnState.invoices.find((row) => row.id === irnInvoice.id)?.irn !== firstIrn.Irn) throw new Error("IRN did not round-trip through state");
-console.log("IRN persistence and idempotent retry OK");
+async function requestIrn(invoiceId) {
+  return fetch(`${base}/api/v1/einvoice`, {
+    method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
+    body: JSON.stringify({ invoiceId }),
+  });
+}
+const irnResponse = await requestIrn(posted.id);
+if (irnResponse.status === 501) {
+  console.log(`SKIP IRN flow: live e-invoicing is not configured in this environment (${irnResponse.status}: ${await irnResponse.text()})`);
+} else {
+  if (irnResponse.status !== 200) throw new Error(`IRN request failed: ${irnResponse.status} ${await irnResponse.text()}`);
+  const irnBody = (await irnResponse.json()).data;
+  if (!irnBody?.ok || irnBody.response?.Status !== 1) throw new Error(`IRN generation failed: ${JSON.stringify(irnBody)}`);
+  if (irnBody.invoiceId !== posted.id) throw new Error(`IRN response invoice id mismatch: ${irnBody.invoiceId} !== ${posted.id}`);
+  const { Irn: irn, AckNo: ackNo, AckDt: ackDt } = irnBody.response;
+  if (typeof irn !== "string" || !/^[0-9a-f]{64}$/.test(irn)) throw new Error(`IRN is not a 64-char SHA-256 hex digest: ${irn}`);
+  if (!Number.isInteger(ackNo) || ackNo <= 0) throw new Error(`IRN acknowledgment number missing or invalid: ${ackNo}`);
+  if (typeof ackDt !== "string" || Number.isNaN(Date.parse(ackDt)) || new Date(ackDt).toISOString() !== ackDt) {
+    throw new Error(`IRN acknowledgment date is not a normalized ISO timestamp: ${ackDt}`);
+  }
+  const irnInvoice = await readInvoice(posted.id);
+  if (irnInvoice.irn !== irn) throw new Error(`Invoice DTO did not persist IRN: ${irnInvoice.irn} !== ${irn}`);
+  if (irnInvoice.irnAckNo !== ackNo) throw new Error(`Invoice DTO did not persist IRN ack number: ${irnInvoice.irnAckNo} !== ${ackNo}`);
+  if (irnInvoice.irnAckDt !== ackDt) throw new Error(`Invoice DTO did not persist IRN ack date: ${irnInvoice.irnAckDt} !== ${ackDt}`);
+  const retryResponse = await requestIrn(posted.id);
+  if (retryResponse.status !== 200) throw new Error(`IRN retry failed: ${retryResponse.status} ${await retryResponse.text()}`);
+  const retried = (await retryResponse.json()).data?.response;
+  if (retried?.Irn !== irn || retried?.AckNo !== ackNo || retried?.AckDt !== ackDt) {
+    throw new Error(`Repeated IRN request changed persisted artifacts: ${JSON.stringify(retried)}`);
+  }
+  console.log(`IRN generation, persistence, and idempotent retry OK: ${irn}`);
+}
 
 const supplier = latest.parties.find((row) => row.type === "supplier" || row.type === "both");
 if (!supplier) throw new Error("No supplier for bill smoke");
@@ -143,12 +154,7 @@ for (const path of ["/api/v1/reports/trial-balance", "/api/v1/reports/profit-los
 }
 console.log("Reports, GST, and Tally reads OK");
 
-const creditInvoice = await readStateInvoice(posted.id);
-async function readStateInvoice(id) {
-  const response = await fetch(`${base}/api/v1/invoices/${id}`, { headers: { cookie: cookies } });
-  if (!response.ok) throw new Error(`Invoice lookup failed: ${response.status}`);
-  return (await response.json()).data;
-}
+const creditInvoice = await readInvoice(posted.id);
 const credit = await fetch(`${base}/api/v1/invoices/${posted.id}/credit-notes`, { method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
   body: JSON.stringify({ businessDate: "2026-11-05", reason: "HTTP smoke", lines: creditInvoice.lines.map((line) => ({ invoiceLineId: line.id, quantity: String(line.qty) })) }) });
 if (!credit.ok) throw new Error(`Credit note failed: ${credit.status} ${await credit.text()}`);

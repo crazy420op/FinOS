@@ -31,6 +31,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DataPagination, useDataPagination } from "@/components/ui/data-pagination";
 import { FileText } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -329,7 +330,6 @@ function GeneralLedger({ period }: { period: string }) {
     [state.accounts],
   );
   const [accountCode, setAccountCode] = useState("");
-  const [page, setPage] = useState(0);
   const selected = accountCode || accounts[0]?.code || null;
   const { data, loading, error, reload } = useReport<WireGeneralLedgerRow[]>(
     selected
@@ -337,12 +337,14 @@ function GeneralLedger({ period }: { period: string }) {
       : null,
   );
   const rows = (data ?? []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  // Server-side running balances and totals cover the full row set; pagination
+  // only limits the rows rendered on screen.
   const totalDebit = rows.reduce((s, r) => s + paise(r.debit), 0);
   const totalCredit = rows.reduce((s, r) => s + paise(r.credit), 0);
   const closing = rows.length ? paise(rows[rows.length - 1].balance) : 0;
-  const pageCount = Math.max(1, Math.ceil(rows.length / 100));
-  const currentPage = Math.min(page, pageCount - 1);
-  const visibleRows = rows.slice(currentPage * 100, (currentPage + 1) * 100);
+  const pagination = useDataPagination(rows, `${selected ?? ""}-${from}-${to}`);
+  const visibleRows = pagination.visible;
+  const currentPage = pagination.page;
 
   if (!accounts.length) {
     return (
@@ -408,7 +410,7 @@ function GeneralLedger({ period }: { period: string }) {
               </TableRow>
             )}
             {!loading && !error && visibleRows.map((r, i) => (
-              <TableRow key={`${r.journalId}-${currentPage * 100 + i}`}>
+              <TableRow key={`${r.journalId}-${currentPage * pagination.pageSize + i}`}>
                 <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
                 <TableCell className="font-mono text-xs">{r.journalId.slice(0, 12)}</TableCell>
                 <TableCell>
@@ -435,10 +437,15 @@ function GeneralLedger({ period }: { period: string }) {
           )}
         </Table>
       </div>
-      {!loading && !error && rows.length > 100 && <div className="flex items-center justify-between border-t p-3 text-sm">
-        <span>Rows {currentPage * 100 + 1}–{Math.min((currentPage + 1) * 100, rows.length)} of {rows.length}</span>
-        <div className="flex gap-2"><Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button><Button size="sm" variant="outline" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
-      </div>}
+      {!loading && !error && rows.length > 0 && (
+        <DataPagination
+          page={currentPage}
+          pageSize={pagination.pageSize}
+          total={pagination.total}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
+      )}
     </SectionCard>
   );
 }
@@ -485,6 +492,10 @@ function CashFlow() {
     `/api/v1/reports/cash-bank-book?from=${from}&to=${to}`,
   );
   const rows = useMemo(() => data ?? [], [data]);
+  // Stats and chart aggregate the full server row set; pagination only limits
+  // the rows rendered in the book table.
+  const pagination = useDataPagination(rows, period);
+  const visibleRows = pagination.visible;
 
   // Cards and chart only aggregate the server rows that are displayed; every
   // running balance is shown exactly as the report returns it (per account).
@@ -592,8 +603,8 @@ function CashFlow() {
                   </TableCell>
                 </TableRow>
               )}
-              {!loading && rows.map((row, i) => (
-                <TableRow key={`${row.accountCode}-${row.date}-${i}`}>
+              {!loading && visibleRows.map((row, i) => (
+                <TableRow key={`${row.accountCode}-${row.date}-${pagination.page * pagination.pageSize + i}`}>
                   <TableCell className="text-sm">{formatDate(row.date)}</TableCell>
                   <TableCell className="text-sm font-medium">
                     {row.accountName}
@@ -610,6 +621,15 @@ function CashFlow() {
             </TableBody>
           </Table>
         </div>
+        {pagination.total > 0 && (
+          <DataPagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={pagination.total}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
+        )}
       </SectionCard>
     </div>
   );
@@ -786,10 +806,6 @@ function PartyStatement() {
     partyId ? `/api/v1/reports/party-statement?partyId=${encodeURIComponent(partyId)}&to=${to}` : null,
   );
 
-  if (!partyId) {
-    return <EmptyState icon={FileText} title="No parties" description="Load a workspace snapshot to view a party statement." />;
-  }
-
   const rows = data ?? [];
   // Opening journals (source kind OPENING_BALANCE, surfaced as "OPENING") are
   // returned first; the balance on the last of them is the opening position.
@@ -800,6 +816,14 @@ function PartyStatement() {
   const totalDr = transactions.reduce((sum, row) => sum + paise(row.debit), 0);
   const totalCr = transactions.reduce((sum, row) => sum + paise(row.credit), 0);
   const closing = rows.length ? paise(rows[rows.length - 1].balance) : 0;
+  // Pagination affects the displayed transaction lines only; the opening row
+  // and the closing-balance footer stay computed over the full statement.
+  const pagination = useDataPagination(transactions, `${partyId}-${to}`);
+  const visibleTransactions = pagination.visible;
+
+  if (!partyId) {
+    return <EmptyState icon={FileText} title="No parties" description="Load a workspace snapshot to view a party statement." />;
+  }
 
   return (
     <SectionCard
@@ -851,8 +875,8 @@ function PartyStatement() {
                 <TableCell className="text-right text-sm tnum font-medium">{signedBalance(openingBalance)}</TableCell>
               </TableRow>
             )}
-            {!loading && !error && transactions.map((r, i) => (
-              <TableRow key={`${r.date}-${r.accountCode}-${i}`}>
+            {!loading && !error && visibleTransactions.map((r, i) => (
+              <TableRow key={`${r.date}-${r.accountCode}-${pagination.page * pagination.pageSize + i}`}>
                 <TableCell className="text-sm">{formatDate(r.date)}</TableCell>
                 <TableCell><Pill tone="neutral">{r.kind.toLowerCase().replace(/_/g, " ")}</Pill></TableCell>
                 <TableCell className="text-sm">{r.description}</TableCell>
@@ -874,6 +898,15 @@ function PartyStatement() {
           )}
         </Table>
       </div>
+      {!loading && !error && pagination.total > 0 && (
+        <DataPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          total={pagination.total}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
+      )}
     </SectionCard>
   );
 }

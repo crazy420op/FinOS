@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
 import { BankReconciliation } from "@/components/modules/BankReconciliation";
 import { OpeningBalancesImport } from "@/components/modules/OpeningBalancesImport";
+import { DataPagination, useDataPagination } from "@/components/ui/data-pagination";
 
 interface AuditRow { id: string; at: string; actorId?: string; action: string; targetType: string; targetId: string; reason?: string }
 interface Period { periodKey: string; status: string }
@@ -36,6 +37,10 @@ export function Operations() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load operations"); }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  // Pagination limits the rendered rows only; totals in the card descriptions
+  // always reflect the full server lists.
+  const auditPagination = useDataPagination(audit, audit.length);
+  const periodsPagination = useDataPagination(periods, periods.length);
   const changePeriod = async (period: Period, action: "close" | "reopen") => {
     setBusy(true);
     try {
@@ -53,12 +58,33 @@ export function Operations() {
     <BankReconciliation />
     <OpeningBalancesImport />
     <SectionCard title="Audit log" description={`${audit.length} recorded events`}>
-      <div className="max-h-96 space-y-2 overflow-y-auto">{audit.slice(0, 50).map((row) => <div key={row.id} className="border-b py-2 text-sm"><span className="font-medium">{row.action}</span> · {row.targetType} {row.targetId}<div className="text-xs text-muted-foreground">{row.at} · actor {row.actorId ?? "system"}{row.reason ? ` · ${row.reason}` : ""}</div></div>)}</div>
-      {!audit.length && <p className="text-sm text-muted-foreground">No audit events are available.</p>}
+      {audit.length > 0 ? (
+        <>
+          <div className="max-h-96 space-y-2 overflow-y-auto">{auditPagination.visible.map((row) => <div key={row.id} className="border-b py-2 text-sm"><span className="font-medium">{row.action}</span> · {row.targetType} {row.targetId}<div className="text-xs text-muted-foreground">{row.at} · actor {row.actorId ?? "system"}{row.reason ? ` · ${row.reason}` : ""}</div></div>)}</div>
+          <DataPagination
+            page={auditPagination.page}
+            pageSize={auditPagination.pageSize}
+            total={auditPagination.total}
+            onPageChange={auditPagination.setPage}
+            onPageSizeChange={auditPagination.setPageSize}
+          />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">No audit events are available.</p>
+      )}
     </SectionCard>
     <SectionCard title="Accounting periods" description="Close and reopen with a recorded reason">
       <div className="mb-3"><Label htmlFor="period-reason">Reason</Label><Input id="period-reason" value={periodReason} onChange={(event) => setPeriodReason(event.target.value)} /></div>
-      <div className="space-y-2">{periods.map((period) => <div key={period.periodKey} className="flex items-center justify-between gap-2 border-b py-2 text-sm"><span>{period.periodKey} · {period.status}</span><Button size="sm" variant="outline" disabled={busy} onClick={() => void changePeriod(period, period.status === "CLOSED" ? "reopen" : "close")}>{period.status === "CLOSED" ? "Reopen" : "Close"}</Button></div>)}</div>
+      <div className="space-y-2">{periodsPagination.visible.map((period) => <div key={period.periodKey} className="flex items-center justify-between gap-2 border-b py-2 text-sm"><span>{period.periodKey} · {period.status}</span><Button size="sm" variant="outline" disabled={busy} onClick={() => void changePeriod(period, period.status === "CLOSED" ? "reopen" : "close")}>{period.status === "CLOSED" ? "Reopen" : "Close"}</Button></div>)}</div>
+      {periodsPagination.total > 0 && (
+        <DataPagination
+          page={periodsPagination.page}
+          pageSize={periodsPagination.pageSize}
+          total={periodsPagination.total}
+          onPageChange={periodsPagination.setPage}
+          onPageSizeChange={periodsPagination.setPageSize}
+        />
+      )}
     </SectionCard>
   </div>;
 }

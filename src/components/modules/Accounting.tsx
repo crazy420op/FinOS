@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, Pill } from "@/components/fui";
 import { formatINR, formatDate } from "@/lib/money";
@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DataPagination, useDataPagination } from "@/components/ui/data-pagination";
 import { Search, CheckCircle2 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -244,6 +245,21 @@ function TrialBalanceReport({ period }: { period: string }) {
 
 function Journals({ search, onSearchChange }: { search: string; onSearchChange: (v: string) => void }) {
   const state = useStore();
+  const journals = useMemo(
+    () =>
+      [...state.journals]
+        .filter((j) => {
+          if (!search) return true;
+          const s = search.toLowerCase();
+          return j.number.toLowerCase().includes(s) || j.description.toLowerCase().includes(s) || j.source.toLowerCase().includes(s);
+        })
+        .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number)),
+    [state.journals, search],
+  );
+  // Pagination limits the displayed journal entries only; the entry count in
+  // the card description stays the full store total.
+  const pagination = useDataPagination(journals, `${search}-${state.journals.length}`);
+  const visibleJournals = pagination.visible;
   return (
     <SectionCard
       title="Journal entries"
@@ -262,14 +278,7 @@ function Journals({ search, onSearchChange }: { search: string; onSearchChange: 
       bodyClassName="p-0"
     >
       <div className="max-h-[700px] overflow-y-auto scroll-slim">
-        {[...state.journals]
-          .filter((j) => {
-            if (!search) return true;
-            const s = search.toLowerCase();
-            return j.number.toLowerCase().includes(s) || j.description.toLowerCase().includes(s) || j.source.toLowerCase().includes(s);
-          })
-          .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number))
-          .map((j) => {
+        {visibleJournals.map((j) => {
             const totalDr = j.lines.reduce((s, l) => s + l.debit, 0);
             return (
               <div key={j.id} className="border-b border-border last:border-0">
@@ -331,6 +340,15 @@ function Journals({ search, onSearchChange }: { search: string; onSearchChange: 
             );
           })}
       </div>
+      {pagination.total > 0 && (
+        <DataPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          total={pagination.total}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
+      )}
     </SectionCard>
   );
 }
