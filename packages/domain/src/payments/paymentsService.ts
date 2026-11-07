@@ -270,7 +270,7 @@ export class PaymentsService {
             `Allocation ${item.amount} exceeds receipt remaining ${available}`,
           );
         }
-        const target = this.resolveTarget(businessId, item, item.amount, requestedByTarget);
+        const target = this.resolveTarget(businessId, item, item.amount, requestedByTarget, receipt.partyId);
         const allocationId = newId("alloc");
         const journal = this.deps.ledger.apply({
           businessId,
@@ -650,12 +650,16 @@ export class PaymentsService {
     item: AllocationItem,
     amount: Money,
     requestedByTarget: Map<string, Money>,
+    receiptPartyId?: string,
   ): { account: string; partyId?: string } {
     if (item.targetType === "ADVANCE") {
       if (!item.partyId) throw validationError("partyId", "Advance allocation requires a party");
       const party = this.store.getParty(businessId, item.partyId);
       if (!party) throw domainError("NOT_FOUND", `Party ${item.partyId} not found`);
       if (!party.active) throw validationError("partyId", "Party is inactive");
+      if (receiptPartyId && item.partyId !== receiptPartyId) {
+        throw validationError("partyId", "Advance party does not match the receipt party");
+      }
       return { account: STANDARD_ACCOUNT_CODES.CUSTOMER_ADVANCES, partyId: item.partyId };
     }
     if (!item.targetId) throw validationError("targetId", "Invoice allocation requires a target invoice");
@@ -666,6 +670,9 @@ export class PaymentsService {
     }
     if (item.partyId && item.partyId !== invoice.buyerPartyId) {
       throw validationError("partyId", "Allocation party does not own the target invoice");
+    }
+    if (receiptPartyId && receiptPartyId !== invoice.buyerPartyId) {
+      throw validationError("partyId", "Receipt party does not own the target invoice");
     }
     const remaining = this.invoiceOutstanding(businessId, item.targetId).sub(
       requestedByTarget.get(`INVOICE:${item.targetId}`) ?? Money.zero(),

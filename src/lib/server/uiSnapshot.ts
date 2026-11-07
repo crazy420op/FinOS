@@ -48,7 +48,7 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       city: business.city ?? "", state: business.state ?? "", placeOfSupply: business.placeOfSupply ?? business.stateCode ?? "", fy: `FY ${fyYear}-${String((fyYear + 1) % 100).padStart(2, "0")}`, financialYearStartMonth: fyStart, period: today.toISOString().slice(0, 7), currency: "INR",
     },
     accounts: state.accounts.map((a) => ({ code: a.code, name: a.name, type: a.type.toLowerCase() as "asset" | "liability" | "equity" | "income" | "expense", isControl: Boolean(a.control), openingBalance: 0 })),
-    parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: 0, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
+    parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, phone: p.phone, email: p.email, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: 0, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
     items: state.items.map((i) => {
       const saleLine = state.invoices.filter((invoice) => invoice.status === "POSTED").flatMap((invoice) => invoice.lines).reverse().find((line) => line.itemId === i.id);
       const purchaseLine = state.bills.flatMap((bill) => bill.lines).reverse().find((line) => line.itemId === i.id);

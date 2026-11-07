@@ -148,14 +148,19 @@ export class InventoryService {
         `Insufficient stock for item ${itemId}: have ${current.quantity}, need ${quantity}`,
       );
     }
-    const credited = originalCost.greaterThan(current.totalValue) ? current.totalValue : originalCost;
     const remainingQuantity = current.quantity.sub(quantity);
+    // The value that actually leaves the costing row is the credited amount,
+    // except that the last unit also carries out any residual book value so
+    // inventory GL and the costing row cannot diverge.
+    const credited = remainingQuantity.isZero()
+      ? current.totalValue
+      : originalCost.greaterThan(current.totalValue)
+        ? current.totalValue
+        : originalCost;
     const next: CostingRecord = {
       ...current,
       quantity: remainingQuantity,
-      totalValue: remainingQuantity.isZero()
-        ? Money.zero()
-        : current.totalValue.sub(credited),
+      totalValue: current.totalValue.sub(credited),
       updatedAt: businessDate,
     };
     this.store.insertMovement({
@@ -246,7 +251,18 @@ export class InventoryService {
   }
 
   costing(businessId: string, itemId: string, locationId: string): CostingRecord {
-    return this.ensureCosting(businessId, itemId, locationId, "0000-00-00");
+    // Reads must not create a zero-costing row (or emit a change): return the
+    // stored record or a transient zero view when no stock has moved yet.
+    const existing = this.store.getCosting(businessId, itemId, locationId);
+    if (existing) return existing;
+    return {
+      businessId,
+      itemId,
+      locationId,
+      quantity: Decimal.zero(),
+      totalValue: Money.zero(),
+      updatedAt: "0000-00-00",
+    };
   }
 
   private averageCost(current: CostingRecord): Money | undefined {

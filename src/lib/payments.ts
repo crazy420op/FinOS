@@ -133,10 +133,10 @@ export function parseBankStatementCSV(csv: string, bankFormat: "hdfc" | "icici" 
   const txns: BankTxn[] = [];
 
   for (const line of lines.slice(startIdx)) {
-    const cells = line.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+    const cells = splitCsvLine(line);
     if (cells.length < 5) continue;
-    // Heuristic: date in DD/MM/YYYY format, last col = balance
-    const [dd, mm, yyyy] = cells[0].split("/");
+    // Heuristic: date in DD/MM/YYYY (or DD-MM-YYYY), last col = balance
+    const [dd, mm, yyyy] = cells[0].split(/[/-]/);
     if (!dd || !mm || !yyyy) continue;
     const date = `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
     const description = cells[1] ?? "";
@@ -157,6 +157,39 @@ export function parseBankStatementCSV(csv: string, bankFormat: "hdfc" | "icici" 
   return txns;
 }
 
+// RFC-4180-style field split: commas inside double-quoted fields (bank
+// descriptions like "UPI/PAID/CHAT,BIG", quoted amount columns like
+// "1,234.56") must not be treated as cell separators.
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++; // escaped quote ""
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      cells.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
 // --- Reconciliation: match bank txns to receipts ---
 
 export interface ReconciliationMatch {
@@ -172,12 +205,19 @@ export function reconcileBankToReceipts(
   receipts: { id: string; amount: number; providerRef?: string; date: string }[],
 ): ReconciliationMatch[] {
   const matches: ReconciliationMatch[] = [];
+  const usedReceiptIds = new Set<string>(); // a receipt can match at most one bank txn
   for (let i = 0; i < bankTxns.length; i++) {
     const txn = bankTxns[i];
     if (txn.credit === 0) continue; // only incoming credits are receipts
     // Try exact ref match first
-    const exactRef = receipts.find((r) => r.providerRef && txn.reference.includes(r.providerRef));
+    const exactRef = receipts.find(
+      (r) =>
+        !usedReceiptIds.has(r.id) &&
+        r.providerRef &&
+        txn.reference.includes(r.providerRef),
+    );
     if (exactRef) {
+      usedReceiptIds.add(exactRef.id);
       matches.push({
         bankTxnIdx: i,
         receiptId: exactRef.id,
@@ -189,9 +229,13 @@ export function reconcileBankToReceipts(
     }
     // Try exact amount + same-day match
     const amtMatch = receipts.find(
-      (r) => r.amount === txn.credit && Math.abs(new Date(r.date).getTime() - new Date(txn.date).getTime()) < 3 * 86_400_000,
+      (r) =>
+        !usedReceiptIds.has(r.id) &&
+        r.amount === txn.credit &&
+        Math.abs(new Date(r.date).getTime() - new Date(txn.date).getTime()) < 3 * 86_400_000,
     );
     if (amtMatch) {
+      usedReceiptIds.add(amtMatch.id);
       matches.push({
         bankTxnIdx: i,
         receiptId: amtMatch.id,

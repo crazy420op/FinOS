@@ -177,18 +177,23 @@ export function buildReminderQueue(args: {
 
     // Pick the right template
     let template: ReminderTemplate | undefined;
-    if (diff === -1 || diff === 0 || diff === 1) {
-      // Use on_due template
+    if (diff === 1) {
+      // Due tomorrow — the on_due template would say "due today", so use the
+      // pre-due template ("due on <date>"), which otherwise never got picked.
+      template = REMINDER_TEMPLATES.find((t) => t.id === "wa_en_before");
+    } else if (diff === 0 || diff === -1) {
+      // Due today or 1 day past due — on_due template
       template = REMINDER_TEMPLATES.find((t) => t.id === "wa_en_on_due");
-    } else if (diff <= -3 && diff > -7) {
-      template = REMINDER_TEMPLATES.find((t) => t.id === "wa_en_overdue_3");
     } else if (diff <= -7) {
       template = REMINDER_TEMPLATES.find((t) => t.id === "wa_en_overdue_7");
+    } else if (diff <= -3) {
+      template = REMINDER_TEMPLATES.find((t) => t.id === "wa_en_overdue_3");
     }
     if (!template) continue;
 
     const amount = formatINR(outstanding);
-    const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(business.name)}&am=${(outstanding / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}`;
+    // pa must be encoded just like the reminder send route does
+    const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(business.name)}&am=${(outstanding / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(inv.number)}`;
 
     const vars = {
       name: party.name,

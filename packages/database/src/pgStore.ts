@@ -263,6 +263,14 @@ export class PgLedgerRepository {
 }
 
 function toIsoDate(value: Date | string): string {
+  if (typeof value === "string") {
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+    if (match) return match[1]!;
+  }
   const d = value instanceof Date ? value : new Date(value);
-  return d.toISOString().slice(0, 10);
+  // pg parses a `date` column as local midnight, so read local components.
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }

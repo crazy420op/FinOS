@@ -163,6 +163,8 @@ const customer1 = parties.create({
   businessId: BIZ,
   name: "Parekh Distributors",
   gstin: gstin("27", "1"),
+  phone: "+919820011223",
+  email: "accounts@parekhdist.example",
   kind: "CUSTOMER",
   addresses: [{ line1: "22 Andheri East", city: "Mumbai", stateCode: "27", pincode: "400093" }],
 }, CUTOFF_DATE);
@@ -170,12 +172,16 @@ const customer2 = parties.create({
   businessId: BIZ,
   name: "Surat Textiles Pvt Ltd",
   gstin: gstin("24", "2"),
+  phone: "+919898765432",
+  email: "purchase@surattextiles.example",
   kind: "CUSTOMER",
   addresses: [{ line1: "7 Ring Road", city: "Surat", stateCode: "24", pincode: "395002" }],
 }, CUTOFF_DATE);
 const customer3 = parties.create({
   businessId: BIZ,
   name: "Sai Provisions",
+  phone: "+919172345678",
+  email: "sai.provisions@example.com",
   kind: "CUSTOMER", // unregistered consumer
   addresses: [{ line1: "90 Kalyan Road", city: "Thane", stateCode: "27", pincode: "421301" }],
 }, CUTOFF_DATE);
@@ -183,6 +189,8 @@ const supplier1 = parties.create({
   businessId: BIZ,
   name: "Vibrant Steel Traders",
   gstin: gstin("27", "3"),
+  phone: "+919833445566",
+  email: "sales@vibrantsteel.example",
   kind: "SUPPLIER",
   addresses: [{ line1: "3 Kalbadevi", city: "Mumbai", stateCode: "27", pincode: "400002" }],
 }, CUTOFF_DATE);

@@ -504,3 +504,156 @@ describe("R1 commerce corrections", () => {
     expect(f.reports.trialBalance(BIZ).balanced).toBe(true);
   });
 });
+
+describe("R1 correction regressions", () => {
+  it("credits the cost variance when a return removes more payable than inventory value", () => {
+    const f = makeFinos();
+    const customer = makeCustomer(f);
+    const supplier = makeSupplier(f);
+    const item = makeItem(f);
+
+    // 20 units on hand at a 500 moving average, but the returned bill line
+    // cost 700 per unit.
+    const bill = f.purchasing.postBill({
+      businessId: BIZ,
+      supplierPartyId: supplier.id,
+      supplierRef: "COST-A",
+      billDate: "2026-11-01",
+      lines: [{ id: "bl-a", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("10"), unitPrice: price("700") }],
+    });
+    f.purchasing.postBill({
+      businessId: BIZ,
+      supplierPartyId: supplier.id,
+      supplierRef: "COST-B",
+      billDate: "2026-11-01",
+      lines: [{ id: "bl-b", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("10"), unitPrice: price("300") }],
+    });
+    f.sales.post(
+      BIZ,
+      f.sales.createDraft({
+        businessId: BIZ,
+        buyerPartyId: customer.id,
+        invoiceDate: "2026-11-03",
+        placeOfSupply: "27",
+        supplyType: "INTRASTATE",
+        lines: [{ id: "il-cv", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("15"), unit: "NOS", unitPrice: price("2500"), discountRate: qty("0") }],
+      }).id,
+    );
+
+    const returned = f.purchasing.recordPurchaseReturn({
+      businessId: BIZ,
+      billId: bill.id,
+      businessDate: "2026-11-05",
+      reason: "Price correction",
+      lines: [{ billLineId: bill.lines[0]!.id, quantity: qty("5") }],
+    });
+
+    // Payable falls by the original 3,500 but only 2,500 of inventory remains:
+    // the 1,000 difference must be a COGS credit, keeping the journal balanced.
+    expect(returned.taxableValue).toEqual(rs("3500.00"));
+    expect(returned.inventoryValue).toEqual(rs("2500.00"));
+    expect(f.inventory.costing(BIZ, item.id, f.locationId).quantity.toString()).toBe("0");
+    expect(f.reports.trialBalance(BIZ).balanced).toBe(true);
+  });
+
+  it("clears residual inventory value through COGS when the last units leave", () => {
+    const f = makeFinos();
+    const customer = makeCustomer(f);
+    const supplier = makeSupplier(f);
+    const item = makeItem(f);
+
+    // 20 units at a 500 average. Returning the whole cheap bill line at 300
+    // per unit removes 5,000 of book value but reduces the payable by only
+    // 3,000, so 2,000 must be written off to COGS.
+    const cheap = f.purchasing.postBill({
+      businessId: BIZ,
+      supplierPartyId: supplier.id,
+      supplierRef: "RES-A",
+      billDate: "2026-11-01",
+      lines: [{ id: "bl-cheap", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("10"), unitPrice: price("300") }],
+    });
+    f.purchasing.postBill({
+      businessId: BIZ,
+      supplierPartyId: supplier.id,
+      supplierRef: "RES-B",
+      billDate: "2026-11-01",
+      lines: [{ id: "bl-expensive", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("10"), unitPrice: price("700") }],
+    });
+    f.sales.post(
+      BIZ,
+      f.sales.createDraft({
+        businessId: BIZ,
+        buyerPartyId: customer.id,
+        invoiceDate: "2026-11-03",
+        placeOfSupply: "27",
+        supplyType: "INTRASTATE",
+        lines: [{ id: "il-res", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("10"), unit: "NOS", unitPrice: price("2500"), discountRate: qty("0") }],
+      }).id,
+    );
+
+    const returned = f.purchasing.recordPurchaseReturn({
+      businessId: BIZ,
+      billId: cheap.id,
+      businessDate: "2026-11-05",
+      reason: "Full return of cheap batch",
+      lines: [{ billLineId: cheap.lines[0]!.id, quantity: qty("10") }],
+    });
+
+    expect(returned.taxableValue).toEqual(rs("3000.00"));
+    expect(returned.inventoryValue).toEqual(rs("5000.00"));
+    const stock = f.inventory.costing(BIZ, item.id, f.locationId);
+    expect(stock.quantity.toString()).toBe("0");
+    expect(stock.totalValue).toEqual(Money.zero());
+    const trial = f.reports.trialBalance(BIZ);
+    expect(trial.balanced).toBe(true);
+    expect(trial.accounts.find((a) => a.account.code === STANDARD_ACCOUNT_CODES.INVENTORY)!.balance).toEqual(
+      Money.zero(),
+    );
+  });
+
+  it("rejects allocating a receipt against another customer's invoice or advance", () => {
+    const f = makeFinos();
+    const payer = makeCustomer(f, "Payer Co");
+    const other = makeCustomer(f, "Other Co");
+    const item = makeItem(f);
+    f.inventory.receive(BIZ, item.id, f.locationId, qty("2"), rs("200.00"), { kind: "OPENING_STOCK", id: "alloc-open", action: "seed" }, "2026-11-01");
+    const invoice = f.sales.post(
+      BIZ,
+      f.sales.createDraft({
+        businessId: BIZ,
+        buyerPartyId: other.id,
+        invoiceDate: "2026-11-02",
+        placeOfSupply: "27",
+        supplyType: "INTRASTATE",
+        lines: [{ id: "il-alloc", itemId: item.id, description: "Widget", hsn: "8479", quantity: qty("1"), unit: "NOS", unitPrice: price("100"), discountRate: qty("0") }],
+      }).id,
+    );
+    const receipt = f.payments.recordReceipt({
+      businessId: BIZ,
+      method: "CASH",
+      amount: rs("118.00"),
+      businessDate: "2026-11-03",
+      partyId: payer.id,
+    });
+
+    expect(() =>
+      f.payments.allocate(BIZ, receipt.id, [{ amount: rs("118.00"), targetType: "INVOICE", targetId: invoice.id }], "2026-11-03"),
+    ).toThrowError(/receipt party/i);
+    expect(() =>
+      f.payments.allocate(BIZ, receipt.id, [{ amount: rs("118.00"), targetType: "ADVANCE", partyId: other.id }], "2026-11-03"),
+    ).toThrowError(/receipt party/i);
+    expect(f.payments.allocatedPaise(BIZ, receipt.id)).toEqual(Money.zero());
+  });
+
+  it("returns a zero costing view on read without persisting it", () => {
+    const f = makeFinos();
+    const item = makeItem(f);
+    f.store.drainChanges();
+
+    const view = f.inventory.costing(BIZ, item.id, f.locationId);
+    expect(view.quantity.toString()).toBe("0");
+    expect(view.totalValue).toEqual(Money.zero());
+    expect(f.store.pendingChangeCount()).toBe(0);
+    expect(f.store.getCosting(BIZ, item.id, f.locationId)).toBeUndefined();
+  });
+});

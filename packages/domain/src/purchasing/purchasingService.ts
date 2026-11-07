@@ -427,8 +427,9 @@ export class PurchasingService {
       }
 
       // 2. Reduce the payable and reverse inventory / input tax. When the
-      // original cost exceeds the value on hand, the difference is a cost
-      // variance so inventory never carries a negative balance.
+      // original bill cost exceeds the value on hand, the payable is reduced by
+      // more than the inventory carried: the excess is a gain (credit COGS),
+      // not an expense, so the journal stays balanced.
       const journalLines: JournalLine[] = [
         { account: STANDARD_ACCOUNT_CODES.PAYABLES, debit: total, credit: Money.zero(), partyId: bill.supplierPartyId },
       ];
@@ -439,8 +440,8 @@ export class PurchasingService {
       if (!costDifference.isZero()) {
         journalLines.push({
           account: STANDARD_ACCOUNT_CODES.COGS,
-          debit: costDifference.isPositive() ? costDifference : Money.zero(),
-          credit: costDifference.isNegative() ? costDifference.negate() : Money.zero(),
+          debit: costDifference.isNegative() ? costDifference.negate() : Money.zero(),
+          credit: costDifference.isPositive() ? costDifference : Money.zero(),
         });
       }
       if (!taxAmount.isZero()) {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Money } from "@finos/domain";
+import { Decimal, Money } from "@finos/domain";
 import type * as Domain from "@finos/domain";
 import { Db } from "../src/pool.js";
 import { WorkspaceRepo, VersionConflictError } from "../src/workspaceRepo.js";
+import { PgLedgerRepository } from "../src/pgStore.js";
 
 type PoolClient = import("pg").PoolClient;
 
@@ -200,5 +201,122 @@ describe("WorkspaceRepo version guard (fake transaction)", () => {
     const { client } = recordingClient(() => []);
     const repo = new WorkspaceRepo(fakeDb(client));
     expect(await repo.getVersion(BIZ)).toBe(0n);
+  });
+});
+
+describe("WorkspaceRepo date mapping (no database)", () => {
+  it("does not shift a pg date to the previous day", async () => {
+    // pg parses a `date` column as local midnight; read local components.
+    const partyRow = {
+      id: "party-date",
+      name: "Acme",
+      gstin: null,
+      kind: "CUSTOMER",
+      terms: null,
+      active: true,
+      version: 1,
+      created_at: new Date(2026, 10, 1),
+      updated_at: new Date(2026, 10, 1),
+    };
+    const { client } = recordingClient((text) => (text.includes("FROM finos.parties") ? [partyRow] : []));
+    const state = await new WorkspaceRepo(fakeDb(client)).hydrate(BIZ);
+    expect(state.parties[0]!.createdAt).toBe("2026-11-01");
+    expect(state.parties[0]!.updatedAt).toBe("2026-11-01");
+  });
+
+  it("keeps an already-calendar-shaped date string unchanged", async () => {
+    const partyRow = {
+      id: "party-string",
+      name: "Acme",
+      gstin: null,
+      kind: "CUSTOMER",
+      terms: null,
+      active: true,
+      version: 1,
+      created_at: "2026-11-01",
+      updated_at: "2026-11-01",
+    };
+    const { client } = recordingClient((text) => (text.includes("FROM finos.parties") ? [partyRow] : []));
+    const state = await new WorkspaceRepo(fakeDb(client)).hydrate(BIZ);
+    expect(state.parties[0]!.createdAt).toBe("2026-11-01");
+  });
+
+  it("maps ledger journal effective dates without a UTC shift", async () => {
+    const journalRow = {
+      id: "journal-1",
+      source_kind: "INVOICE",
+      source_id: "source-1",
+      source_action: "post",
+      effective_date: new Date(2026, 10, 1),
+      period_key: "2026-11",
+      reversal_of: null,
+      description: "Invoice INV-1",
+      created_at: new Date("2026-11-01T10:00:00.000Z"),
+      created_by: null,
+    };
+    const { client } = recordingClient((text) =>
+      text.includes("FROM finos.journals") ? [journalRow] : [],
+    );
+    const repo = new PgLedgerRepository(fakeDb(client));
+    const journal = await repo.getJournal(BIZ, "journal-1");
+    expect(journal!.effectiveDate).toBe("2026-11-01");
+  });
+});
+
+describe("WorkspaceRepo hydrate ordering (no database)", () => {
+  it("applies an insert before a newer update for the same record", async () => {
+    const inserted = {
+      id: "po-1",
+      businessId: BIZ,
+      number: "PO/1",
+      status: "DRAFT",
+      supplierPartyId: "supplier-1",
+      orderDate: "2026-11-01",
+      lines: [],
+      version: 1,
+      createdAt: "2026-11-01T00:00:00.000Z",
+    };
+    const updated = { ...inserted, status: "APPROVED", version: 2 };
+    const rows = [
+      { op: "purchase_order_update", payload: updated },
+      { op: "purchase_order_insert", payload: inserted },
+    ];
+    const { client } = recordingClient((text) => (text.includes("domain_records") ? rows : []));
+    const state = await new WorkspaceRepo(fakeDb(client)).hydrate(BIZ);
+    expect(state.purchaseOrders).toHaveLength(1);
+    expect(state.purchaseOrders[0]!.status).toBe("APPROVED");
+    expect(state.purchaseOrders[0]!.version).toBe(2);
+  });
+});
+
+describe("WorkspaceRepo tax fact aggregation (no database)", () => {
+  it("accumulates duplicate-HSN tax facts instead of dropping them", async () => {
+    const fact = (taxable: string, amount: string): Domain.DocumentTaxFact => ({
+      businessId: BIZ,
+      documentType: "BILL",
+      documentId: "bill-1",
+      documentDate: "2026-11-01",
+      ruleId: "rule-1",
+      supplyType: "INTRASTATE",
+      placeOfSupplyState: "27",
+      hsn: "8479",
+      taxableValue: Money.fromRupees(taxable),
+      taxLines: [{ component: "CGST", rate: Decimal.fromString("0.09"), amount: Money.fromRupees(amount) }],
+    });
+    const { client, queries } = recordingClient(() => []);
+    const repo = new WorkspaceRepo(fakeDb(client));
+    const changes = [
+      { op: "tax_fact_insert", record: fact("100", "9") },
+      { op: "tax_fact_insert", record: fact("200", "18") },
+    ] as unknown as Domain.StoreChange[];
+    await repo.flush(client, changes);
+
+    const inserts = queries.filter((q) => q.text.includes("finos.document_tax_lines"));
+    expect(inserts).toHaveLength(2);
+    for (const insert of inserts) {
+      expect(insert.text).toContain("DO UPDATE");
+      expect(insert.text).toContain("taxable_paise = finos.document_tax_lines.taxable_paise + EXCLUDED.taxable_paise");
+      expect(insert.text).toContain("amount_paise = finos.document_tax_lines.amount_paise + EXCLUDED.amount_paise");
+    }
   });
 });

@@ -66,7 +66,9 @@ export function amountInWords(paise: number): string {
   const rest = rupees % 1000;
 
   const parts: string[] = [];
-  if (crore) parts.push(twoDigit(crore) + " Crore");
+  // crore/lakh use threeDigit/twoDigit compositely; twoDigit alone breaks for
+  // crore >= 100 (TENS has no entries past index 9).
+  if (crore) parts.push(threeDigit(crore) + " Crore");
   if (lakh) parts.push(twoDigit(lakh) + " Lakh");
   if (thousand) parts.push(twoDigit(thousand) + " Thousand");
   if (rest) parts.push(threeDigit(rest));
@@ -217,7 +219,13 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Buffer> {
             cell.v,
             cell.c.align === "right" ? cx + cell.c.w - 64 : cx + 2,
             y + 5,
-            { width: cell.c.align === "right" ? 64 : cell.c.w - 4, align: cell.c.align },
+            {
+              width: cell.c.align === "right" ? 64 : cell.c.w - 4,
+              align: cell.c.align,
+              // clip long descriptions instead of wrapping into the next row
+              height: 16,
+              ellipsis: true,
+            },
           );
           cx += cell.c.w;
         }
@@ -255,7 +263,7 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Buffer> {
       // grand total band
       doc.rect(totalsX - 6, y, W - M - totalsX + 6, 22).fill(ACCENT);
       doc.font("bold").fontSize(10).fillColor("#ffffff").text("Grand Total", totalsX, y + 6);
-      doc.text(fmtINR(inv.total), W - M - 96, y + 6, { width: 90, align: "right" });
+      doc.text(fmtINR(inv.total), W - M - 90, y + 6, { width: 90, align: "right" });
       const yAfterTotals = y + 34;
 
       // Amount in words (left side of totals, aligned with the totals rows)
@@ -340,7 +348,13 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Buffer> {
 }
 
 function dueDateOf(inv: Invoice, party: Party): string {
-  const d = new Date(inv.date + "T00:00:00");
-  d.setDate(d.getDate() + party.creditDays);
-  return d.toISOString().slice(0, 10).split("-").reverse().join("/");
+  // Honour the stored due date when present; fall back to invoice date +
+  // credit terms. (Snapshot parties carry creditDays=0, so the fallback alone
+  // would wrongly show the invoice date.)
+  const iso = inv.dueDate ?? (() => {
+    const d = new Date(inv.date + "T00:00:00");
+    d.setDate(d.getDate() + party.creditDays);
+    return d.toISOString().slice(0, 10);
+  })();
+  return iso.split("-").reverse().join("/");
 }

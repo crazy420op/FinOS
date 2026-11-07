@@ -52,7 +52,9 @@ function roundDivMagnitude(magnitude: bigint, divisor: bigint, mode: RoundingMod
     case "UP":
       return quotient + 1n;
     case "HALF_UP":
-      return remainder >= half ? quotient + 1n : quotient;
+      // Compare 2*remainder so odd divisors round at the true midpoint
+      // (e.g. 1/3, 2/5) instead of at floor(divisor/2).
+      return remainder * 2n >= divisor ? quotient + 1n : quotient;
     case "HALF_EVEN":
       if (!isHalf) return remainder > half ? quotient + 1n : quotient;
       return quotient % 2n === 0n ? quotient : quotient + 1n;
@@ -179,11 +181,11 @@ export class Decimal {
     // a / b scaled to targetScale: a * 10^(targetScale + b.scale - a.scale) / b
     const shift = targetScale + other.scale - this.scale;
     let numerator = a;
+    let denominator = b;
     if (shift >= 0) numerator *= pow10(shift);
-    const magnitude = roundDivMagnitude(numerator, b, mode);
-    const scaled = magnitude * (shift < 0 ? pow10(-shift) : 1n);
-    // When shift < 0 the quotient is already coarser than requested; multiply back.
-    const resultUnscaled = sign < 0 ? -scaled : scaled;
+    else denominator *= pow10(-shift);
+    const magnitude = roundDivMagnitude(numerator, denominator, mode);
+    const resultUnscaled = sign < 0 ? -magnitude : magnitude;
     return Decimal.of(resultUnscaled, targetScale);
   }
 

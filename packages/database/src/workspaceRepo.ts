@@ -57,14 +57,26 @@ function toDecimal(value: unknown, scale = 6): Decimal {
   return Decimal.fromString(String(value), scale);
 }
 
+/** Format a JS Date using local calendar components (pg parses `date` as local midnight). */
+function formatLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 /** Reconstruct a BusinessDate ("YYYY-MM-DD") from a pg `date` (parsed as local-midnight Date). */
 function toIsoDate(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
+  // A raw date string is already calendar-shaped; never reinterpret it
+  // through a timezone-aware Date.
+  if (typeof value === "string") {
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+    if (match) return match[1]!;
+  }
   const d = value instanceof Date ? value : new Date(String(value));
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  if (Number.isNaN(d.getTime())) return undefined;
+  return formatLocalIsoDate(d);
 }
 
 /** Reconstruct an Instant (ISO-8601 UTC string) from a pg timestamptz. */
@@ -118,6 +130,13 @@ function recordKey(op: string, record: unknown): string {
 function upsertById<T extends { id?: string }>(rows: T[], record: T): void {
   const index = record.id ? rows.findIndex((row) => row.id === record.id) : -1;
   if (index >= 0) rows[index] = record; else rows.push(record);
+}
+
+/** Insert snapshots must be applied before updates for the same record key. */
+function domainRecordRank(op: string): number {
+  if (op.endsWith("_insert")) return 0;
+  if (op.endsWith("_update")) return 1;
+  return 2;
 }
 
 function applyDomainRecord(state: MemoryState, op: string, record: unknown): void {
@@ -191,6 +210,8 @@ function mapParty(businessId: string, r: Record<string, unknown>): Party {
     businessId,
     name: r.name as string,
     gstin: (r.gstin as string | null) ?? undefined,
+    phone: (r.phone as string | null) ?? undefined,
+    email: (r.email as string | null) ?? undefined,
     kind: r.kind as Party["kind"],
     addresses: [], // filled from party_addresses
     terms: (r.terms as string | null) ?? undefined,
@@ -561,7 +582,7 @@ export class WorkspaceRepo {
       }
 
       state.parties = (await client.query(
-        `SELECT id, name, gstin, kind, terms, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
+        `SELECT id, name, gstin, phone, email, kind, terms, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
         [businessId],
       )).rows.map((r) => mapParty(businessId, r));
       const addresses = (await client.query(
@@ -683,9 +704,15 @@ export class WorkspaceRepo {
       state.taxFacts = await this.hydrateTaxFacts(client, businessId);
 
       const genericRows = (await client.query(
-        `SELECT op, payload FROM finos.domain_records WHERE business_id = $1`, [businessId],
-      )).rows;
-      for (const row of genericRows) applyDomainRecord(state, row.op as string, decodeRecord(row.payload));
+        `SELECT op, payload FROM finos.domain_records WHERE business_id = $1
+         ORDER BY CASE WHEN op LIKE '%_insert' THEN 0 WHEN op LIKE '%_update' THEN 1 ELSE 2 END,
+                  updated_at, op, record_key`,
+        [businessId],
+      )).rows as Array<{ op: string; payload: unknown }>;
+      // Stable ordering also when a driver returns rows in an arbitrary order:
+      // an insert must never replay over a newer update.
+      genericRows.sort((a, b) => domainRecordRank(a.op) - domainRecordRank(b.op));
+      for (const row of genericRows) applyDomainRecord(state, row.op, decodeRecord(row.payload));
 
       return state;
     });
@@ -909,10 +936,10 @@ export class WorkspaceRepo {
 
   private async upsertParty(client: PoolClient, p: Party): Promise<void> {
     await client.query(
-      `INSERT INTO finos.parties (id, business_id, name, gstin, kind, terms, active, version, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-       ON CONFLICT (business_id, id) DO UPDATE SET name = EXCLUDED.name, gstin = EXCLUDED.gstin, kind = EXCLUDED.kind, terms = EXCLUDED.terms, active = EXCLUDED.active, version = EXCLUDED.version, updated_at = EXCLUDED.updated_at`,
-      [p.id, p.businessId, p.name, p.gstin ?? null, p.kind, p.terms ?? null, p.active, p.version, p.createdAt, p.updatedAt],
+      `INSERT INTO finos.parties (id, business_id, name, gstin, phone, email, kind, terms, active, version, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT (business_id, id) DO UPDATE SET name = EXCLUDED.name, gstin = EXCLUDED.gstin, phone = EXCLUDED.phone, email = EXCLUDED.email, kind = EXCLUDED.kind, terms = EXCLUDED.terms, active = EXCLUDED.active, version = EXCLUDED.version, updated_at = EXCLUDED.updated_at`,
+      [p.id, p.businessId, p.name, p.gstin ?? null, p.phone ?? null, p.email ?? null, p.kind, p.terms ?? null, p.active, p.version, p.createdAt, p.updatedAt],
     );
     await client.query(`DELETE FROM finos.party_addresses WHERE business_id = $1 AND party_id = $2`, [p.businessId, p.id]);
     for (const addr of p.addresses) {
@@ -959,9 +986,14 @@ export class WorkspaceRepo {
   private async insertTaxFact(client: PoolClient, f: DocumentTaxFact): Promise<void> {
     for (const line of f.taxLines) {
       await client.query(
+        // One document can contain several lines with the same HSN. The table's
+        // key is (document, hsn, component), so accumulate the lines instead of
+        // silently dropping every line after the first.
         `INSERT INTO finos.document_tax_lines (business_id, document_type, document_id, document_date, rule_id, supply_type, place_of_supply, party_id, party_gstin, hsn, taxable_paise, component, rate, amount_paise)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-         ON CONFLICT (business_id, document_type, document_id, hsn, component) DO NOTHING`,
+         ON CONFLICT (business_id, document_type, document_id, hsn, component)
+         DO UPDATE SET taxable_paise = finos.document_tax_lines.taxable_paise + EXCLUDED.taxable_paise,
+                       amount_paise = finos.document_tax_lines.amount_paise + EXCLUDED.amount_paise`,
         [f.businessId, f.documentType, f.documentId, f.documentDate, f.ruleId, f.supplyType, f.placeOfSupplyState, f.partyId ?? null, f.partyGstin ?? null, f.hsn, f.taxableValue.paise, line.component, line.rate.toString(), line.amount.paise],
       );
     }

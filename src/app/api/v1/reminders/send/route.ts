@@ -40,11 +40,13 @@ export async function POST(req: NextRequest) {
   const dueDate = inv.dueDate ?? inv.date;
   const diff = daysBetween(new Date().toISOString().slice(0, 10), dueDate);
   const tplId =
-    diff >= -1
-      ? "wa_en_on_due"
-      : diff >= -7
-        ? "wa_en_overdue_3"
-        : "wa_en_overdue_7";
+    diff > 0
+      ? "wa_en_before"
+      : diff === 0 || diff === -1
+        ? "wa_en_on_due"
+        : diff <= -7
+          ? "wa_en_overdue_7"
+          : "wa_en_overdue_3";
   const template = REMINDER_TEMPLATES.find((t) => t.id === tplId) ?? REMINDER_TEMPLATES[0];
 
   const dueAmt = invoiceOutstanding(inv);

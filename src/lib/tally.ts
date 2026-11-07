@@ -42,8 +42,11 @@ interface TallyParty {
   ledgerName: string;
 }
 
-function partyLedgerName(p: Party): string {
-  return p.name;
+function partyLedgerName(p: Party, asSupplier = false): string {
+  // A party can be both customer and supplier. Tally ledger names are unique,
+  // so a "both" party needs two distinct ledgers — the creditor ledger gets a
+  // suffix and purchase/payment vouchers reference it.
+  return asSupplier && p.type === "both" ? `${p.name} — Creditors` : p.name;
 }
 
 // Build Tally master <LEDGER> entries for parties + chart of accounts.
@@ -69,9 +72,11 @@ export function buildTallyMastersXML(
     }
   }
 
-  // Chart of accounts — skip control accounts already implied by parties.
+  // Chart of accounts — skip control accounts already implied by parties:
+  // 1300 = Trade Receivables control (party ledgers sit under Sundry Debtors),
+  // 2000 = Trade Payables control (party ledgers sit under Sundry Creditors).
   for (const a of accounts) {
-    if (a.isControl && (a.code === "1300" || a.code === "2100")) continue;
+    if (a.isControl && (a.code === "1300" || a.code === "2000")) continue;
     lines.push(`
       <TALLYMESSAGE xmlns:UDF="TallyUDF">
         <LEDGER NAME="${xmlEscape(a.name)}" RESERVEDNAME="">
@@ -89,10 +94,11 @@ export function buildTallyMastersXML(
 
 function pushPartyLedger(p: Party, group: string, asSupplier = false): string {
   const opening = asSupplier ? p.openingPayable : p.openingReceivable;
+  const ledgerName = partyLedgerName(p, asSupplier);
   return `
     <TALLYMESSAGE xmlns:UDF="TallyUDF">
-      <LEDGER NAME="${xmlEscape(partyLedgerName(p))}" RESERVEDNAME="">
-        <NAME>${xmlEscape(partyLedgerName(p))}</NAME>
+      <LEDGER NAME="${xmlEscape(ledgerName)}" RESERVEDNAME="">
+        <NAME>${xmlEscape(ledgerName)}</NAME>
         <PARENT>${group}</PARENT>
         <OPENINGBALANCE>${opening >= 0 ? "" : "-"}${rupees(opening)}</OPENINGBALANCE>
         <GSTREGISTRATIONTYPE>${p.gstin ? "Regular" : "Unregistered"}</GSTREGISTRATIONTYPE>
@@ -190,7 +196,7 @@ export function buildTallyVouchersXML(args: {
           <VOUCHERNUMBER>${xmlEscape(inv.number)}</VOUCHERNUMBER>
           <PARTYLEDGERNAME>${xmlEscape(partyLedgerName(party))}</PARTYLEDGERNAME>
           <REFERENCE>${xmlEscape(inv.number)}</REFERENCE>
-          <NARRATION>Sales invoice ${inv.number}</NARRATION>
+          <NARRATION>Sales invoice ${xmlEscape(inv.number)}</NARRATION>
           ${lines_xml.join("")}
         </VOUCHER>
       </TALLYMESSAGE>`);
@@ -200,10 +206,11 @@ export function buildTallyVouchersXML(args: {
   for (const bill of bills) {
     const party = partyById.get(bill.partyId);
     if (!party) continue;
+    const supplierName = partyLedgerName(party, true);
     const lines_xml: string[] = [];
     lines_xml.push(`
       <ALLLEDGERENTRIES.LIST>
-        <LEDGERNAME>${xmlEscape(partyLedgerName(party))}</LEDGERNAME>
+        <LEDGERNAME>${xmlEscape(supplierName)}</LEDGERNAME>
         <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
         <AMOUNT>-${rupees(bill.total)}</AMOUNT>
       </ALLLEDGERENTRIES.LIST>`);
@@ -240,17 +247,17 @@ export function buildTallyVouchersXML(args: {
       <TALLYMESSAGE xmlns:UDF="TallyUDF">
         <VOUCHER VCHTYPE="Purchase" ACTION="Create">
           <DATE>${tallyDate(bill.date)}</DATE>
-          <PARTYNAME>${xmlEscape(partyLedgerName(party))}</PARTYNAME>
+          <PARTYNAME>${xmlEscape(supplierName)}</PARTYNAME>
           <VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
           <VOUCHERNUMBER>${xmlEscape(bill.number)}</VOUCHERNUMBER>
           <REFERENCE>${xmlEscape(bill.number)}</REFERENCE>
-          <NARRATION>Purchase bill ${bill.number}</NARRATION>
+          <NARRATION>Purchase bill ${xmlEscape(bill.number)}</NARRATION>
           ${lines_xml.join("")}
         </VOUCHER>
       </TALLYMESSAGE>`);
   }
 
-  // Receipt vouchers (customer payments)
+  // Receipt vouchers (customer payments) — Dr: bank (asset in), Cr: party (AR down)
   for (const r of receipts) {
     const party = partyById.get(r.partyId);
     if (!party) continue;
@@ -262,57 +269,72 @@ export function buildTallyVouchersXML(args: {
           <PARTYNAME>${xmlEscape(partyLedgerName(party))}</PARTYNAME>
           <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>
           <VOUCHERNUMBER>${xmlEscape(r.number)}</VOUCHERNUMBER>
-          <NARRATION>Receipt ${r.number} via ${r.method}</NARRATION>
+          <NARRATION>Receipt ${xmlEscape(r.number)} via ${xmlEscape(r.method)}</NARRATION>
           <ALLLEDGERENTRIES.LIST>
             <LEDGERNAME>${xmlEscape(bankAcct?.name ?? "Bank")}</LEDGERNAME>
-            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-            <AMOUNT>-${rupees(r.amount)}</AMOUNT>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>${rupees(r.amount)}</AMOUNT>
           </ALLLEDGERENTRIES.LIST>
           <ALLLEDGERENTRIES.LIST>
             <LEDGERNAME>${xmlEscape(partyLedgerName(party))}</LEDGERNAME>
-            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
-            <AMOUNT>${rupees(r.amount)}</AMOUNT>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>-${rupees(r.amount)}</AMOUNT>
           </ALLLEDGERENTRIES.LIST>
         </VOUCHER>
       </TALLYMESSAGE>`);
   }
 
-  // Payment vouchers (supplier payments)
+  // Payment vouchers (supplier payments) — Dr: supplier (AP down), Cr: bank (asset out)
   for (const pmt of payments) {
     const party = partyById.get(pmt.partyId);
     if (!party) continue;
+    const supplierName = partyLedgerName(party, true);
     const bankAcct = acctByCode.get("1100");
     lines.push(`
       <TALLYMESSAGE xmlns:UDF="TallyUDF">
         <VOUCHER VCHTYPE="Payment" ACTION="Create">
           <DATE>${tallyDate(pmt.date)}</DATE>
-          <PARTYNAME>${xmlEscape(partyLedgerName(party))}</PARTYNAME>
+          <PARTYNAME>${xmlEscape(supplierName)}</PARTYNAME>
           <VOUCHERTYPENAME>Payment</VOUCHERTYPENAME>
           <VOUCHERNUMBER>${xmlEscape(pmt.number)}</VOUCHERNUMBER>
-          <NARRATION>Payment ${pmt.number} via ${pmt.method}</NARRATION>
+          <NARRATION>Payment ${xmlEscape(pmt.number)} via ${xmlEscape(pmt.method)}</NARRATION>
           <ALLLEDGERENTRIES.LIST>
-            <LEDGERNAME>${xmlEscape(partyLedgerName(party))}</LEDGERNAME>
-            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-            <AMOUNT>-${rupees(pmt.amount)}</AMOUNT>
+            <LEDGERNAME>${xmlEscape(supplierName)}</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>${rupees(pmt.amount)}</AMOUNT>
           </ALLLEDGERENTRIES.LIST>
           <ALLLEDGERENTRIES.LIST>
             <LEDGERNAME>${xmlEscape(bankAcct?.name ?? "Bank")}</LEDGERNAME>
-            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
-            <AMOUNT>${rupees(pmt.amount)}</AMOUNT>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>-${rupees(pmt.amount)}</AMOUNT>
           </ALLLEDGERENTRIES.LIST>
         </VOUCHER>
       </TALLYMESSAGE>`);
   }
 
   // Misc journal vouchers (excludes those already covered by sales/purchase/receipt/payment)
-  // Source strings must match exactly what store.ts / seedBuilder.ts write —
-  // mismatches cause duplicate vouchers in the exported Tally XML.
+  // Source strings must match exactly what the ledger service writes
+  // (packages/domain: journal source "KIND.action" as rendered by uiSnapshot).
+  // Mismatches cause duplicate vouchers in the exported Tally XML:
+  //   - INVOICE.post  → duplicate of the Sales voucher
+  //   - STOCK_MOVEMENT.cogs → NOT covered (real COGS journal, kept)
+  //   - BILL.post     → duplicate of the Purchase voucher
+  //   - RECEIPT.record / ALLOCATION.allocate → together they net to the
+  //     Receipt voucher (Dr bank, Cr AR), so both are covered
+  //   - PAYOUT.pay-bill → duplicate of the Payment voucher
   const coveredSources = new Set([
+    // Legacy sources (seed-era writes, kept for safety)
     "sales.post",
     "sales.cogs",
     "purchase.post",
     "payments.receipt",
     "payments.payout",
+    // Deep-engine sources (packages/domain)
+    "INVOICE.post",
+    "BILL.post",
+    "RECEIPT.record",
+    "ALLOCATION.allocate",
+    "PAYOUT.pay-bill",
   ]);
   for (const j of journals) {
     if (coveredSources.has(j.source)) continue;

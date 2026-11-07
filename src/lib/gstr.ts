@@ -8,7 +8,6 @@
 // convert at export time.
 
 import type { Business, Invoice, Bill, Journal, Account } from "./types";
-import { accountBalance } from "./store";
 
 function r(paise: number): number {
   return Math.round(paise / 100); // rupees, rounded
@@ -110,7 +109,10 @@ export function buildGstr1JSON(
     samt: r(inv.sgst),
     pos: inv.partySnapshot.placeOfSupply.slice(0, 2),
     rchrg: "N",
-    inv_typ: inv.isInterState ? "Inter-State" : "Intra-State",
+    // GSTR-1 B2B inv_typ schema values: R / DE / SEWP / SEWOP / EXPWP / EXPWOP / REWP / REWOP.
+    // "Inter-State"/"Intra-State" are not valid portal values — buyer registration
+    // class is what this field carries (all demo parties are Regular).
+    inv_typ: "R",
     itms: inv.lines.map((l, i) => ({
       num: i + 1,
       itm_det: {
@@ -167,8 +169,15 @@ export function buildGstr1JSON(
     }
   }
 
-  // Doc issue summary
-  const allInvNums = inPeriod.map((i) => i.number).sort();
+  // Doc issue summary — issued docs = posted + cancelled invoices of the
+  // period (drafts are not yet issued). Cancelled invoices are counted in
+  // totnum and cancel; net_issue excludes them.
+  const cancelledInPeriod = invoices.filter(
+    (i) => i.date.slice(0, 7) === period && i.status === "cancelled",
+  );
+  const allInvNums = [...inPeriod, ...cancelledInPeriod]
+    .map((i) => i.number)
+    .sort(); // invoice numbers are zero-padded, so lexical sort = numeric
   const docIssue: Gstr1DocIssue = {
     doc_det: [
       {
@@ -179,8 +188,8 @@ export function buildGstr1JSON(
             from: allInvNums[0] ?? "",
             to: allInvNums[allInvNums.length - 1] ?? "",
             totnum: allInvNums.length,
-            cancel: 0,
-            net_issue: allInvNums.length,
+            cancel: cancelledInPeriod.length,
+            net_issue: allInvNums.length - cancelledInPeriod.length,
           },
         ],
       },
@@ -265,7 +274,9 @@ export function buildGstr3BJSON(
   const inPeriodInv = invoices.filter(
     (i) => i.date.slice(0, 7) === period && i.status === "posted",
   );
-  const inPeriodBills = bills.filter((b) => b.date.slice(0, 7) === period);
+  const inPeriodBills = bills.filter(
+    (b) => b.date.slice(0, 7) === period && b.status === "posted",
+  );
 
   // Aggregate output tax by rate
   const outByRate = new Map<number, { txval: number; iamt: number; camt: number; samt: number }>();
@@ -296,6 +307,7 @@ export function buildGstr3BJSON(
   const itc_iamt = Array.from(inByRate.values()).reduce((s, v) => s + v.iamt, 0);
   const itc_camt = Array.from(inByRate.values()).reduce((s, v) => s + v.camt, 0);
   const itc_samt = Array.from(inByRate.values()).reduce((s, v) => s + v.samt, 0);
+  const itc_total = itc_iamt + itc_camt + itc_samt;
 
   // Intra-state supplies to other states (for GSTR-3B table 3.2 — place of supply)
   const interStateByPos = new Map<string, { txval: number; iamt: number; camt: number; samt: number }>();
@@ -316,7 +328,7 @@ export function buildGstr3BJSON(
     ret_period,
     gt: 0,
     cur_gt: 0,
-    inward: { itms: [{ itc_val: 0, typ: "IMPS" }] },
+    inward: { itms: [{ itc_val: itc_total, typ: "IMPS" }] },
     sup_details: {
       osup_zero: { csamt: 0, txval: 0, iamt: 0, camt: 0, samt: 0 },
       osup_nil_exmp: { txval: 0, iamt: 0, camt: 0, samt: 0 },

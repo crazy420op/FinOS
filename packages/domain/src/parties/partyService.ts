@@ -8,6 +8,8 @@ export interface CreatePartyInput {
   businessId: string;
   name: string;
   gstin?: string;
+  phone?: string;
+  email?: string;
   kind: Party["kind"];
   addresses: Party["addresses"];
   terms?: string;
@@ -16,6 +18,8 @@ export interface CreatePartyInput {
 export interface UpdatePartyInput {
   name?: string;
   gstin?: string;
+  phone?: string;
+  email?: string;
   kind?: Party["kind"];
   addresses?: Party["addresses"];
   terms?: string;
@@ -35,6 +39,8 @@ export class PartyService {
       businessId: input.businessId,
       name: input.name.trim(),
       gstin: input.gstin?.toUpperCase(),
+      phone: input.phone?.trim(),
+      email: input.email?.trim(),
       kind: input.kind,
       addresses: input.addresses,
       terms: input.terms,
@@ -60,6 +66,8 @@ export class PartyService {
       ...existing,
       name: input.name ?? existing.name,
       gstin: input.gstin?.toUpperCase() ?? existing.gstin,
+      phone: input.phone ?? existing.phone,
+      email: input.email ?? existing.email,
       kind: input.kind ?? existing.kind,
       addresses: input.addresses ?? existing.addresses,
       terms: input.terms ?? existing.terms,

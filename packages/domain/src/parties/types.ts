@@ -16,6 +16,8 @@ export interface Party {
   businessId: BusinessId;
   name: string;
   gstin?: string;
+  phone?: string;
+  email?: string;
   kind: PartyKind;
   addresses: PartyAddress[];
   /** Credit terms description (e.g. "net 30"); not a computation rule in R1. */

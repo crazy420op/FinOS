@@ -15,13 +15,25 @@ export interface DateParts {
   day: number; // 1-31
 }
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
 export function parseBusinessDate(value: string): DateParts {
   const match = DATE_RE.exec(value);
   if (!match) throw new RangeError(`Invalid business date: ${JSON.stringify(value)}`);
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
+  // Reject year 0000 and dates that do not exist in the calendar
+  // (e.g. 2026-02-31) rather than accepting the regex shape alone.
+  if (year < 1 || month < 1 || month > 12) {
+    throw new RangeError(`Invalid business date: ${JSON.stringify(value)}`);
+  }
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1]!;
+  if (day < 1 || day > maxDay) {
     throw new RangeError(`Invalid business date: ${JSON.stringify(value)}`);
   }
   return { year, month, day };
