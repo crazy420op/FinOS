@@ -127,8 +127,17 @@ In the event of database failure or corrupted state:
 
 # Deployment checks
 
-Run `npm run build`, `npm run lint`, and the domain, contracts, and database tests. Provide a Postgres URL to the database round-trip tests through `FINOS_TEST_DATABASE_URL`. Configure the app with `FINOS_DATABASE_URL` or `DATABASE_URL`, run migrations before startup, and seed the first owner through `auth:seed` after creating a business. `auth:seed` uses `FINOS_ADMIN_DATABASE_URL` or `DATABASE_URL`; its connection must be allowed to insert users and memberships.
+Run `npm run build`, `npm run lint`, and the domain, contracts, database, and integrations tests. Provide a Postgres URL to the database round-trip tests through `FINOS_TEST_DATABASE_URL`. Configure the app with `FINOS_DATABASE_URL` or `DATABASE_URL`, run migrations before startup, and seed the first owner through `auth:seed` after creating a business. `auth:seed` uses `FINOS_ADMIN_DATABASE_URL` or `DATABASE_URL`; its connection must be allowed to insert users and memberships.
 
 Migration 009 removes the fixed passwords assigned to `finos_app` and `finos_migrator` by the older migration 002. Provision distinct credentials for those roles before using them in a deployment. The example local URL uses the Docker `finos` administrator account and is for development only.
 
 For a restricted workspace connection, set `FINOS_DATABASE_URL` to `finos_app` and `FINOS_AUTH_DATABASE_URL` to `finos_identity`. Migration 010 creates `finos_identity` with access to identity and metadata tables and no password; provision its password separately. The workspace repository sets `finos.business_id` inside each transaction for row-level security. The HTTP smoke passed with `finos_app` and `finos_identity` as separate connections against the local Docker database.
+
+---
+
+## Related reference docs
+
+- [Architecture decision record](decisions/0001-architecture.md) — why the domain core is synchronous, how the store/ports boundary works, and why the ledger is append-only.
+- [Accounting fixtures](accounting-fixtures/README.md) — the CA-reviewed posting scenarios used as acceptance evidence for the ledger.
+- [Operational runbooks](runbooks/README.md) — day-to-day recovery and incident procedures.
+- [Integrations package](../packages/integrations) — hardened Tally XML import, bank/settlement CSV parsers, and HMAC webhook verification. Run its tests with `npm test -w @finos/integrations`.

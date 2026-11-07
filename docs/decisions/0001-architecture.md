@@ -1,0 +1,54 @@
+# Architecture decision records
+
+## ADR-0001: Modular monolith with one PostgreSQL database
+
+**Status:** accepted (prototype)
+
+**Context.** finOS serves domestic merchants with a small team. The plan rejects
+Kafka, Kubernetes, ClickHouse, OpenSearch and a separate Java/Rust backend for R1.
+
+**Decision.** One domain codebase (TypeScript packages) and one PostgreSQL
+database. Web/API and a background worker deploy separately from the same
+codebase. Financial posting is synchronous and transactional; PDF creation,
+imports, notifications and provider polling run as background jobs.
+
+**Consequences.**
+- The domain packages are framework-independent and database-agnostic behind
+  ports (`LedgerStore`, `PartyStore`, …), so the in-memory adapter is used for
+  tests and a PostgreSQL repository for production.
+- Cross-module notifications use a transactional outbox; this is not
+  event-sourcing.
+
+## ADR-0002: Money as integer paise; fixed-scale NUMERIC for quantities
+
+**Status:** accepted (prototype)
+
+**Decision.** Money posted to the INR ledger is integer paise (`BIGINT`).
+Quantities and unit prices are fixed-scale `NUMERIC(20,6)`. Values are serialised
+as strings in JSON; TypeScript uses `bigint`/`Decimal`, never `number`.
+
+**Consequences.** Rounding to paise uses one documented policy (HALF_UP) at each
+line. `Money` and `Decimal` are immutable value types in `packages/domain`.
+
+## ADR-0003: Tenant isolation via composite keys + row-level security
+
+**Status:** accepted (prototype)
+
+**Decision.** Every tenant table carries `business_id` (UUID); cross-tenant
+references use composite foreign keys `(business_id, id)`. PostgreSQL row-level
+security is enforced with a transaction-local `finos.business_id` GUC; the
+runtime role `finos_app` has no `BYPASSRLS` and no update/delete on journals.
+
+**Consequences.** The same isolation applies to workers, reports and file
+downloads; object-storage paths are not an access control.
+
+## ADR-0004: Receipts route through an unallocated-receipts liability
+
+**Status:** accepted (prototype)
+
+**Decision.** A confirmed receipt credits the unallocated-receipts liability;
+allocation later debits it and credits receivables (or customer advances for
+excess). Owner is never guessed.
+
+**Consequences.** Ambiguous receipts stay visible in the unallocated balance and
+in the reconciliation exception report.

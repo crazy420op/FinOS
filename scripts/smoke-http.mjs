@@ -39,14 +39,21 @@ const latest = (await refreshed.json()).data;
 if (!latest.receipts.some((row) => row.id === receipt.id) || latest.invoices.find((row) => row.id === invoice.id).allocated < invoice.allocated + 100) throw new Error("Receipt allocation did not round-trip");
 console.log("Receipt allocation round-trip OK");
 
-const customer = latest.parties.find((row) => (row.type === "customer" || row.type === "both") && row.gstin);
+const businessState = (latest.business.placeOfSupply || latest.business.stateCode || "").slice(0, 2);
+const hasGstin = (row) => (row.type === "customer" || row.type === "both") && row.gstin;
+// Prefer an in-state customer so the smoke exercises the intra-state (CGST/SGST)
+// path; fall back to any registered customer and derive the supply type.
+const customer = latest.parties.find((row) => hasGstin(row) && (row.placeOfSupply || "").slice(0, 2) === businessState)
+  ?? latest.parties.find(hasGstin);
 const item = latest.items[0];
 if (!customer || !item) throw new Error("No GSTIN-registered customer or item for invoice smoke");
+const customerState = (customer.placeOfSupply || latest.business.placeOfSupply || "").slice(0, 2);
+const invoiceSupplyType = customerState === businessState ? "INTRASTATE" : "INTERSTATE";
 const invoiceResponse = await fetch(`${base}/api/v1/invoices`, {
   method: "POST",
   headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
-  body: JSON.stringify({ partyId: customer.id, invoiceDate: "2026-11-05", placeOfSupply: customer.placeOfSupply || latest.business.placeOfSupply,
-    supplyType: "INTRASTATE", lines: [{ id: crypto.randomUUID(), itemId: item.id, description: item.name,
+  body: JSON.stringify({ partyId: customer.id, invoiceDate: "2026-11-05", placeOfSupply: customerState,
+    supplyType: invoiceSupplyType, lines: [{ id: crypto.randomUUID(), itemId: item.id, description: item.name,
       hsn: item.hsn, quantity: "1", unit: item.unit, unitPrice: "100.00", discountRate: "0" }] }),
 });
 if (!invoiceResponse.ok) throw new Error(`Invoice failed: ${invoiceResponse.status} ${await invoiceResponse.text()}`);
@@ -96,10 +103,12 @@ if (irnResponse.status === 501) {
 
 const supplier = latest.parties.find((row) => row.type === "supplier" || row.type === "both");
 if (!supplier) throw new Error("No supplier for bill smoke");
+const supplierState = (supplier.placeOfSupply || latest.business.placeOfSupply || "").slice(0, 2);
+const billSupplyType = supplierState === businessState ? "INTRASTATE" : "INTERSTATE";
 const billResponse = await fetch(`${base}/api/v1/bills`, {
   method: "POST",
   headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": crypto.randomUUID() },
-  body: JSON.stringify({ supplierPartyId: supplier.id, billDate: "2026-11-05", supplyType: "INTRASTATE",
+  body: JSON.stringify({ supplierPartyId: supplier.id, billDate: "2026-11-05", supplyType: billSupplyType,
     lines: [{ id: crypto.randomUUID(), itemId: item.id, description: item.name, hsn: item.hsn,
       quantity: "1", unitPrice: "100.00", discountRate: "0" }] }),
 });
