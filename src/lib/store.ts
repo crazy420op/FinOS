@@ -20,6 +20,7 @@ import type {
 } from "./types";
 import { BUSINESS } from "./seed";
 import { uid } from "./money";
+import type { CopilotFilter } from "./copilot/types";
 
 // Shape of the persisted payload returned by GET /api/v1/state. Same fields
 // as the store's data slices (UI state like activeModule is not persisted).
@@ -153,6 +154,7 @@ interface AppState {
   supplierAdjustments: SupplierAdjustmentRecord[];
   activeModule: ModuleKey;
   selectedPeriod: string; // YYYY-MM
+  copilotFilter?: CopilotFilter;
   triggers: {
     newInvoice: number;
     newBill: number;
@@ -174,6 +176,7 @@ interface AppState {
   // actions
   setModule: (m: ModuleKey) => void;
   setPeriod: (p: string) => void;
+  setCopilotFilter: (filter?: CopilotFilter) => void;
   bumpTrigger: (key: "newInvoice" | "newBill" | "newReceipt" | "newPayment" | "newParty" | "newItem" | "newJournal") => void;
   // Deeper accounting actions
   addCostCenter: (input: Omit<CostCenter, "id">) => void;
@@ -216,6 +219,7 @@ export const useStore = create<AppState>((set) => ({
   supplierAdjustments: [],
   activeModule: "dashboard",
   selectedPeriod: new Date().toISOString().slice(0, 7),
+  copilotFilter: undefined,
   // Global command-trigger counters — when bumped, modules that subscribe
   // open their respective dialogs (New Invoice, New Receipt, etc.). This
   // lets the command palette trigger module-level dialogs without prop-drilling.
@@ -263,6 +267,7 @@ export const useStore = create<AppState>((set) => ({
 
   setModule: (m) => set({ activeModule: m }),
   setPeriod: (p) => set({ selectedPeriod: p }),
+  setCopilotFilter: (copilotFilter) => set({ copilotFilter }),
   bumpTrigger: (key) => set((s) => ({ triggers: { ...s.triggers, [key]: s.triggers[key] + 1 } })),
 
   // ----- Deeper accounting: cost centers & budgets -----

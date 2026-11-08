@@ -30,6 +30,7 @@ import {
   fetchPeriods,
   fetchPortalReturn,
   gstrDueDate,
+  gstRegisterRowKey,
   paiseFromMoney,
   periodLabel,
   reviewGstSnapshot,
@@ -284,6 +285,15 @@ export function GST() {
     () => register?.rows.filter((row) => !row.partyGstin) ?? [],
     [register],
   );
+  const salesDocumentCount = new Set(
+    register?.rows.map((row) => `${row.documentType}:${row.documentId}`) ?? [],
+  ).size;
+  const b2bDocumentCount = new Set(
+    b2b.map((row) => `${row.documentType}:${row.documentId}`),
+  ).size;
+  const b2cDocumentCount = new Set(
+    b2c.map((row) => `${row.documentType}:${row.documentId}`),
+  ).size;
   const hsnSummary = useMemo(() => buildHsnSummary(register), [register]);
 
   // Authoritative GST figures come from the GstSummary endpoint. Bucket
@@ -371,8 +381,8 @@ export function GST() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-warning-foreground">{summary ? formatINR(outputTotal) : "—"}</p>
-            <p className="text-xs text-muted-foreground">{register ? `${register.rows.length} sales documents` : "Loading register…"}</p>
+            <p className="text-2xl font-semibold tnum text-warning">{summary ? formatINR(outputTotal) : "—"}</p>
+            <p className="text-xs text-muted-foreground">{register ? `${salesDocumentCount} sales documents` : "Loading register…"}</p>
           </CardContent>
         </Card>
         <Card>
@@ -435,7 +445,7 @@ export function GST() {
           <div className="space-y-4">
             <SectionCard
               title="B2B — Invoices"
-              description={`Taxable supplies to registered persons · ${b2b.length} documents`}
+              description={`Taxable supplies to registered persons · ${b2bDocumentCount} documents · ${b2b.length} HSN rows`}
               bodyClassName="p-0"
             >
               <div className="overflow-x-auto">
@@ -443,6 +453,7 @@ export function GST() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Invoice</TableHead>
+                      <TableHead>HSN</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Recipient</TableHead>
                       <TableHead>GSTIN</TableHead>
@@ -460,10 +471,11 @@ export function GST() {
                       const sgst = rowTax(row, "SGST");
                       const igst = rowTax(row, "IGST");
                       return (
-                        <TableRow key={`${row.documentType}-${row.documentId}`}>
+                        <TableRow key={gstRegisterRowKey(row)}>
                           <TableCell className="font-mono text-xs">
                             {row.documentNumber ?? row.documentId.slice(0, 12)}
                           </TableCell>
+                          <TableCell className="font-mono text-xs">{row.hsn}</TableCell>
                           <TableCell className="text-sm">{formatDate(row.documentDate)}</TableCell>
                           <TableCell className="text-sm font-medium">{row.partyName ?? "—"}</TableCell>
                           <TableCell className="font-mono text-xs text-muted-foreground">{row.partyGstin ?? "—"}</TableCell>
@@ -478,7 +490,7 @@ export function GST() {
                     })}
                     {b2b.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                        <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
                           No B2B outward supplies for {periodLabel(period)}.
                         </TableCell>
                       </TableRow>
@@ -486,7 +498,7 @@ export function GST() {
                   </TableBody>
                   <tfoot>
                     <TableRow className="border-t-2 border-border bg-muted/30 font-medium">
-                      <TableCell colSpan={5} className="text-right text-sm">Subtotal</TableCell>
+                      <TableCell colSpan={6} className="text-right text-sm">Subtotal</TableCell>
                       <TableCell className="text-right text-sm tnum">{formatINR(b2bTaxable)}</TableCell>
                       <TableCell className="text-right text-xs tnum">{formatINR(b2bCgst)}</TableCell>
                       <TableCell className="text-right text-xs tnum">{formatINR(b2bSgst)}</TableCell>
@@ -501,7 +513,7 @@ export function GST() {
             {b2c.length > 0 && (
               <SectionCard
                 title="B2C — Invoices"
-                description={`Supplies to unregistered persons · ${b2c.length} documents`}
+                description={`Supplies to unregistered persons · ${b2cDocumentCount} documents · ${b2c.length} HSN rows`}
                 bodyClassName="p-0"
               >
                 <div className="overflow-x-auto">
@@ -509,6 +521,7 @@ export function GST() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Invoice</TableHead>
+                        <TableHead>HSN</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Party</TableHead>
                         <TableHead className="text-right">Taxable</TableHead>
@@ -518,10 +531,11 @@ export function GST() {
                     </TableHeader>
                     <TableBody>
                       {b2c.map((row) => (
-                        <TableRow key={`${row.documentType}-${row.documentId}`}>
+                        <TableRow key={gstRegisterRowKey(row)}>
                           <TableCell className="font-mono text-xs">
                             {row.documentNumber ?? row.documentId.slice(0, 12)}
                           </TableCell>
+                          <TableCell className="font-mono text-xs">{row.hsn}</TableCell>
                           <TableCell className="text-sm">{formatDate(row.documentDate)}</TableCell>
                           <TableCell className="text-sm">{row.partyName ?? "—"}</TableCell>
                           <TableCell className="text-right text-sm tnum">{formatINR(paiseFromMoney(row.taxableValue))}</TableCell>
@@ -752,7 +766,7 @@ export function GST() {
                   All tax control accounts reconcile to workpapers. Cached balances are rebuildable from posted journals.
                 </p>
               ) : (
-                <p className={reconciliation ? "text-warning-foreground" : undefined}>
+                <p className={reconciliation ? "text-warning" : undefined}>
                   <AlertCircle className="mr-1 inline h-3 w-3" />
                   {reconciliation
                     ? "A control account differs from the workpaper. Investigate the variance before filing."
@@ -872,7 +886,7 @@ export function GST() {
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
         <div className="flex items-center gap-2 text-sm">
-          <AlertCircle className="h-4 w-4 text-warning-foreground" />
+          <AlertCircle className="h-4 w-4 text-warning" />
           <span className="text-muted-foreground">
             Review the tax workpaper before filing. Downloaded JSON reflects the selected period ({periodLabel(period)}).
           </span>

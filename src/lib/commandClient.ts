@@ -4,7 +4,7 @@ import { useStore, type PersistedPayload } from "./store";
 let workspaceVersion: string | undefined;
 export function setWorkspaceVersion(version: string | undefined): void { workspaceVersion = version; }
 
-function csrfToken(): string {
+export function csrfToken(): string {
   const cookie = document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="));
   return cookie ? decodeURIComponent(cookie.slice("finos_csrf=".length)) : "";
 }

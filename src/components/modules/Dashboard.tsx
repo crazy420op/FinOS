@@ -476,7 +476,7 @@ function ActionItem({
 }) {
   const toneCls: Record<string, string> = {
     danger: "bg-destructive/10 text-destructive",
-    warning: "bg-warning/15 text-warning-foreground",
+    warning: "bg-warning/15 text-warning",
     info: "bg-info/10 text-info",
     success: "bg-success/10 text-success",
   };

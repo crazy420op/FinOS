@@ -39,6 +39,10 @@ export interface StockLocation {
   id: ID;
   name: string;
   active: boolean;
+  code?: string;
+  kind?: "WAREHOUSE" | "STORE" | "TRANSIT" | "QUARANTINE" | "OTHER";
+  isDefault?: boolean;
+  address?: unknown;
 }
 
 export type InvoiceStatus = "draft" | "validated" | "posted" | "cancelled";
@@ -197,11 +201,11 @@ export interface StockMovement {
   id: ID;
   itemId: ID;
   date: string;
-  type: "purchase" | "sale" | "return-in" | "return-out" | "adjustment" | "opening";
+  type: "purchase" | "sale" | "return-in" | "return-out" | "adjustment" | "opening" | "transfer-in" | "transfer-out";
   qty: number; // positive in, negative out
   rate: number; // paise per unit
   value: number; // paise
-  refType: "invoice" | "bill" | "manual" | "opening";
+  refType: "invoice" | "bill" | "manual" | "opening" | "transfer";
   refId?: ID;
   runningQty: number;
   runningValue: number;

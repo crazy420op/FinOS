@@ -149,6 +149,8 @@ describe("MemoryStore change log", () => {
     // inventory receive + COGS consumption re-cost the item at each posting
     expect(counts.get("costing_upsert")).toBe(3);
     expect(counts.get("movement_insert")).toBe(2);
+    expect(counts.get("batch_insert")).toBe(1);
+    expect(counts.get("batch_costing_upsert")).toBe(3);
     // invoice numbering allocated a series, and the posting period was materialized
     expect(counts.get("series_upsert")).toBe(1);
     expect(counts.get("period_upsert")).toBe(1);

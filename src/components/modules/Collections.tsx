@@ -177,7 +177,7 @@ export function Collections() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-warning-foreground">{formatINR(totalUnallocated)}</p>
+            <p className="text-2xl font-semibold tnum text-warning">{formatINR(totalUnallocated)}</p>
             <p className="text-xs text-muted-foreground">awaiting allocation</p>
           </CardContent>
         </Card>
@@ -266,7 +266,7 @@ export function Collections() {
                             <TableCell className="font-mono text-xs">{inv.number}</TableCell>
                             <TableCell className="text-sm">{party?.name}</TableCell>
                             <TableCell className="text-right text-sm tnum">{formatINR(inv.total)}</TableCell>
-                            <TableCell className="text-right text-sm tnum font-medium text-warning-foreground">
+                            <TableCell className="text-right text-sm tnum font-medium text-warning">
                               {formatINR(invoiceOutstanding(inv))}
                             </TableCell>
                             <TableCell className="text-right">
@@ -563,7 +563,7 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
                       <p className="text-xs text-muted-foreground">{formatDate(inv.date)} · {formatINR(inv.total)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="tnum text-sm font-medium text-warning-foreground">{formatINR(balance)}</p>
+                      <p className="tnum text-sm font-medium text-warning">{formatINR(balance)}</p>
                       <p className="text-[10px] uppercase tracking-wide text-muted-foreground">balance</p>
                     </div>
                   </label>

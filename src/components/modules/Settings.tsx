@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useTheme } from "next-themes";
 import {
   Building2,
   Palette,
@@ -496,7 +497,7 @@ function InvoicePreview({ draft }: { draft: InvoiceTemplate }) {
         Live preview
       </p>
       <div
-        className="overflow-hidden rounded-lg border border-border bg-white shadow-sm"
+        className="overflow-hidden rounded-lg border border-border bg-white shadow-sm dark:ring-1 dark:ring-border"
         style={{ fontFamily: fontStack }}
       >
         <div
@@ -898,6 +899,7 @@ function CustomFieldDialog({
 function LocalizationTab() {
   const settings = useStore((s) => s.settings);
   const update = useStore((s) => s.updateSettings);
+  const { setTheme } = useTheme();
   const { toast } = useToast();
 
   const [draft, setDraft] = useState<SettingsState>(settings);
@@ -907,6 +909,7 @@ function LocalizationTab() {
 
   function save() {
     update(draft);
+    setTheme(draft.theme);
     toast({ title: "Localization & UX preferences saved" });
   }
   function reset() {

@@ -27,8 +27,32 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     const next = { qty: old.qty + qty, value: old.value + value };
     movementBalances.set(m.itemId, next);
     const kind = m.source.kind;
-    const type = kind === "OPENING_STOCK" ? "opening" as const : kind === "PURCHASE_RECEIPT" ? "purchase" as const : kind === "SALE_ISSUE" ? "sale" as const : kind === "SALES_RETURN" ? "return-in" as const : kind === "PURCHASE_RETURN" ? "return-out" as const : "adjustment" as const;
-    const refType = kind === "OPENING_STOCK" ? "opening" as const : kind === "PURCHASE_RECEIPT" || kind === "PURCHASE_RETURN" ? "bill" as const : kind === "SALE_ISSUE" || kind === "SALES_RETURN" ? "invoice" as const : "manual" as const;
+    const type =
+      kind === "OPENING_STOCK"
+        ? ("opening" as const)
+        : kind === "PURCHASE_RECEIPT"
+          ? ("purchase" as const)
+          : kind === "SALE_ISSUE"
+            ? ("sale" as const)
+            : kind === "SALES_RETURN"
+              ? ("return-in" as const)
+              : kind === "PURCHASE_RETURN"
+                ? ("return-out" as const)
+                : kind === "TRANSFER_IN"
+                  ? ("transfer-in" as const)
+                  : kind === "TRANSFER_OUT"
+                    ? ("transfer-out" as const)
+                    : ("adjustment" as const);
+    const refType =
+      kind === "OPENING_STOCK"
+        ? ("opening" as const)
+        : kind === "PURCHASE_RECEIPT" || kind === "PURCHASE_RETURN"
+          ? ("bill" as const)
+          : kind === "SALE_ISSUE" || kind === "SALES_RETURN"
+            ? ("invoice" as const)
+            : kind === "TRANSFER_IN" || kind === "TRANSFER_OUT"
+              ? ("transfer" as const)
+              : ("manual" as const);
     const refId = kind === "PURCHASE_RETURN" ? purchaseReturnBill.get(m.source.id) ?? m.source.id : kind === "SALES_RETURN" ? creditNoteInvoice.get(m.source.id) ?? m.source.id : m.source.id;
     return { id: m.id, itemId: m.itemId, date: iso(m.businessDate), type, qty, rate: qty ? Math.abs(value / qty) : 0,
       value, refType, refId, runningQty: next.qty, runningValue: next.value };
@@ -69,6 +93,10 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       id: location.id,
       name: location.name,
       active: location.active,
+      code: location.code,
+      kind: location.kind ?? "WAREHOUSE",
+      isDefault: location.isDefault ?? false,
+      address: location.address,
     })),
     invoices: state.invoices.map((i) => ({
       id: i.id, number: i.number, partyId: i.buyerPartyId,

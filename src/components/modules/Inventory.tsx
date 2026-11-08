@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Package, Search, AlertTriangle, ArrowUp, ArrowDown } from "lucide-react";
 
@@ -20,6 +21,7 @@ export function Inventory() {
   const state = useStore();
   const [search, setSearch] = useState("");
   const [viewItem, setViewItem] = useState<string | null>(null);
+  const lowStockOnly = state.copilotFilter?.kind === "items" && state.copilotFilter.lowStockOnly;
 
   // Compute current stock from movements (running qty + value)
   const items = state.items.map((item) => {
@@ -35,6 +37,7 @@ export function Inventory() {
   });
 
   const filtered = items.filter((i) => {
+    if (lowStockOnly && !i.lowStock) return false;
     if (!search) return true;
     const s = search.toLowerCase();
     return i.name.toLowerCase().includes(s) || i.sku.toLowerCase().includes(s);
@@ -49,8 +52,9 @@ export function Inventory() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Inventory</h1>
         <p className="text-sm text-muted-foreground">
-          Perpetual moving weighted-average cost. Single location. Negative stock is blocked.
+          Multi-godown stock with batch tracking, FEFO allocation, reservations, and value-preserving transfers.
         </p>
+        {lowStockOnly && <Button variant="link" className="h-auto px-0 text-xs" onClick={() => state.setCopilotFilter(undefined)}>Showing low-stock items · Clear AI filter</Button>}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -66,7 +70,7 @@ export function Inventory() {
         </div>
         <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Low stock alerts</p>
-          <p className="mt-1 text-2xl font-semibold tnum text-warning-foreground">{lowStockCount}</p>
+          <p className="mt-1 text-2xl font-semibold tnum text-warning">{lowStockCount}</p>
           <p className="text-xs text-muted-foreground">at or below reorder level</p>
         </div>
       </div>
@@ -340,7 +344,7 @@ function Stat({
   const toneCls: Record<string, string> = {
     neutral: "text-foreground",
     success: "text-success",
-    warning: "text-warning-foreground",
+    warning: "text-warning",
   };
   return (
     <div className="rounded-lg border border-border p-3">

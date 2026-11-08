@@ -6,6 +6,8 @@ import type {
   Allocation,
   AuditEvent,
   BankAccount,
+  Batch,
+  BatchCostingRecord,
   CostingRecord,
   CreditNote,
   DocumentSeries,
@@ -17,6 +19,7 @@ import type {
   Item,
   Journal,
   JournalLine,
+  LocationKind,
   MemoryState,
   OpeningItem,
   OutboxMessage,
@@ -26,6 +29,9 @@ import type {
   Settlement,
   StockLocation,
   StockMovement,
+  StockReservation,
+  StockTransfer,
+  StockTransferLine,
   StoreChange,
   TaxCategory,
   TaxLine,
@@ -271,7 +277,16 @@ function mapTaxRule(businessId: string, r: Record<string, unknown>): TaxRuleVers
 }
 
 function mapLocation(businessId: string, r: Record<string, unknown>): StockLocation {
-  return { id: r.id as string, businessId, name: r.name as string, active: r.active as boolean };
+  return {
+    id: r.id as string,
+    businessId,
+    name: r.name as string,
+    active: r.active as boolean,
+    code: (r.code as string | null) ?? undefined,
+    kind: (r.kind as LocationKind | null) ?? "WAREHOUSE",
+    isDefault: (r.is_default as boolean | null) ?? false,
+    address: (r.address as StockLocation["address"] | null) ?? undefined,
+  };
 }
 
 function mapCosting(businessId: string, r: Record<string, unknown>): CostingRecord {
@@ -282,6 +297,80 @@ function mapCosting(businessId: string, r: Record<string, unknown>): CostingReco
     quantity: toDecimal(r.quantity),
     totalValue: toMoney(r.value_paise),
     updatedAt: toIsoDate(r.updated_at) ?? "1970-01-01",
+  };
+}
+
+function mapBatch(businessId: string, r: Record<string, unknown>): Batch {
+  return {
+    id: r.id as string,
+    businessId,
+    itemId: r.item_id as string,
+    batchNumber: r.batch_number as string,
+    manufacturingDate: toIsoDate(r.manufacturing_date),
+    expiryDate: toIsoDate(r.expiry_date),
+    status: r.status as Batch["status"],
+    attributes: (r.attributes as Record<string, unknown> | null) ?? undefined,
+    createdAt: (r.created_at as Date)?.toISOString?.() ?? (r.created_at as string | undefined),
+    updatedAt: (r.updated_at as Date)?.toISOString?.() ?? (r.updated_at as string | undefined),
+  };
+}
+
+function mapBatchCosting(businessId: string, r: Record<string, unknown>): BatchCostingRecord {
+  return {
+    businessId,
+    itemId: r.item_id as string,
+    locationId: r.location_id as string,
+    batchId: r.batch_id as string,
+    quantity: toDecimal(r.quantity),
+    totalValue: toMoney(r.value_paise),
+    updatedAt: toIsoDate(r.updated_at) ?? "1970-01-01",
+  };
+}
+
+function mapStockReservation(businessId: string, r: Record<string, unknown>): StockReservation {
+  return {
+    id: r.id as string,
+    businessId,
+    itemId: r.item_id as string,
+    locationId: r.location_id as string,
+    batchId: (r.batch_id as string | null) ?? undefined,
+    quantity: toDecimal(r.quantity),
+    reservedForType: r.reserved_for_type as string,
+    reservedForId: r.reserved_for_id as string,
+    status: r.status as StockReservation["status"],
+    notes: (r.notes as string | null) ?? undefined,
+    createdAt: (r.created_at as Date)?.toISOString?.() ?? (r.created_at as string ?? ""),
+    expiresAt: (r.expires_at as Date)?.toISOString?.() ?? (r.expires_at as string | undefined),
+  };
+}
+
+function mapStockTransferLine(businessId: string, r: Record<string, unknown>): StockTransferLine {
+  return {
+    id: r.id as string,
+    transferId: r.transfer_id as string,
+    itemId: r.item_id as string,
+    batchId: (r.batch_id as string | null) ?? undefined,
+    quantity: toDecimal(r.quantity),
+    receivedQuantity: toDecimal(r.received_quantity ?? 0),
+    unitValue: r.unit_value_paise !== null && r.unit_value_paise !== undefined ? toMoney(r.unit_value_paise) : undefined,
+    totalValue: r.total_value_paise !== null && r.total_value_paise !== undefined ? toMoney(r.total_value_paise) : undefined,
+  };
+}
+
+function mapStockTransfer(businessId: string, r: Record<string, unknown>, lines: StockTransferLine[]): StockTransfer {
+  return {
+    id: r.id as string,
+    businessId,
+    transferNumber: r.transfer_number as string,
+    sourceLocationId: r.source_location_id as string,
+    targetLocationId: r.target_location_id as string,
+    status: r.status as StockTransfer["status"],
+    transferDate: toIsoDate(r.transfer_date) ?? "1970-01-01",
+    shippedAt: (r.shipped_at as Date)?.toISOString?.() ?? (r.shipped_at as string | undefined),
+    receivedAt: (r.received_at as Date)?.toISOString?.() ?? (r.received_at as string | undefined),
+    notes: (r.notes as string | null) ?? undefined,
+    lines,
+    createdAt: (r.created_at as Date)?.toISOString?.() ?? (r.created_at as string ?? ""),
   };
 }
 
@@ -300,6 +389,8 @@ function mapMovement(businessId: string, r: Record<string, unknown>): StockMovem
     },
     businessDate: toIsoDate(r.business_date) ?? "1970-01-01",
     reason: (r.reason as string | null) ?? undefined,
+    batchId: (r.batch_id as string | null) ?? undefined,
+    transferId: (r.transfer_id as string | null) ?? undefined,
   };
 }
 
@@ -502,6 +593,10 @@ export class WorkspaceRepo {
         taxFacts: [],
         gstSnapshots: [],
         locations: [],
+        batches: [],
+        batchCostings: [],
+        stockReservations: [],
+        stockTransfers: [],
         costing: [],
         movements: [],
         invoices: [],
@@ -623,7 +718,7 @@ export class WorkspaceRepo {
       )).rows.map((r) => mapTaxRule(businessId, r));
 
       state.locations = (await client.query(
-        `SELECT id, name, active FROM finos.locations WHERE business_id = $1`,
+        `SELECT id, name, active, code, kind, is_default, address FROM finos.locations WHERE business_id = $1`,
         [businessId],
       )).rows.map((r) => mapLocation(businessId, r));
 
@@ -632,8 +727,46 @@ export class WorkspaceRepo {
         [businessId],
       )).rows.map((r) => mapCosting(businessId, r));
 
+      state.batches = (await client.query(
+        `SELECT id, item_id, batch_number, manufacturing_date, expiry_date, status, attributes, created_at, updated_at
+         FROM finos.batches WHERE business_id = $1`,
+        [businessId],
+      )).rows.map((r) => mapBatch(businessId, r));
+
+      state.batchCostings = (await client.query(
+        `SELECT item_id, location_id, batch_id, quantity, value_paise, updated_at
+         FROM finos.batch_costings WHERE business_id = $1`,
+        [businessId],
+      )).rows.map((r) => mapBatchCosting(businessId, r));
+
+      state.stockReservations = (await client.query(
+        `SELECT id, item_id, location_id, batch_id, quantity, reserved_for_type, reserved_for_id, status, notes, created_at, expires_at
+         FROM finos.stock_reservations WHERE business_id = $1`,
+        [businessId],
+      )).rows.map((r) => mapStockReservation(businessId, r));
+
+      const transferRows = (await client.query(
+        `SELECT id, transfer_number, source_location_id, target_location_id, status, transfer_date, shipped_at, received_at, notes, created_at
+         FROM finos.stock_transfers WHERE business_id = $1`,
+        [businessId],
+      )).rows;
+
+      const transferLineRows = (await client.query(
+        `SELECT id, transfer_id, item_id, batch_id, quantity, received_quantity, unit_value_paise, total_value_paise
+         FROM finos.stock_transfer_lines WHERE business_id = $1 ORDER BY id`,
+        [businessId],
+      )).rows;
+
+      const linesByTransfer = new Map<string, StockTransferLine[]>();
+      for (const lr of transferLineRows) {
+        const arr = linesByTransfer.get(lr.transfer_id as string) ?? [];
+        arr.push(mapStockTransferLine(businessId, lr));
+        linesByTransfer.set(lr.transfer_id as string, arr);
+      }
+      state.stockTransfers = transferRows.map((r) => mapStockTransfer(businessId, r, linesByTransfer.get(r.id as string) ?? []));
+
       state.movements = (await client.query(
-        `SELECT id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason
+        `SELECT id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason, batch_id, transfer_id
          FROM finos.stock_movements WHERE business_id = $1`,
         [businessId],
       )).rows.map((r) => mapMovement(businessId, r));
@@ -833,8 +966,32 @@ export class WorkspaceRepo {
         case "location_insert":
           await this.insertLocation(client, change.record as StockLocation);
           break;
+        case "location_update":
+          await this.updateLocation(client, change.record as StockLocation);
+          break;
         case "costing_upsert":
           await this.upsertCosting(client, change.record as CostingRecord);
+          break;
+        case "batch_insert":
+          await this.insertBatch(client, change.record as Batch);
+          break;
+        case "batch_update":
+          await this.updateBatch(client, change.record as Batch);
+          break;
+        case "batch_costing_upsert":
+          await this.upsertBatchCosting(client, change.record as BatchCostingRecord);
+          break;
+        case "stock_reservation_insert":
+          await this.insertStockReservation(client, change.record as StockReservation);
+          break;
+        case "stock_reservation_update":
+          await this.updateStockReservation(client, change.record as StockReservation);
+          break;
+        case "stock_transfer_insert":
+          await this.insertStockTransfer(client, change.record as StockTransfer);
+          break;
+        case "stock_transfer_update":
+          await this.updateStockTransfer(client, change.record as StockTransfer);
           break;
         case "movement_insert":
           await this.insertMovement(client, change.record as StockMovement);
@@ -1003,8 +1160,43 @@ export class WorkspaceRepo {
 
   private async insertLocation(client: PoolClient, l: StockLocation): Promise<void> {
     await client.query(
-      `INSERT INTO finos.locations (id, business_id, name, active) VALUES ($1,$2,$3,$4) ON CONFLICT (business_id, id) DO NOTHING`,
-      [l.id, l.businessId, l.name, l.active],
+      `INSERT INTO finos.locations (id, business_id, name, active, code, kind, is_default, address)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (business_id, id) DO UPDATE SET
+         name = EXCLUDED.name,
+         active = EXCLUDED.active,
+         code = EXCLUDED.code,
+         kind = EXCLUDED.kind,
+         is_default = EXCLUDED.is_default,
+         address = EXCLUDED.address`,
+      [
+        l.id,
+        l.businessId,
+        l.name,
+        l.active,
+        l.code ?? null,
+        l.kind ?? "WAREHOUSE",
+        l.isDefault ?? false,
+        l.address ? JSON.stringify(l.address) : null,
+      ],
+    );
+  }
+
+  private async updateLocation(client: PoolClient, l: StockLocation): Promise<void> {
+    await client.query(
+      `UPDATE finos.locations
+       SET name = $3, active = $4, code = $5, kind = $6, is_default = $7, address = $8
+       WHERE business_id = $1 AND id = $2`,
+      [
+        l.businessId,
+        l.id,
+        l.name,
+        l.active,
+        l.code ?? null,
+        l.kind ?? "WAREHOUSE",
+        l.isDefault ?? false,
+        l.address ? JSON.stringify(l.address) : null,
+      ],
     );
   }
 
@@ -1017,11 +1209,180 @@ export class WorkspaceRepo {
     );
   }
 
+  private async insertBatch(client: PoolClient, b: Batch): Promise<void> {
+    await client.query(
+      `INSERT INTO finos.batches (id, business_id, item_id, batch_number, manufacturing_date, expiry_date, status, attributes, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (business_id, item_id, batch_number) DO UPDATE SET
+         manufacturing_date = EXCLUDED.manufacturing_date,
+         expiry_date = EXCLUDED.expiry_date,
+         status = EXCLUDED.status,
+         attributes = EXCLUDED.attributes,
+         updated_at = EXCLUDED.updated_at`,
+      [
+        b.id,
+        b.businessId,
+        b.itemId,
+        b.batchNumber,
+        b.manufacturingDate ?? null,
+        b.expiryDate ?? null,
+        b.status,
+        b.attributes ? JSON.stringify(b.attributes) : null,
+        b.createdAt ?? new Date().toISOString(),
+        b.updatedAt ?? new Date().toISOString(),
+      ],
+    );
+  }
+
+  private async updateBatch(client: PoolClient, b: Batch): Promise<void> {
+    await client.query(
+      `UPDATE finos.batches
+       SET manufacturing_date = $3, expiry_date = $4, status = $5, attributes = $6, updated_at = $7
+       WHERE business_id = $1 AND id = $2`,
+      [
+        b.businessId,
+        b.id,
+        b.manufacturingDate ?? null,
+        b.expiryDate ?? null,
+        b.status,
+        b.attributes ? JSON.stringify(b.attributes) : null,
+        b.updatedAt ?? new Date().toISOString(),
+      ],
+    );
+  }
+
+  private async upsertBatchCosting(client: PoolClient, c: BatchCostingRecord): Promise<void> {
+    await client.query(
+      `INSERT INTO finos.batch_costings (business_id, item_id, location_id, batch_id, quantity, value_paise, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (business_id, item_id, location_id, batch_id) DO UPDATE SET
+         quantity = EXCLUDED.quantity,
+         value_paise = EXCLUDED.value_paise,
+         updated_at = EXCLUDED.updated_at`,
+      [c.businessId, c.itemId, c.locationId, c.batchId, c.quantity.toString(), c.totalValue.paise, c.updatedAt],
+    );
+  }
+
+  private async insertStockReservation(client: PoolClient, r: StockReservation): Promise<void> {
+    await client.query(
+      `INSERT INTO finos.stock_reservations (id, business_id, item_id, location_id, batch_id, quantity, reserved_for_type, reserved_for_id, status, notes, created_at, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT (business_id, id) DO NOTHING`,
+      [
+        r.id,
+        r.businessId,
+        r.itemId,
+        r.locationId,
+        r.batchId ?? null,
+        r.quantity.toString(),
+        r.reservedForType,
+        r.reservedForId,
+        r.status,
+        r.notes ?? null,
+        r.createdAt,
+        r.expiresAt ?? null,
+      ],
+    );
+  }
+
+  private async updateStockReservation(client: PoolClient, r: StockReservation): Promise<void> {
+    await client.query(
+      `UPDATE finos.stock_reservations
+       SET status = $3, notes = $4, expires_at = $5
+       WHERE business_id = $1 AND id = $2`,
+      [r.businessId, r.id, r.status, r.notes ?? null, r.expiresAt ?? null],
+    );
+  }
+
+  private async insertStockTransfer(client: PoolClient, t: StockTransfer): Promise<void> {
+    await client.query(
+      `INSERT INTO finos.stock_transfers (id, business_id, transfer_number, source_location_id, target_location_id, status, transfer_date, shipped_at, received_at, notes, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT (business_id, id) DO NOTHING`,
+      [
+        t.id,
+        t.businessId,
+        t.transferNumber,
+        t.sourceLocationId,
+        t.targetLocationId,
+        t.status,
+        t.transferDate,
+        t.shippedAt ?? null,
+        t.receivedAt ?? null,
+        t.notes ?? null,
+        t.createdAt,
+      ],
+    );
+    for (const line of t.lines) {
+      await client.query(
+        `INSERT INTO finos.stock_transfer_lines (id, business_id, transfer_id, item_id, batch_id, quantity, received_quantity, unit_value_paise, total_value_paise)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (business_id, id) DO NOTHING`,
+        [
+          line.id,
+          t.businessId,
+          t.id,
+          line.itemId,
+          line.batchId ?? null,
+          line.quantity.toString(),
+          (line.receivedQuantity ?? Decimal.zero()).toString(),
+          line.unitValue?.paise ?? 0n,
+          line.totalValue?.paise ?? 0n,
+        ],
+      );
+    }
+  }
+
+  private async updateStockTransfer(client: PoolClient, t: StockTransfer): Promise<void> {
+    await client.query(
+      `UPDATE finos.stock_transfers
+       SET status = $3, shipped_at = $4, received_at = $5, notes = $6
+       WHERE business_id = $1 AND id = $2`,
+      [t.businessId, t.id, t.status, t.shippedAt ?? null, t.receivedAt ?? null, t.notes ?? null],
+    );
+    await client.query(
+      `DELETE FROM finos.stock_transfer_lines WHERE business_id = $1 AND transfer_id = $2`,
+      [t.businessId, t.id],
+    );
+    for (const line of t.lines) {
+      await client.query(
+        `INSERT INTO finos.stock_transfer_lines
+           (id, business_id, transfer_id, item_id, batch_id, quantity, received_quantity, unit_value_paise, total_value_paise)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [
+          line.id,
+          t.businessId,
+          t.id,
+          line.itemId,
+          line.batchId ?? null,
+          line.quantity.toString(),
+          (line.receivedQuantity ?? Decimal.zero()).toString(),
+          line.unitValue?.paise ?? 0n,
+          line.totalValue?.paise ?? 0n,
+        ],
+      );
+    }
+  }
+
   private async insertMovement(client: PoolClient, m: StockMovement): Promise<void> {
     await client.query(
-      `INSERT INTO finos.stock_movements (id, business_id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (business_id, source_kind, source_id, source_action) DO NOTHING`,
-      [m.id, m.businessId, m.itemId, m.locationId, m.quantity.toString(), m.value.paise, m.source.kind, m.source.id, m.source.action, m.businessDate, m.reason ?? null],
+      `INSERT INTO finos.stock_movements (id, business_id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason, batch_id, transfer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (business_id, source_kind, source_id, source_action) DO NOTHING`,
+      [
+        m.id,
+        m.businessId,
+        m.itemId,
+        m.locationId,
+        m.quantity.toString(),
+        m.value.paise,
+        m.source.kind,
+        m.source.id,
+        m.source.action,
+        m.businessDate,
+        m.reason ?? null,
+        m.batchId ?? null,
+        m.transferId ?? null,
+      ],
     );
   }
 

@@ -13,7 +13,15 @@ export function apiOk(data: unknown, meta?: Record<string, unknown>) { return Ne
 export async function requireAuth(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<RequestAuth> { return authenticateRequest(request, permission, options); }
 export async function requireApiOrSession(request: Request, permission?: Permission, options?: { mutation?: boolean }): Promise<{ businessId: string; business: BusinessView; auth?: RequestAuth }> {
   try { const auth = await authenticateRequest(request, permission, options); return { businessId: auth.businessId, business: auth.view.business, auth }; }
-  catch (error) { if (error instanceof AuthError && error.status === 401) { const key = await authenticateApiKey(request, permission); return { businessId: key.businessId, business: await loadBusinessView(key.businessId) }; } throw error; }
+  catch (error) {
+    const authorization = request.headers.get("authorization") ?? "";
+    const hasApiKey = request.headers.has("x-api-key") || /^Bearer\s+\S+/i.test(authorization);
+    if (error instanceof AuthError && error.status === 401 && hasApiKey) {
+      const key = await authenticateApiKey(request, permission);
+      return { businessId: key.businessId, business: await loadBusinessView(key.businessId) };
+    }
+    throw error;
+  }
 }
 export async function withAuth(request: Request, handler: (snapshot: ReturnType<typeof buildUiSnapshot>) => Promise<Response> | Response, permission?: Permission): Promise<Response> {
   try {

@@ -16,10 +16,10 @@ export function StatusBadge({
     validated: { label: "Validated", cls: "bg-info/10 text-info border-info/20" },
     posted: { label: "Posted", cls: "bg-success/10 text-success border-success/20" },
     verified: { label: "Verified", cls: "bg-success/10 text-success border-success/20" },
-    pending: { label: "Pending", cls: "bg-warning/15 text-warning-foreground border-warning/30" },
+    pending: { label: "Pending", cls: "bg-warning/15 text-warning border-warning/30" },
     failed: { label: "Failed", cls: "bg-destructive/10 text-destructive border-destructive/20" },
     unpaid: { label: "Unpaid", cls: "bg-muted text-muted-foreground border-border" },
-    partial: { label: "Partial", cls: "bg-warning/15 text-warning-foreground border-warning/30" },
+    partial: { label: "Partial", cls: "bg-warning/15 text-warning border-warning/30" },
     paid: { label: "Paid", cls: "bg-success/10 text-success border-success/20" },
     overdue: { label: "Overdue", cls: "bg-destructive/10 text-destructive border-destructive/20" },
   };
@@ -43,7 +43,7 @@ export function Pill({
   const tones: Record<string, string> = {
     neutral: "bg-muted text-muted-foreground",
     success: "bg-success/10 text-success",
-    warning: "bg-warning/15 text-warning-foreground",
+    warning: "bg-warning/15 text-warning",
     info: "bg-info/10 text-info",
     danger: "bg-destructive/10 text-destructive",
   };
@@ -105,7 +105,7 @@ export function KpiCard({
   const toneCls: Record<string, string> = {
     neutral: "text-muted-foreground",
     success: "text-success",
-    warning: "text-warning-foreground",
+    warning: "text-warning",
     danger: "text-destructive",
   };
   return (

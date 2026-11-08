@@ -10,7 +10,17 @@ import type { Item, TaxCategory, UnitConversion } from "../catalogue/types.js";
 import type { TaxStore } from "../tax/store.js";
 import type { DocumentTaxFact, GstSnapshot, TaxRuleVersion } from "../tax/types.js";
 import type { InventoryStore } from "../inventory/store.js";
-import type { CostingRecord, StockLocation, StockMovement, StockMovementSource } from "../inventory/types.js";
+import type {
+  Batch,
+  BatchCostingRecord,
+  CostingRecord,
+  ReservationStatus,
+  StockLocation,
+  StockMovement,
+  StockMovementSource,
+  StockReservation,
+  StockTransfer,
+} from "../inventory/types.js";
 import type { SalesStore } from "../sales/store.js";
 import type { CreditNote, DocumentSeries, Invoice } from "../sales/types.js";
 import type { PurchasingStore } from "../purchasing/store.js";
@@ -64,7 +74,15 @@ export type ChangeOp =
   | "gst_snapshot_insert"
   | "gst_snapshot_update"
   | "location_insert"
+  | "location_update"
   | "costing_upsert"
+  | "batch_insert"
+  | "batch_update"
+  | "batch_costing_upsert"
+  | "stock_reservation_insert"
+  | "stock_reservation_update"
+  | "stock_transfer_insert"
+  | "stock_transfer_update"
   | "movement_insert"
   | "invoice_insert"
   | "invoice_update"
@@ -118,6 +136,10 @@ export interface MemoryState {
   locations: StockLocation[];
   costing: CostingRecord[];
   movements: StockMovement[];
+  batches: Batch[];
+  batchCostings: BatchCostingRecord[];
+  stockReservations: StockReservation[];
+  stockTransfers: StockTransfer[];
   invoices: Invoice[];
   series: DocumentSeries[];
   creditNotes: CreditNote[];
@@ -199,6 +221,10 @@ export class MemoryStore
       locations: [],
       costing: [],
       movements: [],
+      batches: [],
+      batchCostings: [],
+      stockReservations: [],
+      stockTransfers: [],
       invoices: [],
       series: [],
       creditNotes: [],
@@ -249,6 +275,13 @@ export class MemoryStore
    */
   hydrate(state: MemoryState): void {
     const cloned = deepClone(state);
+    cloned.locations = cloned.locations ?? [];
+    cloned.costing = cloned.costing ?? [];
+    cloned.movements = cloned.movements ?? [];
+    cloned.batches = cloned.batches ?? [];
+    cloned.batchCostings = cloned.batchCostings ?? [];
+    cloned.stockReservations = cloned.stockReservations ?? [];
+    cloned.stockTransfers = cloned.stockTransfers ?? [];
     cloned.outboxSequence = {};
     for (const message of cloned.outbox) {
       const sequence = message.sequence ?? 0n;
@@ -564,9 +597,25 @@ export class MemoryStore
     return this.current.locations.find((l) => l.businessId === businessId && l.id === id);
   }
 
+  getDefaultLocation(businessId: string): StockLocation | undefined {
+    return (
+      this.current.locations.find((l) => l.businessId === businessId && l.active && l.isDefault) ??
+      this.current.locations.find((l) => l.businessId === businessId && l.active)
+    );
+  }
+
   insertLocation(location: StockLocation): void {
     this.current.locations.push(location);
     this.recordChange("location_insert", location);
+  }
+
+  updateLocation(location: StockLocation): void {
+    const index = this.current.locations.findIndex(
+      (l) => l.businessId === location.businessId && l.id === location.id,
+    );
+    if (index < 0) throw domainError("NOT_FOUND", `Location ${location.id} not found`);
+    this.current.locations[index] = location;
+    this.recordChange("location_update", location);
   }
 
   getCosting(businessId: string, itemId: string, locationId: string): CostingRecord | undefined {
@@ -586,6 +635,115 @@ export class MemoryStore
     if (index >= 0) this.current.costing[index] = record;
     else this.current.costing.push(record);
     this.recordChange("costing_upsert", record);
+  }
+
+  getBatch(businessId: string, id: string): Batch | undefined {
+    return this.current.batches.find((b) => b.businessId === businessId && b.id === id);
+  }
+
+  findBatchByNumber(businessId: string, itemId: string, batchNumber: string): Batch | undefined {
+    return this.current.batches.find(
+      (b) => b.businessId === businessId && b.itemId === itemId && b.batchNumber === batchNumber,
+    );
+  }
+
+  listBatches(businessId: string, itemId?: string): Batch[] {
+    return this.current.batches.filter(
+      (b) => b.businessId === businessId && (!itemId || b.itemId === itemId),
+    );
+  }
+
+  insertBatch(batch: Batch): void {
+    this.current.batches.push(batch);
+    this.recordChange("batch_insert", batch);
+  }
+
+  updateBatch(batch: Batch): void {
+    const index = this.current.batches.findIndex(
+      (b) => b.businessId === batch.businessId && b.id === batch.id,
+    );
+    if (index < 0) throw domainError("NOT_FOUND", `Batch ${batch.id} not found`);
+    this.current.batches[index] = batch;
+    this.recordChange("batch_update", batch);
+  }
+
+  getBatchCosting(businessId: string, itemId: string, locationId: string, batchId: string): BatchCostingRecord | undefined {
+    return this.current.batchCostings.find(
+      (c) => c.businessId === businessId && c.itemId === itemId && c.locationId === locationId && c.batchId === batchId,
+    );
+  }
+
+  listBatchCostings(businessId: string, filter?: { itemId?: string; locationId?: string; batchId?: string }): BatchCostingRecord[] {
+    return this.current.batchCostings.filter(
+      (c) =>
+        c.businessId === businessId &&
+        (!filter?.itemId || c.itemId === filter.itemId) &&
+        (!filter?.locationId || c.locationId === filter.locationId) &&
+        (!filter?.batchId || c.batchId === filter.batchId),
+    );
+  }
+
+  upsertBatchCosting(record: BatchCostingRecord): void {
+    const index = this.current.batchCostings.findIndex(
+      (c) =>
+        c.businessId === record.businessId &&
+        c.itemId === record.itemId &&
+        c.locationId === record.locationId &&
+        c.batchId === record.batchId,
+    );
+    if (index >= 0) this.current.batchCostings[index] = record;
+    else this.current.batchCostings.push(record);
+    this.recordChange("batch_costing_upsert", record);
+  }
+
+  getReservation(businessId: string, id: string): StockReservation | undefined {
+    return this.current.stockReservations.find((r) => r.businessId === businessId && r.id === id);
+  }
+
+  listReservations(businessId: string, filter?: { itemId?: string; locationId?: string; status?: ReservationStatus }): StockReservation[] {
+    return this.current.stockReservations.filter(
+      (r) =>
+        r.businessId === businessId &&
+        (!filter?.itemId || r.itemId === filter.itemId) &&
+        (!filter?.locationId || r.locationId === filter.locationId) &&
+        (!filter?.status || r.status === filter.status),
+    );
+  }
+
+  insertReservation(reservation: StockReservation): void {
+    this.current.stockReservations.push(reservation);
+    this.recordChange("stock_reservation_insert", reservation);
+  }
+
+  updateReservation(reservation: StockReservation): void {
+    const index = this.current.stockReservations.findIndex(
+      (r) => r.businessId === reservation.businessId && r.id === reservation.id,
+    );
+    if (index < 0) throw domainError("NOT_FOUND", `Reservation ${reservation.id} not found`);
+    this.current.stockReservations[index] = reservation;
+    this.recordChange("stock_reservation_update", reservation);
+  }
+
+  getTransfer(businessId: string, id: string): StockTransfer | undefined {
+    return this.current.stockTransfers.find((t) => t.businessId === businessId && t.id === id);
+  }
+
+  listTransfers(businessId: string): StockTransfer[] {
+    return this.current.stockTransfers.filter((t) => t.businessId === businessId);
+  }
+
+  insertTransfer(transfer: StockTransfer): void {
+    this.current.stockTransfers.push(transfer);
+    this.recordChange("stock_transfer_insert", transfer);
+  }
+
+  updateTransfer(transfer: StockTransfer): void {
+    const index = this.current.stockTransfers.findIndex(
+      (t) => t.businessId === transfer.businessId && t.id === transfer.id,
+    );
+    if (index < 0) throw domainError("NOT_FOUND", `Transfer ${transfer.id} not found`);
+    this.current.stockTransfers[index] = transfer;
+    this.recordChange("stock_transfer_update", transfer);
   }
 
   listMovements(businessId: string): StockMovement[] {

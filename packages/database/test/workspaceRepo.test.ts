@@ -289,6 +289,305 @@ describe("WorkspaceRepo hydrate ordering (no database)", () => {
   });
 });
 
+describe("WorkspaceRepo inventory multi-godown & batch support (fake client)", () => {
+  it("flushes location updates, batches, reservations, transfers, and movements", async () => {
+    const { client, queries } = recordingClient(() => []);
+    const repo = new WorkspaceRepo(fakeDb(client));
+
+    const changes: Domain.StoreChange[] = [
+      {
+        op: "location_insert",
+        record: {
+          id: "loc-1",
+          businessId: BIZ,
+          name: "Main Godown",
+          active: true,
+          code: "WH-01",
+          kind: "WAREHOUSE",
+          isDefault: true,
+          address: { city: "Mumbai", stateCode: "27" },
+        },
+      },
+      {
+        op: "location_update",
+        record: {
+          id: "loc-1",
+          businessId: BIZ,
+          name: "Main Central Godown",
+          active: true,
+          code: "WH-01",
+          kind: "WAREHOUSE",
+          isDefault: true,
+        },
+      },
+      {
+        op: "batch_insert",
+        record: {
+          id: "batch-1",
+          businessId: BIZ,
+          itemId: "item-1",
+          batchNumber: "B-2026-001",
+          manufacturingDate: "2026-01-01",
+          expiryDate: "2026-12-31",
+          status: "ACTIVE",
+        },
+      },
+      {
+        op: "batch_update",
+        record: {
+          id: "batch-1",
+          businessId: BIZ,
+          itemId: "item-1",
+          batchNumber: "B-2026-001",
+          manufacturingDate: "2026-01-01",
+          expiryDate: "2026-12-31",
+          status: "QUARANTINED",
+        },
+      },
+      {
+        op: "batch_costing_upsert",
+        record: {
+          businessId: BIZ,
+          itemId: "item-1",
+          locationId: "loc-1",
+          batchId: "batch-1",
+          quantity: Decimal.fromString("100"),
+          totalValue: Money.fromRupees("5000"),
+          updatedAt: "2026-11-01",
+        },
+      },
+      {
+        op: "stock_reservation_insert",
+        record: {
+          id: "res-1",
+          businessId: BIZ,
+          itemId: "item-1",
+          locationId: "loc-1",
+          batchId: "batch-1",
+          quantity: Decimal.fromString("10"),
+          reservedForType: "ORDER",
+          reservedForId: "ord-1",
+          status: "ACTIVE",
+          createdAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      {
+        op: "stock_reservation_update",
+        record: {
+          id: "res-1",
+          businessId: BIZ,
+          itemId: "item-1",
+          locationId: "loc-1",
+          quantity: Decimal.fromString("10"),
+          reservedForType: "ORDER",
+          reservedForId: "ord-1",
+          status: "FULFILLED",
+          createdAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      {
+        op: "stock_transfer_insert",
+        record: {
+          id: "xfer-1",
+          businessId: BIZ,
+          transferNumber: "TR-001",
+          sourceLocationId: "loc-1",
+          targetLocationId: "loc-2",
+          status: "DRAFT",
+          transferDate: "2026-11-01",
+          lines: [
+            {
+              id: "xline-1",
+              transferId: "xfer-1",
+              itemId: "item-1",
+              batchId: "batch-1",
+              quantity: Decimal.fromString("20"),
+            },
+          ],
+          createdAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      {
+        op: "stock_transfer_update",
+        record: {
+          id: "xfer-1",
+          businessId: BIZ,
+          transferNumber: "TR-001",
+          sourceLocationId: "loc-1",
+          targetLocationId: "loc-2",
+          status: "IN_TRANSIT",
+          transferDate: "2026-11-01",
+          shippedAt: "2026-11-01T11:00:00.000Z",
+          lines: [
+            {
+              id: "xline-1",
+              transferId: "xfer-1",
+              itemId: "item-1",
+              batchId: "batch-1",
+              quantity: Decimal.fromString("20"),
+              unitValue: Money.fromRupees("50"),
+              totalValue: Money.fromRupees("1000"),
+            },
+          ],
+          createdAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      {
+        op: "movement_insert",
+        record: {
+          id: "move-1",
+          businessId: BIZ,
+          itemId: "item-1",
+          locationId: "loc-1",
+          quantity: Decimal.fromString("-20"),
+          value: Money.fromRupees("-1000"),
+          source: {
+            kind: "TRANSFER_OUT",
+            id: "xfer-1",
+            action: "ship",
+          },
+          businessDate: "2026-11-01",
+          batchId: "batch-1",
+          transferId: "xfer-1",
+        },
+      },
+    ];
+
+    await repo.flush(client, changes);
+    // Ensure all changes emitted expected SQL statements
+    expect(queries.some((q) => q.text.includes("finos.locations") && q.text.includes("INSERT"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.locations") && q.text.includes("UPDATE"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.batches") && q.text.includes("INSERT"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.batches") && q.text.includes("UPDATE"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.batch_costings"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_reservations") && q.text.includes("INSERT"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_reservations") && q.text.includes("UPDATE"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_transfers") && q.text.includes("INSERT"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_transfer_lines") && q.text.includes("INSERT"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_transfers") && q.text.includes("UPDATE"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("finos.stock_movements") && q.text.includes("batch_id"))).toBe(true);
+  });
+
+  it("hydrates multi-godown locations, batches, reservations, transfers, and movements", async () => {
+    const locRow = {
+      id: "loc-1",
+      name: "Main Godown",
+      active: true,
+      code: "WH-01",
+      kind: "WAREHOUSE",
+      is_default: true,
+      address: { city: "Mumbai" },
+    };
+    const batchRow = {
+      id: "b-1",
+      item_id: "item-1",
+      batch_number: "BATCH-99",
+      manufacturing_date: new Date(2026, 0, 1),
+      expiry_date: new Date(2026, 11, 31),
+      status: "ACTIVE",
+      attributes: { grade: "A" },
+      created_at: new Date("2026-01-01T00:00:00.000Z"),
+      updated_at: new Date("2026-01-01T00:00:00.000Z"),
+    };
+    const batchCostingRow = {
+      item_id: "item-1",
+      location_id: "loc-1",
+      batch_id: "b-1",
+      quantity: "50",
+      value_paise: 250000,
+      updated_at: new Date(2026, 0, 1),
+    };
+    const reservationRow = {
+      id: "res-1",
+      item_id: "item-1",
+      location_id: "loc-1",
+      batch_id: "b-1",
+      quantity: "15",
+      reserved_for_type: "ORDER",
+      reserved_for_id: "ord-1",
+      status: "ACTIVE",
+      notes: "Hold for VIP",
+      created_at: new Date("2026-01-01T00:00:00.000Z"),
+      expires_at: null,
+    };
+    const transferRow = {
+      id: "xfer-1",
+      transfer_number: "TR-100",
+      source_location_id: "loc-1",
+      target_location_id: "loc-2",
+      status: "IN_TRANSIT",
+      transfer_date: new Date(2026, 0, 15),
+      shipped_at: new Date("2026-01-15T10:00:00.000Z"),
+      received_at: null,
+      notes: "Transfer to shop",
+      created_at: new Date("2026-01-15T09:00:00.000Z"),
+    };
+    const transferLineRow = {
+      id: "line-1",
+      transfer_id: "xfer-1",
+      item_id: "item-1",
+      batch_id: "b-1",
+      quantity: "20",
+      received_quantity: "0",
+      unit_value_paise: 5000,
+      total_value_paise: 100000,
+    };
+    const moveRow = {
+      id: "m-1",
+      item_id: "item-1",
+      location_id: "loc-1",
+      quantity: "-20",
+      value_paise: -100000,
+      source_kind: "TRANSFER_OUT",
+      source_id: "xfer-1",
+      source_action: "ship",
+      business_date: new Date(2026, 0, 15),
+      reason: null,
+      batch_id: "b-1",
+      transfer_id: "xfer-1",
+    };
+
+    const { client } = recordingClient((text) => {
+      if (text.includes("FROM finos.locations")) return [locRow];
+      if (text.includes("FROM finos.batches")) return [batchRow];
+      if (text.includes("FROM finos.batch_costings")) return [batchCostingRow];
+      if (text.includes("FROM finos.stock_reservations")) return [reservationRow];
+      if (text.includes("FROM finos.stock_transfers")) return [transferRow];
+      if (text.includes("FROM finos.stock_transfer_lines")) return [transferLineRow];
+      if (text.includes("FROM finos.stock_movements")) return [moveRow];
+      return [];
+    });
+
+    const state = await new WorkspaceRepo(fakeDb(client)).hydrate(BIZ);
+
+    expect(state.locations).toHaveLength(1);
+    expect(state.locations[0]!.code).toBe("WH-01");
+    expect(state.locations[0]!.kind).toBe("WAREHOUSE");
+    expect(state.locations[0]!.isDefault).toBe(true);
+
+    expect(state.batches).toHaveLength(1);
+    expect(state.batches[0]!.batchNumber).toBe("BATCH-99");
+    expect(state.batches[0]!.status).toBe("ACTIVE");
+
+    expect(state.batchCostings).toHaveLength(1);
+    expect(state.batchCostings[0]!.quantity.toString()).toBe("50");
+    expect(state.batchCostings[0]!.totalValue.paise).toBe(250000n);
+
+    expect(state.stockReservations).toHaveLength(1);
+    expect(state.stockReservations[0]!.quantity.toString()).toBe("15");
+    expect(state.stockReservations[0]!.notes).toBe("Hold for VIP");
+
+    expect(state.stockTransfers).toHaveLength(1);
+    expect(state.stockTransfers[0]!.transferNumber).toBe("TR-100");
+    expect(state.stockTransfers[0]!.lines).toHaveLength(1);
+    expect(state.stockTransfers[0]!.lines[0]!.quantity.toString()).toBe("20");
+
+    expect(state.movements).toHaveLength(1);
+    expect(state.movements[0]!.batchId).toBe("b-1");
+    expect(state.movements[0]!.transferId).toBe("xfer-1");
+  });
+});
+
 describe("WorkspaceRepo tax fact aggregation (no database)", () => {
   it("accumulates duplicate-HSN tax facts instead of dropping them", async () => {
     const fact = (taxable: string, amount: string): Domain.DocumentTaxFact => ({

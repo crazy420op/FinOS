@@ -55,7 +55,7 @@ export function Parties() {
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-2xl font-semibold tnum text-warning-foreground">{formatINR(totalReceivable)}</p>
+            <p className="text-2xl font-semibold tnum text-warning">{formatINR(totalReceivable)}</p>
             <p className="text-xs text-muted-foreground">{customers.length} customers</p>
           </CardContent>
         </Card>
@@ -142,7 +142,7 @@ export function Parties() {
                             <TableCell className="text-sm">{p.city}, {p.state}</TableCell>
                             <TableCell className="text-right text-sm tnum">{p.creditDays}d</TableCell>
                             <TableCell className="text-right text-sm tnum">
-                              {rec > 0 ? <span className="text-warning-foreground font-medium">{formatINR(rec)}</span> : <span className="text-muted-foreground">—</span>}
+                              {rec > 0 ? <span className="text-warning font-medium">{formatINR(rec)}</span> : <span className="text-muted-foreground">—</span>}
                             </TableCell>
                             <TableCell className="text-right text-sm tnum">
                               {pay > 0 ? <span className="text-destructive font-medium">{formatINR(pay)}</span> : <span className="text-muted-foreground">—</span>}
@@ -204,7 +204,7 @@ function PartyDetailDrawer({
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-border p-3">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Receivable</p>
-              <p className="mt-0.5 text-lg font-semibold tnum text-warning-foreground">{formatINR(rec)}</p>
+              <p className="mt-0.5 text-lg font-semibold tnum text-warning">{formatINR(rec)}</p>
             </div>
             <div className="rounded-lg border border-border p-3">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Payable</p>
@@ -257,7 +257,7 @@ function PartyDetailDrawer({
                       </div>
                       <div className="text-right">
                         <p className="tnum font-medium">{formatINR(inv.total)}</p>
-                        <p className={`text-xs tnum ${balance > 0 ? (overdueDays > 0 ? "text-destructive" : "text-warning-foreground") : "text-success"}`}>
+                        <p className={`text-xs tnum ${balance > 0 ? (overdueDays > 0 ? "text-destructive" : "text-warning") : "text-success"}`}>
                           {balance > 0 ? `${formatINR(balance)} due` : "settled"}
                         </p>
                       </div>

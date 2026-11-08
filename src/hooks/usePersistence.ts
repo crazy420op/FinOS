@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useStore, type PersistedPayload } from "@/lib/store";
 import { setWorkspaceVersion } from "@/lib/commandClient";
 
 /** Hydrate the UI from the authoritative domain workspace. Mutations use
  * command endpoints; whole-state PUT sync is intentionally removed. */
 export function usePersistence() {
+  const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -20,6 +22,10 @@ export function usePersistence() {
         setStatus("loading");
         setError("");
         const response = await fetch("/api/v1/state", { cache: "no-store" });
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
         if (!response.ok) throw new Error(`Workspace request failed (${response.status})`);
         const body = await response.json() as { data?: PersistedPayload; meta?: { version: string } };
         if (!body.data) throw new Error("Workspace response has no data");
@@ -50,6 +56,6 @@ export function usePersistence() {
       }
     })();
     return () => { cancelled = true; unsubscribe?.(); if (saveTimer) clearTimeout(saveTimer); };
-  }, [attempt]);
+  }, [attempt, router]);
   return { status, error, saveError, retry: () => setAttempt((value) => value + 1) };
 }

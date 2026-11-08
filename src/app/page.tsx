@@ -20,6 +20,8 @@ import { ShortcutsDialog } from "@/components/ShortcutsDialog";
 import { useToast } from "@/hooks/use-toast";
 import { usePersistence } from "@/hooks/usePersistence";
 import { Button } from "@/components/ui/button";
+import { CopilotPanel } from "@/components/CopilotPanel";
+import type { CopilotAction } from "@/lib/copilot/types";
 
 export default function Home() {
   const activeModule = useStore((s) => s.activeModule);
@@ -28,6 +30,7 @@ export default function Home() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   const { toast } = useToast();
 
@@ -76,6 +79,21 @@ export default function Home() {
   const handleExportGstr1 = useCallback(() => { void downloadEndpoint(`/api/v1/gstr1?period=${encodeURIComponent(selectedPeriod)}`, `gstr1_${business.gstin}_${selectedPeriod}.json`); }, [business.gstin, selectedPeriod, downloadEndpoint]);
   const handleExportGstr3b = useCallback(() => { void downloadEndpoint(`/api/v1/gstr3b?period=${encodeURIComponent(selectedPeriod)}`, `gstr3b_${business.gstin}_${selectedPeriod}.json`); }, [business.gstin, selectedPeriod, downloadEndpoint]);
 
+  const runCopilotAction = useCallback((action: CopilotAction) => {
+    if (action.filter) useStore.getState().setCopilotFilter(action.filter);
+    if (action.targetModule) setModule(action.targetModule);
+    if (action.trigger) bumpTrigger(action.trigger);
+    switch (action.id) {
+      case "exp.tally": handleExportTally(); break;
+      case "exp.gstr1": handleExportGstr1(); break;
+      case "exp.gstr3b": handleExportGstr3b(); break;
+      case "help.shortcuts": setShortcutsOpen(true); break;
+      case "help.api": window.open("/api/docs", "_blank", "noopener,noreferrer"); break;
+      case "help.lang": toast({ title: "Language", description: "Use the globe menu in the top bar to change language." }); break;
+      default: break;
+    }
+  }, [bumpTrigger, handleExportGstr1, handleExportGstr3b, handleExportTally, setModule, toast]);
+
   return (
     <div className="flex min-h-screen bg-background">
       {/* Desktop sidebar */}
@@ -100,7 +118,7 @@ export default function Home() {
 
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onMenuClick={() => setMobileNavOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
+        <Topbar onMenuClick={() => setMobileNavOpen(true)} onOpenPalette={() => setPaletteOpen(true)} onOpenCopilot={() => setCopilotOpen(true)} />
         <main className="flex-1 p-4 lg:p-6">
           <div className="mx-auto max-w-7xl">
             {workspace.status === "loading" && <div role="status" className="rounded-md border bg-card p-6 text-sm">Loading workspace…</div>}
@@ -177,6 +195,7 @@ export default function Home() {
         onExportGstr3b={handleExportGstr3b}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <CopilotPanel open={copilotOpen} onOpenChange={setCopilotOpen} onAction={runCopilotAction} />
     </div>
   );
 }

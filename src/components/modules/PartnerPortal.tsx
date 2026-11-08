@@ -948,7 +948,7 @@ function MiniStat({
     tone === "success"
       ? "text-success"
       : tone === "warning"
-      ? "text-warning-foreground"
+      ? "text-warning"
       : tone === "danger"
       ? "text-destructive"
       : "text-foreground";

@@ -229,7 +229,7 @@ export function BankReconciliation() {
     ? [
       { label: "Statement rows", value: String(summary.statementRows) },
       { label: "Matched", value: String(summary.matched), cls: "text-success" },
-      { label: "Unmatched", value: String(summary.unmatched), cls: summary.unmatched ? "text-warning-foreground" : undefined },
+      { label: "Unmatched", value: String(summary.unmatched), cls: summary.unmatched ? "text-warning" : undefined },
       { label: "Excluded", value: String(summary.excluded) },
       {
         label: "Book vs statement",

@@ -23,20 +23,20 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Bell, Menu, Search, ChevronDown, Building2, Globe, Command as CommandIcon } from "lucide-react";
+import { Bell, Menu, Search, ChevronDown, Building2, Globe, Command as CommandIcon, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/lib/useLocale";
 import { LOCALES, type Locale } from "@/lib/i18n";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => void; onOpenPalette?: () => void }) {
+export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuClick?: () => void; onOpenPalette?: () => void; onOpenCopilot?: () => void }) {
   const router = useRouter();
   const [session, setSession] = useState<{ user: { name: string; email: string }; role: string } | null>(null);
   useEffect(() => {
     void fetch("/api/auth/session", { cache: "no-store" }).then((response) => response.ok ? response.json() : null)
       .then((body) => setSession(body?.data ?? null)).catch(() => setSession(null));
   }, []);
-  const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); router.refresh(); };
+  const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); };
   const business = useStore((s) => s.business);
   const accounts = useStore((s) => s.accounts);
   const journals = useStore((s) => s.journals);
@@ -145,6 +145,11 @@ export function Topbar({ onMenuClick, onOpenPalette }: { onMenuClick?: () => voi
       </DropdownMenu>
 
       <ThemeToggle />
+
+      <Button variant="outline" size="sm" className="hidden gap-1.5 sm:flex" onClick={onOpenCopilot}>
+        <Sparkles className="h-4 w-4 text-primary" />
+        Ask AI
+      </Button>
 
       {/* Period selector */}
       <Select value={selectedPeriod} onValueChange={setPeriod}>

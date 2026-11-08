@@ -59,3 +59,6 @@ server.log
 # Backup archives
 /backups/
 *.dump
+
+# Local dev server logs
+/.logs/

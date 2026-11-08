@@ -310,7 +310,7 @@ function AgingView({
 }
 
 function ARAging({ period }: { period: string }) {
-  return <AgingView kind="ar-aging" tone="success" detailTone="text-warning-foreground" period={period} />;
+  return <AgingView kind="ar-aging" tone="success" detailTone="text-warning" period={period} />;
 }
 
 function APAging({ period }: { period: string }) {

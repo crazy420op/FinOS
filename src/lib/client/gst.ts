@@ -50,6 +50,13 @@ export interface GstRegister {
   buckets: GstTaxBucket[];
 }
 
+/** Stable identity for an HSN-granular GST register row. */
+export function gstRegisterRowKey(
+  row: Pick<GstRegisterRow, "documentType" | "documentId" | "hsn">,
+): string {
+  return `${row.documentType}:${row.documentId}:${row.hsn}`;
+}
+
 export interface GstReconciliation {
   outputTaxWorkpaper: string;
   outputTaxLedger: string;

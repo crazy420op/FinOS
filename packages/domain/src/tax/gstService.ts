@@ -174,7 +174,7 @@ export class GstService {
       .sort((a, b) =>
         a.documentDate < b.documentDate ? -1 : a.documentDate > b.documentDate ? 1 : 0,
       );
-    const rows = facts.map((fact) => this.toRow(fact));
+    const rows = consolidateRegisterRows(facts.map((fact) => this.toRow(fact)));
     const taxableValue = rows.reduce((sum, r) => sum.add(r.taxableValue), Money.zero());
     const taxAmount = rows.reduce((sum, r) => sum.add(r.taxAmount), Money.zero());
     return {
@@ -256,6 +256,40 @@ export class GstService {
   private assertPeriod(from: BusinessDate, to: BusinessDate): void {
     if (from > to) throw validationError("from", "Report start date must not be after the end date");
   }
+}
+
+/**
+ * A GST register row is HSN-granular. MemoryStore keeps one tax fact per
+ * source line while the Postgres repository hydrates the persisted facts by
+ * document + HSN, so consolidate here to keep both execution paths identical.
+ */
+function consolidateRegisterRows(rows: GstRegisterRow[]): GstRegisterRow[] {
+  const byIdentity = new Map<string, GstRegisterRow>();
+  for (const row of rows) {
+    const key = `${row.documentType}:${row.documentId}:${row.hsn}`;
+    const current = byIdentity.get(key);
+    if (!current) {
+      byIdentity.set(key, {
+        ...row,
+        taxLines: row.taxLines.map((line) => ({ ...line })),
+      });
+      continue;
+    }
+
+    current.taxableValue = current.taxableValue.add(row.taxableValue);
+    current.taxAmount = current.taxAmount.add(row.taxAmount);
+    current.documentTotal = current.documentTotal.add(row.documentTotal);
+    for (const line of row.taxLines) {
+      const existing = current.taxLines.find(
+        (candidate) =>
+          candidate.component === line.component &&
+          candidate.rate.toString() === line.rate.toString(),
+      );
+      if (existing) existing.amount = existing.amount.add(line.amount);
+      else current.taxLines.push({ ...line });
+    }
+  }
+  return [...byIdentity.values()];
 }
 
 function bucketsOf(rows: GstRegisterRow[]): GstTaxBucket[] {

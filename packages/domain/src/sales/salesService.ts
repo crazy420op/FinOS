@@ -614,7 +614,10 @@ export class SalesService {
   }
 
   private primaryLocationId(businessId: string): string {
-    const location = this.store.listLocations(businessId).find((l) => l.active);
+    const location =
+      this.store.getDefaultLocation(businessId) ??
+      this.store.listLocations(businessId).find((l) => l.active && l.isDefault) ??
+      this.store.listLocations(businessId).find((l) => l.active);
     if (!location) throw domainError("NOT_FOUND", "No active stock location");
     return location.id;
   }

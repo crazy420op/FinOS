@@ -15,7 +15,7 @@ export function LoginForm() {
       const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) { setError(body.error?.message ?? "Unable to sign in"); return; }
-      router.replace("/"); router.refresh();
+      router.replace("/");
     } catch { setError("Unable to reach the server"); }
     finally { setBusy(false); }
   }
