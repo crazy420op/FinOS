@@ -21,7 +21,11 @@ describe.skipIf(!url)("durable delivery on isolated PostgreSQL", () => {
   beforeAll(async () => {
     execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], { env: { ...process.env, FINOS_DATABASE_URL: url! }, timeout: 45000 });
     admin = new Db({ connectionString: url! });
-    const runtimeUrl = new URL(url!); runtimeUrl.username = "finos_app"; runtimeUrl.password = "";
+    // The disposable database uses password authentication in CI. Keep the
+    // non-owner role so these tests still exercise real tenant isolation.
+    const runtimePassword = randomUUID();
+    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
+    const runtimeUrl = new URL(url!); runtimeUrl.username = "finos_app"; runtimeUrl.password = runtimePassword;
     runtime = new Db({ connectionString: runtimeUrl.toString() });
     repo = new OutboxDeliveryRepo(runtime);
   }, 60000);

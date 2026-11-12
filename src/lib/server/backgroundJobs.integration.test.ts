@@ -27,7 +27,11 @@ describe.skipIf(!testUrl)("real background jobs on disposable PostgreSQL", () =>
     const env = { ...process.env, FINOS_DATABASE_URL: testUrl!, FINOS_AUTH_DATABASE_URL: testUrl! };
     for (const file of ["migrate.mjs", "seed.mjs"]) execFileSync(process.execPath, [fileURLToPath(new URL(`../../../scripts/${file}`, import.meta.url))], { env, timeout: 60000 });
     admin = new Db({ connectionString: testUrl! });
-    const runtimeUrl = new URL(testUrl!); runtimeUrl.username = "finos_app"; runtimeUrl.password = "";
+    // Provision a temporary password for the non-owner role on the disposable
+    // test database; CI requires password authentication.
+    const runtimePassword = randomUUID();
+    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
+    const runtimeUrl = new URL(testUrl!); runtimeUrl.username = "finos_app"; runtimeUrl.password = runtimePassword;
     runtime = new Db({ connectionString: runtimeUrl.toString() });
     repo = new OutboxDeliveryRepo(runtime, { eventTypes: ["worker.invoice.pdf"] });
     businessId = (await admin.pool.query("SELECT id FROM finos.businesses WHERE name='Anand Traders'")).rows[0].id;
