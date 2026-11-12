@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { apiError, apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
-import { expectedVersion, jsonBody, money, requiredString } from "@/lib/server/commands";
+import { InputError, expectedVersion, jsonBody, money, requiredString } from "@/lib/server/commands";
 import { jsonSafe } from "@/lib/server/commands";
 import { loadWorkspace, runCommand } from "@/lib/server/workspace";
 import { parseBankStatementCSV } from "@/lib/payments";
@@ -16,9 +16,9 @@ export async function POST(request: Request) {
     const csv = typeof body.csv === "string" ? body.csv : undefined;
     if (csv && Buffer.byteLength(csv, "utf8") > MAX_CSV_BYTES) return setCors(apiError(413, "PAYLOAD_TOO_LARGE", "Statement CSV exceeds the 5 MB cap; split the export into smaller statements."));
     const format = body.bankFormat;
-    if (csv && !["hdfc", "icici", "sbi", "axis"].includes(String(format))) throw new Error("bankFormat must be hdfc, icici, sbi, or axis");
+    if (csv && !["hdfc", "icici", "sbi", "axis"].includes(String(format))) throw new InputError("bankFormat must be hdfc, icici, sbi, or axis");
     const rows = csv ? parseBankStatementCSV(csv, format as "hdfc" | "icici" | "sbi" | "axis").map((row) => ({ valueDate: row.date, reference: row.reference || row.description, amount: ((row.credit - row.debit) / 100).toFixed(2), balance: (row.balance / 100).toFixed(2) })) : body.rows;
-    if (!Array.isArray(rows) || !rows.length) throw new Error("Statement must contain at least one valid row");
+    if (!Array.isArray(rows) || !rows.length) throw new InputError("Statement must contain at least one valid row");
     if (rows.length > MAX_STATEMENT_ROWS) return setCors(apiError(413, "PAYLOAD_TOO_LARGE", `Statement exceeds the ${MAX_STATEMENT_ROWS}-row cap; split the import into smaller statements.`));
     const raw = csv ?? JSON.stringify(rows);
     const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => ({ imported: workspace.services.banking.importStatement({ businessId, bankAccountId: requiredString(body, "bankAccountId"), parserVersion: csv ? `finos-csv-${format}-v1` : "finos-json-v1", contentHash: createHash("sha256").update(raw).digest("hex"), rows: rows.map((row) => { const r = row as Record<string, unknown>; return { valueDate: requiredString(r, "valueDate"), reference: requiredString(r, "reference"), amount: money(r.amount), balance: r.balance === undefined ? undefined : money(r.balance) }; }) }) }));

@@ -9,9 +9,13 @@ Axis).
 
 The system is a modular monolith: one TypeScript domain codebase and one
 PostgreSQL database. The Next.js web/API layer (in `src/`) and the background
-worker (`apps/worker`) deploy separately from the same codebase. Financial
-posting is synchronous and transactional; PDF creation, imports, notifications
-and provider polling run as background jobs. Rationale and consequences are
+worker are intended to deploy separately from the same codebase. Financial
+posting is synchronous and transactional. Invoice PDFs can be rendered by the
+authenticated endpoint or queued with the durable consumer. The consumer also
+handles reminder dispatch and GST preparation snapshots, using PostgreSQL leases,
+retry state and private artifacts. Imports remain synchronous API commands;
+provider polling is not implemented. `apps/worker/src/index.ts` is a separate
+log-only demonstration that refuses production use. Rationale and consequences are
 recorded in [docs/decisions/0001-architecture.md](docs/decisions/0001-architecture.md).
 
 ## Architecture
@@ -24,7 +28,7 @@ npm workspaces:
 | `packages/contracts` (`@finos/contracts`) | Shared contracts between the domain engine and the HTTP API. |
 | `packages/database` (`@finos/database`) | PostgreSQL workspace repository used by the app and scripts. |
 | `packages/integrations` (`@finos/integrations`) | Tally XML import, bank/settlement CSV parsers, HMAC webhook verification. |
-| `apps/worker` (`@finos/worker`) | Background job worker. |
+| `apps/worker` (`@finos/worker`) | Durable PostgreSQL consumer for PDF, reminder and GST preparation jobs; separate production-blocked in-memory demo. |
 | `src/` | Next.js 16 application: UI modules and HTTP API under `/api/v1`. |
 
 **Persistence model.** Every domain mutation is appended to a synchronous
@@ -96,6 +100,10 @@ PostgreSQL 16 service container.
 
 ## Documentation
 
+- [docs/background-jobs.md](docs/background-jobs.md) — worker configuration,
+  job permissions, recovery semantics and verification limits.
+- [docs/open-decision-routing.md](docs/open-decision-routing.md) — optional
+  offline development model for advisory skill/model routing; no API key required.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — local setup, deployment checks,
   backup and disaster-recovery procedures with RPO/RTO targets and drill
   evidence.

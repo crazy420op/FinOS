@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { accountBalance } from "@/lib/store";
-import { formatINR, formatINRShort, formatDate } from "@/lib/money";
+import { usePeriodOptions, periodLabel, type PeriodOption } from "@/lib/client/reports";
+import { capture } from "@/lib/client/capture";
+import { csrfToken } from "@/lib/client/csrf";
+import { readApiResponse } from "@/lib/client/apiResponse";
+import { toast } from "sonner";
+import { formatINRShort } from "@/lib/money";
 import {
   Select,
   SelectContent,
@@ -23,8 +28,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Bell, Menu, Search, ChevronDown, Building2, Globe, Command as CommandIcon, Sparkles } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Menu, Search, ChevronDown, Building2, Globe, Command as CommandIcon, Sparkles, Plus } from "lucide-react";
 import { useLocale } from "@/lib/useLocale";
 import { LOCALES, type Locale } from "@/lib/i18n";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -36,13 +40,25 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
     void fetch("/api/auth/session", { cache: "no-store" }).then((response) => response.ok ? response.json() : null)
       .then((body) => setSession(body?.data ?? null)).catch(() => setSession(null));
   }, []);
-  const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); };
+  const signOut = async () => {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST", headers: { "x-csrf-token": csrfToken() } });
+      await readApiResponse(response);
+      router.replace("/login");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to sign out. Try again."); }
+  };
   const business = useStore((s) => s.business);
   const accounts = useStore((s) => s.accounts);
   const journals = useStore((s) => s.journals);
   const setPeriod = useStore((s) => s.setPeriod);
+  const setModule = useStore((s) => s.setModule);
   const selectedPeriod = useStore((s) => s.selectedPeriod);
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, t } = useLocale();
+
+  // Period options come from GET /api/v1/periods. The hook keeps the selected
+  // period in the list (derived fallback) and surfaces load errors so the
+  // selector stays usable even when the API is unreachable.
+  const { options: periodOptions, error: periodError } = usePeriodOptions(selectedPeriod);
 
   const bank = accountBalance(accounts, journals, "1100");
   const cash = accountBalance(accounts, journals, "1000");
@@ -55,30 +71,45 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
     // hydrates, which triggers a false-positive hydration mismatch warning.
     <header
       suppressHydrationWarning
-      className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-4"
     >
       <button
         onClick={onMenuClick}
-        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+        className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
         aria-label="Toggle menu"
       >
         <Menu className="h-5 w-5" />
       </button>
 
+      {/* Fast capture: opens the module, then bumps its create-dialog trigger */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1 px-2 sm:gap-1.5" aria-label="New record">
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">New</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-48">
+          <DropdownMenuItem onClick={() => capture("newInvoice")}>New invoice</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => capture("newBill")}>New bill</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => capture("newReceipt")}>Record receipt</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
       {/* Workspace switcher */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="h-9 gap-2 px-2 font-medium">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <Button variant="ghost" className="h-9 shrink-0 gap-2 px-2 font-medium" aria-label={`Workspace: ${business.name}`}>
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <Building2 className="h-4 w-4" />
             </div>
-            <div className="hidden text-left sm:block">
-              <p className="text-sm leading-tight">{business.name}</p>
+            <div className="hidden min-w-0 text-left sm:block">
+              <p className="max-w-40 truncate text-sm leading-tight">{business.name}</p>
               <p className="text-[10px] text-muted-foreground leading-tight">
                 GSTIN {business.gstin}
               </p>
             </div>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="hidden h-4 w-4 text-muted-foreground sm:inline" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-72">
@@ -100,7 +131,7 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
       </DropdownMenu>
 
       {/* Quick balances */}
-      <div className="hidden items-center gap-1.5 md:flex">
+      <div className="order-last hidden basis-full flex-wrap items-center gap-1.5 md:flex 2xl:order-none 2xl:basis-auto">
         <BalanceChip label="Bank" value={bank} tone="info" />
         <BalanceChip label="Cash" value={cash} tone="success" />
         <BalanceChip label="Receivables" value={receivables} tone="warning" />
@@ -108,13 +139,16 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
       </div>
 
       {/* Search — opens command palette */}
+      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 xl:hidden" onClick={onOpenPalette} aria-label="Search or run a command">
+        <Search className="h-4 w-4" />
+      </Button>
       <button
         onClick={onOpenPalette}
-        className="relative ml-auto hidden max-w-xs flex-1 md:block"
+        className="relative ml-auto hidden min-w-28 max-w-xs flex-1 xl:block"
       >
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <div className="flex h-9 items-center rounded-md border border-input bg-background pl-8 pr-2 text-sm text-muted-foreground hover:bg-muted/40">
-          <span className="flex-1 text-left">Search or run a command…</span>
+          <span className="min-w-0 flex-1 truncate text-left">Search or run a command…</span>
           <kbd className="ml-2 hidden items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground sm:flex">
             <CommandIcon className="h-2.5 w-2.5" />K
           </kbd>
@@ -124,7 +158,7 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
       {/* Language switcher */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Switch language">
+          <Button variant="ghost" size="icon" className="ml-auto h-9 w-9 shrink-0" aria-label="Switch language">
             <Globe className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -146,35 +180,41 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
 
       <ThemeToggle />
 
-      <Button variant="outline" size="sm" className="hidden gap-1.5 sm:flex" onClick={onOpenCopilot}>
+      {onOpenCopilot && <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenCopilot} aria-label="AI assistant" data-assistant-launcher>
         <Sparkles className="h-4 w-4 text-primary" />
-        Ask AI
-      </Button>
+        <span className="hidden sm:inline">{t("ai.assistant")}</span>
+      </Button>}
 
-      {/* Period selector */}
-      <Select value={selectedPeriod} onValueChange={setPeriod}>
-        <SelectTrigger className="h-9 w-[150px] text-sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={new Date().toISOString().slice(0, 7)}>{new Date().toLocaleString("en-IN", { month: "long", year: "numeric" })}</SelectItem>
-          {selectedPeriod !== new Date().toISOString().slice(0, 7) && !["2026-09", "2026-08", "2026-07"].includes(selectedPeriod) && <SelectItem value={selectedPeriod}>{selectedPeriod}</SelectItem>}
-          <SelectItem value="2026-09">September 2026</SelectItem>
-          <SelectItem value="2026-08">August 2026</SelectItem>
-          <SelectItem value="2026-07">July 2026</SelectItem>
-        </SelectContent>
-      </Select>
-
-      {/* Notifications */}
-      <Button variant="ghost" size="icon" className="h-9 w-9 relative">
-        <Bell className="h-4 w-4" />
-        <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
-      </Button>
+      {/* Period selector — options from GET /api/v1/periods */}
+      <div className="relative shrink-0">
+        <Select value={selectedPeriod} onValueChange={setPeriod}>
+          <SelectTrigger
+            className={`h-9 w-[104px] text-sm sm:w-[150px] xl:w-[190px] ${periodError ? "border-destructive/50" : ""}`}
+            title={periodError ?? undefined}
+            aria-label="Accounting period"
+            aria-describedby={periodError ? "period-load-error" : undefined}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {periodOptions.map((option) => (
+              <SelectItem key={option.periodKey} value={option.periodKey}>
+                {periodOptionLabel(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {periodError && (
+          <>
+            <span id="period-load-error" role="status" className="sr-only">Period list unavailable: {periodError}. The selected period is still available.</span>
+          </>
+        )}
+      </div>
 
       {/* User */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex items-center gap-2 rounded-md p-1 hover:bg-muted">
+          <button aria-label="Account menu" className="flex shrink-0 items-center gap-2 rounded-md p-1 hover:bg-muted">
             <Avatar className="h-8 w-8">
               <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                 {session?.user.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() ?? "U"}
@@ -194,16 +234,21 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem>Profile & preferences</DropdownMenuItem>
-          <DropdownMenuItem>Workspace settings</DropdownMenuItem>
-          <DropdownMenuItem>Members & permissions</DropdownMenuItem>
-          <DropdownMenuItem>Audit log</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setModule("settings")}>Workspace settings</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setModule("operations")}>Audit log</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem className="text-destructive" onClick={signOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
   );
+}
+
+/** Show the shared period label and any server-confirmed closed status. */
+function periodOptionLabel(option: PeriodOption): string {
+  const name = periodLabel(option.periodKey);
+  if (option.status === "CLOSED") return `${name} (closed)`;
+  return name;
 }
 
 function BalanceChip({

@@ -905,6 +905,13 @@ export class WorkspaceRepo {
   /** Persist a command's changes atomically, guarded by the business version. */
   async persist(businessId: string, expectedVersion: bigint, changes: StoreChange[]): Promise<bigint> {
     return this.db.withBusiness(businessId, async (client) => {
+      // FOR UPDATE cannot lock an absent row. Ensure first writers contend on
+      // the unique business key before checking their expected version.
+      await client.query(
+        `INSERT INTO finos.business_state (business_id, version, updated_at) VALUES ($1, 0, now())
+         ON CONFLICT (business_id) DO NOTHING`,
+        [businessId],
+      );
       const vres = await client.query(
         `SELECT version FROM finos.business_state WHERE business_id = $1 FOR UPDATE`,
         [businessId],

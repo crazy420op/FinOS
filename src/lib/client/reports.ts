@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatINR } from "@/lib/money";
+import { readApiResponse } from "./apiResponse";
 
 /**
  * Client access layer for the server ReportService at GET /api/v1/reports/<key>.
@@ -244,9 +245,7 @@ function mergePeriodOptions(rows: WirePeriod[], fallback: string): PeriodOption[
 
 export async function readApi<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: "no-store" });
-  const body = (await response.json()) as { data?: T; error?: { message?: string } };
-  if (!response.ok) throw new Error(body?.error?.message ?? `Request failed (${response.status})`);
-  return body.data as T;
+  return (await readApiResponse<T>(response)).data;
 }
 
 export function usePeriodOptions(defaultPeriod: string): {

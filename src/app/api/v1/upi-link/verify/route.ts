@@ -8,13 +8,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
+import { jsonBody, optionalString } from "@/lib/server/commands";
 
 export async function POST(req: NextRequest) {
   try {
   const { businessId, business } = await requireApiOrSession(req, "collect.view");
   if (process.env.NODE_ENV === "production") return apiError(501, "PAYMENT_PROVIDER_NOT_CONFIGURED", "Gateway payment verification is not configured for this deployment.");
-  const body = await req.json().catch(() => ({}));
-  const txnRef: string | undefined = body.txnRef;
+  const body = await jsonBody(req);
+  const txnRef = optionalString(body, "txnRef");
   if (!txnRef) {
     return apiError(400, "bad_request", "Body must be { txnRef, receiptId?, amountPaise? }");
   }

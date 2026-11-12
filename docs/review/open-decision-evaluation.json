@@ -1,0 +1,1711 @@
+{
+  "scope": "Small authored engineering routing smoke set; not an independent benchmark.",
+  "cases": 14,
+  "in_scope": 12,
+  "reranker_top1_correct": 12,
+  "recommendations": 3,
+  "correct_recommendations": 3,
+  "out_of_scope_abstentions": 2,
+  "rows": [
+    {
+      "task": "Fix a React button overflowing at 320 pixels.",
+      "expected": "frontend-ui-engineering",
+      "selected": null,
+      "reason": "option_order_disagreement",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -2.31411
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.19656
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.30186
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.33653
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.34488
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.36212
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "candidate_0": 0.3073,
+            "candidate_1": 0.2203,
+            "candidate_2": 0.1229,
+            "none": 0.3495
+          },
+          "confidence": 0.0471,
+          "answer_confidence": 0.3495,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.213,
+            "candidate_2": 0.0945,
+            "candidate_1": 0.191,
+            "candidate_0": 0.5015
+          },
+          "confidence": 0.1238,
+          "answer_confidence": 0.5015,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_1": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_2": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1936,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Make the navigation drawer keyboard accessible.",
+      "expected": "frontend-ui-engineering",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -6.85605
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.26579
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.32049
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.33434
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.3612
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.38301
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.5785,
+            "candidate_1": 0.1577,
+            "candidate_2": 0.1106,
+            "none": 0.1532
+          },
+          "confidence": 0.1785,
+          "answer_confidence": 0.5785,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1284,
+            "candidate_2": 0.1996,
+            "candidate_1": 0.263,
+            "candidate_0": 0.409
+          },
+          "confidence": 0.0607,
+          "answer_confidence": 0.409,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_1": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_2": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1726,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Audit SQL tenant isolation and CSRF authentication.",
+      "expected": "security-and-hardening",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": 6.77166
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.15984
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.19336
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.20102
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.24988
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.31789
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.5789,
+            "candidate_1": 0.0785,
+            "candidate_2": 0.0956,
+            "none": 0.247
+          },
+          "confidence": 0.2166,
+          "answer_confidence": 0.5789,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1659,
+            "candidate_2": 0.1162,
+            "candidate_1": 0.1244,
+            "candidate_0": 0.5936
+          },
+          "confidence": 0.1943,
+          "answer_confidence": 0.5936,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Security audits, authentication, CSRF, request limits, SQL injection and tenant isolation.",
+        "candidate_1": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1851,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Investigate a cross tenant data leak in database queries.",
+      "expected": "security-and-hardening",
+      "selected": null,
+      "reason": "option_order_disagreement",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -5.5952
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -10.58333
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.33385
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.34388
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.34651
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.39127
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_1",
+          "probabilities": {
+            "candidate_0": 0.2216,
+            "candidate_1": 0.3275,
+            "candidate_2": 0.2702,
+            "none": 0.1807
+          },
+          "confidence": 0.0174,
+          "answer_confidence": 0.3275,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.2947,
+            "candidate_2": 0.1738,
+            "candidate_1": 0.272,
+            "candidate_0": 0.2595
+          },
+          "confidence": 0.0129,
+          "answer_confidence": 0.2947,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Security audits, authentication, CSRF, request limits, SQL injection and tenant isolation.",
+        "candidate_1": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1934,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Simplify duplicated pure helper functions without changing behavior.",
+      "expected": "code-simplification",
+      "selected": "code-simplification",
+      "reason": "advisory_recommendation",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "code-simplification",
+          "relevance_logit": 0.63098
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.2717
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.27479
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.28474
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.33486
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.39532
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.8659,
+            "candidate_1": 0.0345,
+            "candidate_2": 0.0337,
+            "none": 0.0658
+          },
+          "confidence": 0.6146,
+          "answer_confidence": 0.8659,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1189,
+            "candidate_2": 0.0491,
+            "candidate_1": 0.0974,
+            "candidate_0": 0.7347
+          },
+          "confidence": 0.3837,
+          "answer_confidence": 0.7347,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_1": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_2": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1821,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Refactor a repetitive mapper to make it easier to maintain.",
+      "expected": "code-simplification",
+      "selected": "code-simplification",
+      "reason": "advisory_recommendation",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "code-simplification",
+          "relevance_logit": -4.56691
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.26726
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.29738
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.29802
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.39285
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.44887
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.7257,
+            "candidate_1": 0.0639,
+            "candidate_2": 0.1251,
+            "none": 0.0852
+          },
+          "confidence": 0.3664,
+          "answer_confidence": 0.7257,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.133,
+            "candidate_2": 0.1706,
+            "candidate_1": 0.0856,
+            "candidate_0": 0.6108
+          },
+          "confidence": 0.2198,
+          "answer_confidence": 0.6108,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_1": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_2": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1929,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Find the root cause of a failing test and reproduce the crash.",
+      "expected": "debugging-and-error-recovery",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": 4.63047
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.3647
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.3658
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.38154
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.39576
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.41378
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.7483,
+            "candidate_1": 0.0622,
+            "candidate_2": 0.0759,
+            "none": 0.1137
+          },
+          "confidence": 0.3995,
+          "answer_confidence": 0.7483,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1945,
+            "candidate_2": 0.1631,
+            "candidate_1": 0.1105,
+            "candidate_0": 0.5319
+          },
+          "confidence": 0.1392,
+          "answer_confidence": 0.5319,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_1": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_2": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1903,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Diagnose this exception stack trace and recover from the timeout.",
+      "expected": "debugging-and-error-recovery",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": 2.98086
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.24209
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.2931
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.35939
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.38615
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.40715
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.5912,
+            "candidate_1": 0.1633,
+            "candidate_2": 0.1011,
+            "none": 0.1443
+          },
+          "confidence": 0.1937,
+          "answer_confidence": 0.5912,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1897,
+            "candidate_2": 0.1536,
+            "candidate_1": 0.264,
+            "candidate_0": 0.3927
+          },
+          "confidence": 0.0466,
+          "answer_confidence": 0.3927,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_1": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_2": "Security audits, authentication, CSRF, request limits, SQL injection and tenant isolation.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1902,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Design a paginated REST endpoint with a versioned response contract.",
+      "expected": "api-and-interface-design",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": 3.77484
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.38849
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.43399
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.43985
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.44066
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.44885
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.7444,
+            "candidate_1": 0.0497,
+            "candidate_2": 0.1121,
+            "none": 0.0938
+          },
+          "confidence": 0.3968,
+          "answer_confidence": 0.7444,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1044,
+            "candidate_2": 0.1772,
+            "candidate_1": 0.1292,
+            "candidate_0": 0.5891
+          },
+          "confidence": 0.193,
+          "answer_confidence": 0.5891,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "candidate_1": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1835,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Define a stable typed interface between two public modules.",
+      "expected": "api-and-interface-design",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -1.57004
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.29778
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.29981
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.36657
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.41232
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.42111
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.4134,
+            "candidate_1": 0.1018,
+            "candidate_2": 0.33,
+            "none": 0.1548
+          },
+          "confidence": 0.0965,
+          "answer_confidence": 0.4134,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1215,
+            "candidate_2": 0.2666,
+            "candidate_1": 0.1478,
+            "candidate_0": 0.4641
+          },
+          "confidence": 0.1002,
+          "answer_confidence": 0.4641,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "candidate_1": "Responsive React UI layouts, CSS, keyboard accessibility and mobile overflow.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1781,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Write an ADR explaining why we chose PostgreSQL over SQLite.",
+      "expected": "documentation-and-adrs",
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -9.29305
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -10.06774
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -10.78729
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.05433
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.10684
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.15953
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.5146,
+            "candidate_1": 0.1506,
+            "candidate_2": 0.1741,
+            "none": 0.1607
+          },
+          "confidence": 0.1162,
+          "answer_confidence": 0.5146,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.1863,
+            "candidate_2": 0.1983,
+            "candidate_1": 0.1623,
+            "candidate_0": 0.4531
+          },
+          "confidence": 0.0711,
+          "answer_confidence": 0.4531,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Document architecture decisions, tradeoffs, rationale and ADRs.",
+        "candidate_1": "Security audits, authentication, CSRF, request limits, SQL injection and tenant isolation.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1861,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Document the architecture tradeoffs and decision rationale.",
+      "expected": "documentation-and-adrs",
+      "selected": "documentation-and-adrs",
+      "reason": "advisory_recommendation",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": 7.88477
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.26773
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.33866
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.39072
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.4052
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.44234
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.612,
+            "candidate_1": 0.1215,
+            "candidate_2": 0.1159,
+            "none": 0.1506
+          },
+          "confidence": 0.2126,
+          "answer_confidence": 0.612,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.0527,
+            "candidate_2": 0.0615,
+            "candidate_1": 0.0837,
+            "candidate_0": 0.8021
+          },
+          "confidence": 0.4871,
+          "answer_confidence": 0.8021,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Document architecture decisions, tradeoffs, rationale and ADRs.",
+        "candidate_1": "Design stable REST APIs, typed interfaces, pagination and versioned contracts.",
+        "candidate_2": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1741,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Bake chocolate cookies in a kitchen.",
+      "expected": null,
+      "selected": null,
+      "reason": "insufficient_evidence",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.07195
+        },
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -11.13358
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.17023
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.17411
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.20717
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.21526
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "candidate_0": 0.333,
+            "candidate_1": 0.1416,
+            "candidate_2": 0.2108,
+            "none": 0.3146
+          },
+          "confidence": 0.037,
+          "answer_confidence": 0.333,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "candidate_0",
+          "probabilities": {
+            "none": 0.3006,
+            "candidate_2": 0.1607,
+            "candidate_1": 0.1182,
+            "candidate_0": 0.4205
+          },
+          "confidence": 0.0826,
+          "answer_confidence": 0.4205,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_1": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_2": "Security audits, authentication, CSRF, request limits, SQL injection and tenant isolation.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1974,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    },
+    {
+      "task": "Choose something; no task or evidence is available.",
+      "expected": null,
+      "selected": null,
+      "reason": "no_suitable_candidate",
+      "advisory_only": true,
+      "ranking": [
+        {
+          "id": "debugging-and-error-recovery",
+          "relevance_logit": -10.68686
+        },
+        {
+          "id": "code-simplification",
+          "relevance_logit": -11.06722
+        },
+        {
+          "id": "documentation-and-adrs",
+          "relevance_logit": -11.11904
+        },
+        {
+          "id": "security-and-hardening",
+          "relevance_logit": -11.14525
+        },
+        {
+          "id": "api-and-interface-design",
+          "relevance_logit": -11.35444
+        },
+        {
+          "id": "frontend-ui-engineering",
+          "relevance_logit": -11.38786
+        }
+      ],
+      "evaluated_candidates": 6,
+      "decision_answers": [
+        {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "candidate_0": 0.0919,
+            "candidate_1": 0.2321,
+            "candidate_2": 0.1218,
+            "none": 0.5542
+          },
+          "confidence": 0.1763,
+          "answer_confidence": 0.5542,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        {
+          "type": "choice",
+          "choice": "none",
+          "probabilities": {
+            "none": 0.7857,
+            "candidate_2": 0.0481,
+            "candidate_1": 0.1049,
+            "candidate_0": 0.0613
+          },
+          "confidence": 0.464,
+          "answer_confidence": 0.7857,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      ],
+      "decision_descriptions": {
+        "candidate_0": "Reproduce failures, diagnose stack traces, find root causes and recover from errors.",
+        "candidate_1": "Simplify repetitive code, deduplicate helpers and preserve existing behavior.",
+        "candidate_2": "Document architecture decisions, tradeoffs, rationale and ADRs.",
+        "none": "None of these descriptions fits this task, or evidence is insufficient."
+      },
+      "oversized_shortlist": [],
+      "latency_ms": 1839,
+      "provenance": {
+        "decision": {
+          "model": "convaiinnovations/laya",
+          "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+          "files": [
+            "README.md",
+            "encoder/config.json",
+            "model.safetensors",
+            "rl_agent_config.json",
+            "tokenizer/tokenizer.json",
+            "tokenizer/tokenizer_config.json"
+          ],
+          "sha256": {
+            "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+            "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+            "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+            "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+            "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+            "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+          },
+          "device": "cpu"
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "files": [
+            "README.md",
+            "config.json",
+            "model.safetensors",
+            "special_tokens_map.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.txt"
+          ],
+          "sha256": {
+            "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+            "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+            "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+            "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+            "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+            "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+          },
+          "device": "cpu"
+        }
+      },
+      "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+    }
+  ],
+  "runtime": {
+    "laya": "0.3.20",
+    "torch": "2.15.0+cpu",
+    "transformers": "5.22.2",
+    "huggingface-hub": "2.4.0"
+  }
+}

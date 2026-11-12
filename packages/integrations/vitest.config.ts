@@ -4,6 +4,6 @@ import { defineConfig } from "vitest/config";
 // not walk up into the Next.js app's postcss.config.mjs (Tailwind v4's plugin is
 // not a vite-loadable PostCSS plugin), so the postcss config is inlined empty.
 export default defineConfig({
-  test: { environment: "node" },
+  test: { environment: "node", include: ["src/**/*.test.ts", "test/**/*.test.ts"] },
   css: { postcss: { plugins: [] } },
 });

@@ -8,12 +8,19 @@
   ],
   "scripts": {
     "dev": "next dev -p 3000",
-    "predev": "npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations",
+    "predev": "npm run build:packages",
     "build": "next build && node scripts/postbuild.mjs",
-    "prebuild": "npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations",
+    "prebuild": "npm run build:packages",
     "start": "node .next/standalone/server.js",
     "lint": "eslint .",
     "test:server": "vitest run",
+    "test:ui": "playwright test",
+    "build:packages": "npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker",
+    "typecheck": "tsc --noEmit",
+    "typecheck:packages": "npm run typecheck -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker",
+    "test:packages": "npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations",
+    "test:tooling": "node --test scripts/agent-tools.test.mjs",
+    "verify": "node scripts/verify.mjs",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:smoke": "node --env-file=.env scripts/smoke-http.mjs",
@@ -90,6 +97,7 @@
     "zustand": "^5.0.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4",
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.11.10",
@@ -102,5 +110,10 @@
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.1"
+    }
   }
 }

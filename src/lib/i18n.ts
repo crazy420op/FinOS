@@ -14,6 +14,8 @@ export const LOCALES: { code: Locale; label: string; native: string }[] = [
 type Dict = Record<string, string>;
 
 const en: Dict = {
+  "ai.assistant": "AI assistant",
+  "ai.workspace": "AI workspace",
   "app.name": "finOS",
   "app.tagline": "Books, payments & stock in one ledger",
 

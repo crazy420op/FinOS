@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
-import { postCommand } from "@/lib/commandClient";
+import { csrfToken, postCommand } from "@/lib/commandClient";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
@@ -38,11 +38,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Search, Wallet, ArrowDownRight, ArrowUpRight, Landmark, Clock, MessageCircle, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { queueReminderJob, useSessionPermissions } from "@/lib/client/backgroundJobs";
+import { useBackgroundJob } from "@/hooks/useBackgroundJob";
+import { BackgroundJobStatus } from "@/components/BackgroundJobStatus";
 
 export function Collections() {
   const state = useStore();
   const verifyReceipt = useStore((s) => s.verifyReceipt);
   const { toast } = useToast();
+  const { hasPermission, loading: permissionsLoading } = useSessionPermissions();
+  const canRecordReminder = hasPermission("collect.record");
+  const canCreateReceipt = hasPermission("collect.record");
+  const reminderJob = useBackgroundJob({ kind: "REMINDER" });
   const [remindingId, setRemindingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -52,30 +59,21 @@ export function Collections() {
   // Open the create dialog when the command palette / keyboard chord asks.
   useTriggerDialog("newReceipt", useCallback(() => setShowCreate(true), []));
 
-  const handleRemind = async (invoiceId: string) => {
+  const handleQueueReminder = async (invoiceId: string, channel: "WHATSAPP" | "SMS" = "WHATSAPP") => {
     setRemindingId(invoiceId);
     try {
-      const res = await fetch("/api/v1/reminders/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
-        body: JSON.stringify({ invoiceId, channel: "whatsapp" }),
+      const res = await queueReminderJob(invoiceId, channel);
+      reminderJob.startTracking(res.jobId);
+      toast({
+        title: "Reminder queued",
+        description: "Awaiting processing. Check the status here; no message delivery is confirmed yet.",
       });
-      const json = await res.json();
-      if (json.data?.ok && json.data.waLink) {
-        window.open(json.data.waLink, "_blank");
-        toast({
-          title: "WhatsApp reminder ready",
-          description: `Message for ${json.data.invoice} opened — press send in WhatsApp`,
-        });
-      } else {
-        toast({
-          title: "Could not build reminder",
-          description: json.error?.message ?? "Unknown error",
-          variant: "destructive",
-        });
-      }
     } catch (e) {
-      toast({ title: "Reminder request failed", description: String(e), variant: "destructive" });
+      toast({
+        title: "Could not queue reminder",
+        description: e instanceof Error ? e.message : "Failed to queue reminder job",
+        variant: "destructive",
+      });
     } finally {
       setRemindingId(null);
     }
@@ -87,7 +85,7 @@ export function Collections() {
       const txnRef = receipt?.providerRef ?? receipt?.number ?? receiptId;
       const res = await fetch("/api/v1/upi-link/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken() },
         body: JSON.stringify({ txnRef, receiptId }),
       });
       const json = await res.json();
@@ -102,7 +100,7 @@ export function Collections() {
       } else {
         toast({
           title: "Verification failed",
-          description: json.data?.reason ?? "Unknown error",
+          description: json.error?.message ?? json.data?.reason ?? "Unknown error",
           variant: "destructive",
         });
       }
@@ -134,7 +132,7 @@ export function Collections() {
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
   const netCash = totalCollected - totalPaid;
 
-  const outstandingInvoices = state.invoices.filter((i) => invoiceOutstanding(i) > 0);
+  const outstandingInvoices = state.invoices.filter((i) => i.status === "posted" && invoiceOutstanding(i) > 0);
   const outstandingBills = state.bills.filter((b) => Math.max(0, b.total - b.allocated - (b.returned ?? 0)) > 0);
 
   return (
@@ -146,17 +144,37 @@ export function Collections() {
             Receive from customers and pay suppliers. Verified receipts are allocated once; ambiguous amounts go to review.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
           <Button variant="outline" onClick={() => setShowPayment(true)}>
             <ArrowUpRight className="h-4 w-4" />
             Pay supplier
           </Button>
-          <Button onClick={() => setShowCreate(true)}>
-            <Plus className="h-4 w-4" />
-            Record receipt
-          </Button>
+          {permissionsLoading ? (
+            <span className="text-xs text-muted-foreground self-center">Checking role…</span>
+          ) : canCreateReceipt ? (
+            <Button onClick={() => setShowCreate(true)}>
+              <Plus className="h-4 w-4" />
+              Record receipt
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground self-center italic">
+              Ask an owner, accountant or staff member to record a receipt.
+            </span>
+          )}
         </div>
       </div>
+
+      {reminderJob.jobId && (
+        <BackgroundJobStatus
+          job={reminderJob.job}
+          jobId={reminderJob.jobId}
+          isPolling={reminderJob.isPolling}
+          timedOut={reminderJob.timedOut}
+          error={reminderJob.error}
+          onRefresh={() => void reminderJob.manualRefresh()}
+          onDismiss={reminderJob.dismiss}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
@@ -270,17 +288,25 @@ export function Collections() {
                               {formatINR(invoiceOutstanding(inv))}
                             </TableCell>
                             <TableCell className="text-right">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 gap-1 text-xs text-success hover:text-success"
-                                disabled={remindingId === inv.id || !party?.phone}
-                                title={party?.phone ? `Send WhatsApp reminder to ${party.name}` : "Party has no phone number"}
-                                onClick={() => handleRemind(inv.id)}
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                                {remindingId === inv.id ? "Opening…" : "WhatsApp"}
-                              </Button>
+                              {permissionsLoading ? (
+                                <span className="text-[11px] text-muted-foreground">…</span>
+                              ) : canRecordReminder ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 gap-1 text-xs text-foreground hover:text-foreground"
+                                  disabled={remindingId === inv.id || !party?.phone}
+                                  title={party?.phone ? `Queue reminder job for ${party.name}` : "Party has no phone number"}
+                                  onClick={() => void handleQueueReminder(inv.id, "WHATSAPP")}
+                                >
+                                  <Clock className="h-3.5 w-3.5" />
+                                  {remindingId === inv.id ? "Queuing…" : "Queue reminder"}
+                                </Button>
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground italic" title="Reminders require collect.record role">
+                                  Read-only
+                                </span>
+                              )}
                             </TableCell>
                           </TableRow>
                         );

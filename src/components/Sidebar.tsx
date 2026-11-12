@@ -16,9 +16,11 @@ import {
   ShieldCheck,
   Settings,
   Code2,
+  Sparkles,
 } from "lucide-react";
 import type { ModuleKey } from "@/lib/types";
 import { useLocale } from "@/lib/useLocale";
+import { periodLabel } from "@/lib/client/reports";
 
 const NAV: {
   group: string; // i18n key suffix
@@ -58,46 +60,54 @@ const NAV: {
   },
 ];
 
-export function Sidebar({ onClose }: { onClose?: () => void }) {
+export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: { onClose?: () => void; onOpenAssistant?: () => void; assistantActive?: boolean }) {
   const active = useStore((s) => s.activeModule);
   const setModule = useStore((s) => s.setModule);
+  const selectedPeriod = useStore((s) => s.selectedPeriod);
+  const business = useStore((s) => s.business);
   const { t } = useLocale();
 
   return (
     <aside className="flex h-full w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-2 px-4 py-4">
+      <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-5">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-sm font-bold tracking-tight">{t("app.name")}</p>
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-lg font-bold tracking-tight">{t("app.name")}</p>
+          <p className="text-xs text-muted-foreground">
             {t("app.tagline")}
           </p>
         </div>
       </div>
 
-      <nav className="scroll-slim flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+      <nav aria-label="Main navigation" className="scroll-slim flex-1 space-y-5 overflow-y-auto px-3 py-5">
+        {onOpenAssistant && <button type="button" aria-current={assistantActive ? "page" : undefined} onClick={() => { onClose?.(); onOpenAssistant(); }}
+          className={cn("flex min-h-11 w-full items-center gap-3 rounded-lg border border-sidebar-primary/25 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-sidebar-ring", assistantActive ? "bg-sidebar-accent" : "hover:bg-sidebar-accent")}>
+          <Sparkles className="h-4 w-4 shrink-0 text-primary" />{t("ai.workspace")}
+        </button>}
         {NAV.map((section) => (
           <div key={section.group}>
-            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t(`nav.${section.group}`)}
             </p>
             <div className="space-y-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon;
-                const isActive = active === item.key;
+                const isActive = !assistantActive && active === item.key;
                 return (
                   <button
                     key={item.key}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => {
                       setModule(item.key);
                       onClose?.();
                     }}
                     className={cn(
-                      "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                      "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
                       isActive
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground font-medium"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-[inset_3px_0_0_var(--sidebar-primary)]"
                         : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     )}
                   >
@@ -124,12 +134,9 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             v1
           </span>
         </a>
-        <div className="mt-2 rounded-lg bg-sidebar-accent/50 p-2.5 text-xs">
-          <p className="font-medium text-sidebar-accent-foreground">Period</p>
-          <p className="text-muted-foreground">FY 2026-27 · Oct 2026</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Open · 1 unposted adjustment
-          </p>
+        <div className="mt-3 rounded-lg border border-sidebar-border bg-background/60 p-3 text-xs">
+          <p className="truncate font-medium text-sidebar-foreground">{business.name}</p>
+          <p className="mt-1 text-muted-foreground">Selected period: {periodLabel(selectedPeriod)}</p>
         </div>
       </div>
     </aside>

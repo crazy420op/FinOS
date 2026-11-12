@@ -6,7 +6,7 @@
 // pre-filled message. For production: drop in credentials + use the queue.
 
 import type { Business, Invoice, Party } from "./types";
-import { formatINR } from "./money";
+import { daysBetween, formatINR } from "./money";
 import { invoiceOutstanding } from "./invoiceBalance";
 
 export type ReminderChannel = "whatsapp" | "sms" | "email";
@@ -219,18 +219,4 @@ export function buildReminderQueue(args: {
   }
 
   return queue;
-}
-
-// --- Helpers ---
-
-function addDays(iso: string, days: number): string {
-  const d = new Date(iso + "T00:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function daysBetween(a: string, b: string): number {
-  const d1 = new Date(a + "T00:00:00").getTime();
-  const d2 = new Date(b + "T00:00:00").getTime();
-  return Math.round((d2 - d1) / 86_400_000);
 }

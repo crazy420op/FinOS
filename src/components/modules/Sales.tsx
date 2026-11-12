@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
@@ -34,10 +34,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, FileText, Trash2, Printer, Share2, Download, ReceiptText, MapPin } from "lucide-react";
+import { Plus, Search, FileText, Trash2, Printer, Share2, Download, ReceiptText, MapPin, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { postCommand } from "@/lib/commandClient";
+import { csrfToken, postCommand } from "@/lib/commandClient";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
+import { queueInvoicePdfJob, useSessionPermissions } from "@/lib/client/backgroundJobs";
+import { useBackgroundJob, type UseBackgroundJobReturn } from "@/hooks/useBackgroundJob";
+import { BackgroundJobStatus } from "@/components/BackgroundJobStatus";
 
 interface DraftLine {
   itemId: string;
@@ -48,24 +51,43 @@ interface DraftLine {
 export function Sales() {
   const state = useStore();
   const { toast } = useToast();
+  const { hasPermission, loading: permissionsLoading } = useSessionPermissions();
+  const canDraftInvoice = hasPermission("sales.draft");
+  const pdfJob = useBackgroundJob({ kind: "INVOICE_PDF" });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [viewInvoice, setViewInvoice] = useState<string | null>(null);
   const [tab, setTab] = useState("invoices");
+  const copilotFilter = state.copilotFilter;
+  const aiCollectionState =
+    copilotFilter?.kind === "invoices" ? copilotFilter.collectionState : undefined;
+  const effectiveStatusFilter = aiCollectionState ?? statusFilter;
+
+  // Surface the list the assistant filtered when the user is on credit notes.
+  useEffect(() => {
+    if (copilotFilter?.kind === "invoices") setTab("invoices");
+  }, [copilotFilter]);
+
+  // A manual status choice replaces the assistant filter instead of combining
+  // with it, so only one collection predicate is ever applied.
+  function handleStatusFilterChange(value: string) {
+    setStatusFilter(value);
+    if (state.copilotFilter?.kind === "invoices") state.setCopilotFilter(undefined);
+  }
 
   // Open the create dialog when the command palette / keyboard chord asks.
   useTriggerDialog("newInvoice", useCallback(() => setShowCreate(true), []));
 
   const invoices = state.invoices
     .filter((i) => {
-      if (statusFilter === "all") return true;
-      if (statusFilter === "overdue") {
+      if (effectiveStatusFilter === "all") return true;
+      if (effectiveStatusFilter === "overdue") {
         return Boolean(i.dueDate && i.dueDate < todayISO() && invoiceOutstanding(i) > 0);
       }
-      if (statusFilter === "unpaid") return i.allocated === 0 && (i.credited ?? 0) === 0;
-      if (statusFilter === "partial") return (i.allocated > 0 || (i.credited ?? 0) > 0) && invoiceOutstanding(i) > 0;
-      if (statusFilter === "paid") return invoiceOutstanding(i) === 0;
+      if (effectiveStatusFilter === "unpaid") return i.allocated === 0 && (i.credited ?? 0) === 0;
+      if (effectiveStatusFilter === "partial") return (i.allocated > 0 || (i.credited ?? 0) > 0) && invoiceOutstanding(i) > 0;
+      if (effectiveStatusFilter === "paid") return invoiceOutstanding(i) === 0;
       return true;
     })
     .filter((i) => {
@@ -93,11 +115,46 @@ export function Sales() {
             Create, post and share invoices. One numbered document, balanced journal, tax lines and stock movement.
           </p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
-          <Plus className="h-4 w-4" />
-          New invoice
-        </Button>
+        {permissionsLoading ? (
+          <span className="text-xs text-muted-foreground self-center">Checking role…</span>
+        ) : canDraftInvoice ? (
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus className="h-4 w-4" />
+            New invoice
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground self-center italic">
+            Invoice drafting requires sales.draft role
+          </span>
+        )}
       </div>
+
+      {aiCollectionState && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-info/20 bg-info/5 px-3 py-2 text-sm">
+          <span>
+            Showing <span className="font-medium">{aiCollectionState}</span> invoices from the assistant.
+          </span>
+          <Button
+            variant="link"
+            className="h-auto px-0 text-xs"
+            onClick={() => state.setCopilotFilter(undefined)}
+          >
+            Clear AI filter
+          </Button>
+        </div>
+      )}
+
+      {pdfJob.jobId && !viewInvoice && (
+        <BackgroundJobStatus
+          job={pdfJob.job}
+          jobId={pdfJob.jobId}
+          isPolling={pdfJob.isPolling}
+          timedOut={pdfJob.timedOut}
+          error={pdfJob.error}
+          onRefresh={() => void pdfJob.manualRefresh()}
+          onDismiss={pdfJob.dismiss}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card>
@@ -151,14 +208,15 @@ export function Sales() {
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Search invoices"
                 placeholder="Search invoice no / party…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="h-9 w-56 pl-8 text-sm"
               />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-[140px] text-sm">
+            <Select value={effectiveStatusFilter} onValueChange={handleStatusFilterChange}>
+              <SelectTrigger className="h-9 w-[140px] text-sm" aria-label="Invoice status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -314,6 +372,7 @@ export function Sales() {
           invoiceId={viewInvoice}
           onClose={() => setViewInvoice(null)}
           onCreditPosted={() => setTab("credit-notes")}
+          pdfJob={pdfJob}
         />
       )}
     </div>
@@ -589,16 +648,21 @@ function ViewInvoiceDialog({
   invoiceId,
   onClose,
   onCreditPosted,
+  pdfJob,
 }: {
   invoiceId: string;
   onClose: () => void;
   onCreditPosted?: () => void;
+  pdfJob: UseBackgroundJobReturn;
 }) {
   const state = useStore();
   const attachIrn = useStore((s) => s.attachIrn);
   const { toast } = useToast();
+  const { hasPermission } = useSessionPermissions();
+  const canDraftPdf = hasPermission("sales.draft");
   const [irnBusy, setIrnBusy] = useState(false);
   const [showCreditNote, setShowCreditNote] = useState(false);
+  const [isQueuingPdf, setIsQueuingPdf] = useState(false);
   const invoice = state.invoices.find((i) => i.id === invoiceId);
   if (!invoice) return null;
   const party = state.parties.find((p) => p.id === invoice.partyId);
@@ -615,6 +679,26 @@ function ViewInvoiceDialog({
     toast({ title: "PDF generated", description: `${invoice.number}.pdf opened in a new tab` });
   };
 
+  const handleQueuePdf = async () => {
+    setIsQueuingPdf(true);
+    try {
+      const res = await queueInvoicePdfJob(invoice.id);
+      pdfJob.startTracking(res.jobId);
+      toast({
+        title: "Background PDF queued",
+        description: "Your PDF is queued. A download link will appear when processing completes.",
+      });
+    } catch (e) {
+      toast({
+        title: "Failed to queue PDF",
+        description: e instanceof Error ? e.message : "Unable to queue invoice PDF job",
+        variant: "destructive",
+      });
+    } finally {
+      setIsQueuingPdf(false);
+    }
+  };
+
   const handleCreditNote = () => setShowCreditNote(true);
 
   const handleGenerateIrn = async () => {
@@ -622,7 +706,7 @@ function ViewInvoiceDialog({
     try {
       const res = await fetch("/api/v1/einvoice", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": document.cookie.split("; ").find((part) => part.startsWith("finos_csrf="))?.slice(11) ?? "" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken() },
         body: JSON.stringify({ invoiceId: invoice.id }),
       });
       const json = await res.json();
@@ -639,7 +723,7 @@ function ViewInvoiceDialog({
       } else {
         toast({
           title: "E-invoice validation failed",
-          description: json.data?.response?.InfoDtls?.StatusDesc ?? json.data?.errors?.map((e: { message: string }) => e.message).join("; ") ?? "Unknown error",
+          description: json.error?.message ?? json.data?.response?.InfoDtls?.StatusDesc ?? json.data?.errors?.map((e: { message: string }) => e.message).join("; ") ?? "Unknown error",
           variant: "destructive",
         });
       }
@@ -792,6 +876,22 @@ function ViewInvoiceDialog({
                 <Download className="h-3.5 w-3.5" />
                 PDF (UPI QR)
               </Button>
+              {canDraftPdf ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleQueuePdf}
+                  disabled={isQueuingPdf || pdfJob.isPolling}
+                  title="Prepare PDF in background via durable worker"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  {isQueuingPdf ? "Queuing PDF…" : "Prepare PDF in background"}
+                </Button>
+              ) : (
+                <span className="text-xs text-muted-foreground self-center italic">
+                  An owner, accountant or staff member can prepare invoice PDFs.
+                </span>
+              )}
               {invoice.irn ? (
                 <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
                   <FileText className="h-3.5 w-3.5 text-success" />
@@ -814,6 +914,20 @@ function ViewInvoiceDialog({
                 Print
               </Button>
             </div>
+
+            {pdfJob.jobId && (!pdfJob.job?.aggregateId || pdfJob.job.aggregateId === invoice.id) && (
+              <div className="pt-2">
+                <BackgroundJobStatus
+                  job={pdfJob.job}
+                  jobId={pdfJob.jobId}
+                  isPolling={pdfJob.isPolling}
+                  timedOut={pdfJob.timedOut}
+                  error={pdfJob.error}
+                  onRefresh={() => void pdfJob.manualRefresh()}
+                  onDismiss={pdfJob.dismiss}
+                />
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="ledger" className="space-y-3">

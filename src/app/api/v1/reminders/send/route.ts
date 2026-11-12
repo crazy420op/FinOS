@@ -6,11 +6,12 @@
 // adapters send server-side; the response shape is identical.
 import { NextRequest, NextResponse } from "next/server";
 import { apiError, handleApiError, requireApiOrSession } from "../../_lib";
-import { optionalEnum } from "@/lib/server/commands";
+import { jsonBody, optionalEnum } from "@/lib/server/commands";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { REMINDER_TEMPLATES, renderTemplate, buildWhatsAppDeepLink } from "@/lib/reminders";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
+import { daysBetween } from "@/lib/money";
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (process.env.NODE_ENV === "production") {
     return apiError(501, "REMINDER_PROVIDER_NOT_CONFIGURED", "Reminder delivery provider is not configured. No message was sent.");
   }
-  const body = await req.json().catch(() => ({}));
+  const body = await jsonBody(req);
   const invoiceId = body.invoiceId;
   const channel = (optionalEnum(body, "channel", ["WHATSAPP", "SMS"] as const) ?? "WHATSAPP").toLowerCase() as "whatsapp" | "sms";
   if (!invoiceId) {
@@ -81,10 +82,4 @@ export async function POST(req: NextRequest) {
     },
   });
   } catch (error) { return handleApiError(error); }
-}
-
-function daysBetween(a: string, b: string): number {
-  const d1 = new Date(a + "T00:00:00").getTime();
-  const d2 = new Date(b + "T00:00:00").getTime();
-  return Math.round((d2 - d1) / 86_400_000);
 }

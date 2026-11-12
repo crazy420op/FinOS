@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FinOS · Bahi Command</title>
+  <style>
+    :root{--ink:#201f1b;--muted:#736e64;--paper:#f7f4ed;--white:#fffefa;--red:#b43a2d;--red-dark:#77291f;--mustard:#e9b949;--blue:#315c75;--line:#cec7ba;--shadow:#ddd5c8}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.42 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button{font:inherit}.frame{min-height:100vh;display:grid;grid-template-columns:92px 1fr}.dock{border-right:1px solid var(--line);background:#efe9dd;padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:22px}.seal{width:48px;height:48px;border:2px solid var(--red);border-radius:50%;display:grid;place-items:center;font:800 11px/1.05 Georgia,serif;color:var(--red);text-align:center}.dock nav{display:grid;gap:8px}.dock a{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;text-decoration:none;color:var(--muted);font-weight:800;font-size:11px}.dock a.active{background:var(--red);color:white;box-shadow:0 8px 20px rgba(119,41,31,.18)}.dock .bottom{margin-top:auto;font-size:10px;color:var(--muted);writing-mode:vertical-rl}
+    main{min-width:0}.mast{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 34px;background:rgba(247,244,237,.9);position:sticky;top:0;z-index:4;backdrop-filter:blur(10px)}.business strong{font-size:16px}.business span{display:block;font-size:11px;color:var(--muted);margin-top:2px}.period{display:flex;gap:8px;align-items:center}.period button,.period span{border:1px solid var(--line);background:var(--white);border-radius:8px;padding:8px 11px}.period .open{color:#276648;background:#e7efe6;border-color:#c7dccb;font-weight:700}
+    .page{max-width:1280px;margin:auto;padding:34px 36px 60px}.heading{display:grid;grid-template-columns:1fr auto;align-items:end;gap:20px}.date{font:700 11px/1 ui-monospace,SFMono-Regular,Consolas;letter-spacing:.13em;color:var(--red);text-transform:uppercase}h1{font:500 42px/1.03 Georgia,"Times New Roman",serif;letter-spacing:-.04em;margin:9px 0 0}.sync{font-size:11px;color:var(--muted);text-align:right}
+    .book{margin-top:26px;background:var(--white);border:1px solid var(--line);border-radius:3px;box-shadow:9px 10px 0 var(--shadow);display:grid;grid-template-columns:1fr 360px;min-height:510px;position:relative}.book:before{content:"";position:absolute;left:22px;top:0;bottom:0;border-left:1px solid #e5b6ad}.left{padding:26px 30px 28px 48px}.section-label{font:800 10px/1 ui-monospace,SFMono-Regular,Consolas;text-transform:uppercase;letter-spacing:.15em;color:var(--muted);display:flex;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:10px}.entry{display:grid;grid-template-columns:30px minmax(145px,.75fr) minmax(140px,.65fr) 1fr;gap:12px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line)}.entry:last-child{border-bottom:0}.idx{font:700 11px/1 ui-monospace,SFMono-Regular,Consolas;color:var(--red)}.entry label{font-weight:760}.entry strong{font:700 22px/1.1 Georgia,serif}.entry p{margin:0;color:var(--muted);font-size:12px}.entry p em{font-style:normal;color:var(--red);font-weight:700}
+    .right{border-left:1px solid var(--line);padding:26px;background:#f3d58d;display:flex;flex-direction:column}.stamp{align-self:flex-end;border:2px solid var(--red);color:var(--red);border-radius:50%;width:74px;height:74px;display:grid;place-items:center;text-align:center;font:800 9px/1.15 ui-monospace,SFMono-Regular,Consolas;transform:rotate(7deg);text-transform:uppercase}.right .small{font:800 10px/1 ui-monospace,SFMono-Regular,Consolas;letter-spacing:.14em;text-transform:uppercase;margin-top:22px}.right h2{font:500 29px/1.08 Georgia,serif;letter-spacing:-.03em;margin:18px 0 11px}.right p{color:#59481f;margin:0}.right button{margin-top:auto;border:1px solid var(--ink);background:var(--ink);color:white;padding:13px 14px;border-radius:3px;display:flex;justify-content:space-between;font-weight:740}
+    .capture{margin-top:24px;display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center}.capture h3{margin:0;font:500 20px Georgia,serif}.actions{display:flex;gap:8px}.actions button{flex:1;border:1px solid var(--line);background:var(--white);border-radius:3px;padding:13px 12px;font-weight:700;text-align:left}.actions button:first-child{border-color:var(--red);color:var(--red)}
+    @media(max-width:930px){.book{grid-template-columns:1fr}.right{border-left:0;border-top:1px solid var(--line);min-height:280px}.stamp{position:absolute;right:25px;top:25px}.right h2{max-width:560px}.capture{grid-template-columns:1fr}.actions{display:grid;grid-template-columns:1fr 1fr}}
+    @media(max-width:620px){.frame{display:block}.dock{position:fixed;left:0;right:0;bottom:0;height:68px;z-index:10;border-right:0;border-top:1px solid var(--line);display:block;padding:8px}.seal,.dock .bottom{display:none}.dock nav{display:flex;justify-content:space-around}.dock a{width:46px;height:46px}.dock a:nth-child(n+6){display:none}.mast{height:60px;padding:0 16px}.period button{display:none}.page{padding:24px 16px 94px}.heading{display:block}h1{font-size:32px}.sync{text-align:left;margin-top:8px}.book{margin-top:20px;box-shadow:5px 6px 0 var(--shadow)}.left{padding:20px 18px 18px 30px}.book:before{left:14px}.entry{grid-template-columns:22px 1fr auto;padding:17px 0;gap:8px}.entry p{grid-column:2/4}.entry strong{font-size:19px}.right{padding:20px;min-height:270px}.stamp{width:60px;height:60px;right:18px;top:18px}.right h2{font-size:25px;padding-right:55px}.actions{grid-template-columns:1fr 1fr}.actions button{min-height:58px}.business span{display:none}}
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <aside class="dock"><div class="seal">FIN<br />OS</div><nav aria-label="Primary"><a class="active" href="#">HOME</a><a href="#">SALE</a><a href="#">BUY</a><a href="#">MONEY</a><a href="#">BOOKS</a><a href="#">MORE</a></nav><div class="bottom">Nila Distribution · Owner</div></aside>
+    <main>
+      <header class="mast"><div class="business"><strong>Nila Distribution</strong><span>GSTIN 29AACCN2841F1ZP · Owner</span></div><div class="period"><button>November 2026</button><span class="open">Books open</span></div></header>
+      <div class="page">
+        <div class="heading"><div><div class="date">Tuesday · 10 November 2026</div><h1>What the books say today.</h1></div><div class="sync">Server totals<br />synced 2 minutes ago</div></div>
+        <section class="book">
+          <div class="left">
+            <div class="section-label"><span>Five money positions</span><span>₹ · current period</span></div>
+            <div class="entry"><span class="idx">01</span><label>Cash and bank</label><strong>₹8,42,180</strong><p>Enough for <em>19 days</em> of current outflow.</p></div>
+            <div class="entry"><span class="idx">02</span><label>Receivables</label><strong>₹6,18,420</strong><p><em>₹1,24,600 overdue</em> across four invoices.</p></div>
+            <div class="entry"><span class="idx">03</span><label>Payables</label><strong>₹3,76,900</strong><p>₹92,000 is due within seven days.</p></div>
+            <div class="entry"><span class="idx">04</span><label>Stock value</label><strong>₹11,28,300</strong><p>Six items are below their reorder level.</p></div>
+            <div class="entry"><span class="idx">05</span><label>GST and tax</label><strong>₹1,08,740</strong><p>Prepared through October. Not filed.</p></div>
+          </div>
+          <aside class="right">
+            <div class="stamp">Safe next<br />action</div><div class="small">Receivables · action 01</div><h2>Record ₹48,600 from Mehta Stores.</h2><p>Invoice INV-214 is 17 days overdue. The customer confirmed payment for today.</p><button><span>Record receipt</span><span>→</span></button>
+          </aside>
+        </section>
+        <section class="capture"><h3>Write the next entry</h3><div class="actions"><button>＋ New invoice</button><button>Record receipt</button><button>New bill</button><button>Record payment</button></div></section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

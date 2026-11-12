@@ -1,31 +1,37 @@
 import { apiOk, handleApiError, requireApiOrSession } from "../_lib";
 import { authPool } from "@/lib/server/authDb";
 import { invalidateWorkspace } from "@/lib/server/workspace";
+import { InputError, jsonBody } from "@/lib/server/commands";
 
 export async function PUT(request: Request) {
   try {
     const { businessId } = await requireApiOrSession(request, "settings.manage");
-    const body = await request.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Settings must be an object");
-    // The business profile (state_code/place_of_supply) is the source of the
-    // sellerState wired into Sales/PurchasingService at workspace build time,
-    // so a profile change must drop the cached working set (settings updates do
-    // not bump finos.business_state.version, which is what normally triggers a
-    // re-hydrate).
+    const body = await jsonBody(request);
     const updatesBusinessProfile = Boolean(body.business && typeof body.business === "object" && !Array.isArray(body.business));
+    const business = updatesBusinessProfile ? body.business as Record<string, unknown> : undefined;
+    if (business && Object.hasOwn(business, "placeOfSupply") &&
+      (typeof business.placeOfSupply !== "string" || !/^[0-9]{2}(?:-|$)/.test(business.placeOfSupply))) {
+      throw new InputError("placeOfSupply must start with a two-digit GST state code, such as 27-Maharashtra");
+    }
     const allowed = ["partner", "costCenters", "budgets", "invoiceTemplate", "customFields", "settings"];
     const payload = Object.fromEntries(allowed.filter((key) => Object.hasOwn(body, key)).map((key) => [key, body[key]]));
     const client = await authPool().connect();
+    let version: string | undefined;
     try {
       await client.query("BEGIN");
-      if (body.business && typeof body.business === "object" && !Array.isArray(body.business)) {
-        const business = body.business as Record<string, unknown>;
+      if (business) {
         const value = (key: string) => Object.hasOwn(business, key) ? business[key] : null;
         const supplied = (key: string) => Object.hasOwn(business, key);
         const financialYearStartMonth = value("financialYearStartMonth");
         if (financialYearStartMonth !== null && (!Number.isInteger(financialYearStartMonth) || Number(financialYearStartMonth) < 1 || Number(financialYearStartMonth) > 12)) {
-          throw new Error("financialYearStartMonth must be an integer from 1 to 12");
+          throw new InputError("financialYearStartMonth must be an integer from 1 to 12");
         }
+        // Lock the same version row as domain commits before changing tax context.
+        // The profile and bump become visible together, including on other instances.
+        const updated = await client.query(`INSERT INTO finos.business_state (business_id, version, updated_at) VALUES ($1, 1, now())
+          ON CONFLICT (business_id) DO UPDATE SET version = finos.business_state.version + 1, updated_at = now()
+          RETURNING version`, [businessId]);
+        version = String(updated.rows[0].version);
         await client.query(`UPDATE finos.businesses SET
           name = CASE WHEN $2 THEN $3 ELSE name END,
           legal_name = CASE WHEN $4 THEN $5 ELSE legal_name END,
@@ -56,6 +62,6 @@ export async function PUT(request: Request) {
       client.release();
     }
     if (updatesBusinessProfile) invalidateWorkspace(businessId);
-    return apiOk({ saved: true });
+    return apiOk({ saved: true }, version ? { version } : undefined);
   } catch (error) { return handleApiError(error); }
 }

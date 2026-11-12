@@ -24,6 +24,27 @@ function line(account: string, debit = "0", credit = "0", partyId?: string) {
 }
 
 describe("LedgerService", () => {
+  it("returns an idempotent replay after its period has closed without new writes", () => {
+    const { store, ledger } = makeLedger();
+    const instruction = {
+      businessId: BIZ,
+      source: { kind: "INVOICE" as const, id: "inv-replay", action: "post" },
+      effectiveDate: "2026-11-01",
+      description: "Invoice replay",
+      lines: [line("1300", "100.00", "0", "p1"), line("4000", "0", "100.00")],
+      idempotent: true,
+    };
+    ledger.openPeriod(BIZ, "2026-11", "FY26-27");
+    const original = ledger.post(instruction);
+    ledger.closePeriod(BIZ, "2026-11", "month close", "owner");
+    const audits = store.listAudit(BIZ).length;
+    const events = store.listOutbox(BIZ).length;
+    expect(ledger.post(instruction).id).toBe(original.id);
+    expect(store.listJournals(BIZ)).toHaveLength(1);
+    expect(store.listAudit(BIZ)).toHaveLength(audits);
+    expect(store.listOutbox(BIZ)).toHaveLength(events);
+  });
+
   it("posts a balanced sale journal", () => {
     const { store, ledger } = makeLedger();
     const j = ledger.post({

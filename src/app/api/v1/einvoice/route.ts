@@ -8,12 +8,13 @@ import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { generateIrn, validateForIrn } from "@/lib/server/irnSim";
 import { authPool } from "@/lib/server/authDb";
+import { jsonBody } from "@/lib/server/commands";
 
 export async function POST(req: NextRequest) {
   try {
   const { businessId, business } = await requireApiOrSession(req, "sales.post");
   if (process.env.NODE_ENV === "production") return apiError(501, "IRN_PROVIDER_NOT_CONFIGURED", "Live e-invoicing is not configured for this deployment.");
-  const body = await req.json().catch(() => ({}));
+  const body = await jsonBody(req);
   const invoiceId = body.invoiceId;
   if (!invoiceId) return apiError(400, "bad_request", "Body must be { invoiceId }");
   const state = buildUiSnapshot(await loadWorkspace(businessId), business);

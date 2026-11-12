@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, requireAuth } from "../_lib";
 import { buildRedactedContext, providerConfigFromEnv, resolveWithProvider } from "@/lib/server/copilot";
+import { readLimitedText } from "@/lib/server/requestBody";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
     const auth = await requireAuth(request);
-    const raw = await request.text();
-    if (raw.length > 12_000) return apiError(413, "PAYLOAD_TOO_LARGE", "Copilot request is too large.");
+    const raw = await readLimitedText(request, 12_000);
 
     let body: Record<string, unknown>;
     try {
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     } catch {
       return apiError(400, "BAD_REQUEST", "Request body must be valid JSON.");
     }
-    if (typeof body.input !== "string") return apiError(400, "BAD_REQUEST", "Input is required.");
+    if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.input !== "string") return apiError(400, "BAD_REQUEST", "Input is required.");
 
     const context = buildRedactedContext({
       ...(body.context && typeof body.context === "object" ? body.context : {}),

@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryStore } from "@finos/domain";
+import { invalidateAllWorkspaces, loadWorkspace, runCommand, seedChartForBusiness } from "./workspace";
+
+const repo = vi.hoisted(() => ({ getVersion: vi.fn(), hydrate: vi.fn(), persist: vi.fn() }));
+const profile = vi.hoisted(() => ({ stateCode: "27" as string | undefined, placeOfSupply: undefined as string | undefined }));
+vi.mock("./pg", () => ({ workspaceRepo: () => repo }));
+vi.mock("./auth", () => ({ loadBusinessView: async (id: string) => ({ id, name: "Test", legalName: "Test", ...profile }) }));
+
+beforeEach(() => {
+  invalidateAllWorkspaces();
+  vi.resetAllMocks();
+  profile.stateCode = "27";
+  profile.placeOfSupply = undefined;
+  repo.getVersion.mockResolvedValue(BigInt(1));
+  repo.hydrate.mockResolvedValue(new MemoryStore().snapshot());
+});
+
+describe("workspace commit visibility", () => {
+  it.each([
+    { stateCode: "27-Maharashtra", placeOfSupply: undefined, expected: "27" },
+    { stateCode: "", placeOfSupply: "29-Karnataka", expected: "29" },
+  ])("normalizes legacy tax profile $stateCode / $placeOfSupply", async ({ stateCode, placeOfSupply, expected }) => {
+    profile.stateCode = stateCode;
+    profile.placeOfSupply = placeOfSupply;
+    expect((await loadWorkspace("test")).sellerState).toBe(expected);
+  });
+
+  it("replays a committed key with a stale version without repeating its mutation", async () => {
+    repo.persist.mockResolvedValue(BigInt(2));
+    const execute = vi.fn(() => ({ receiptId: "receipt-1" }));
+    const command = (workspace: Awaited<ReturnType<typeof loadWorkspace>>) =>
+      workspace.services.idempotency.run("test", "receipt.record", "key-1", "hash-1", execute);
+    const replay = { operation: "receipt.record", key: "key-1", requestHash: "hash-1" };
+    await runCommand("test", BigInt(1), command, replay);
+    repo.getVersion.mockResolvedValue(BigInt(2));
+    const retried = await runCommand("test", BigInt(1), command, replay);
+    expect(retried.result).toEqual({ result: { receiptId: "receipt-1" }, replayed: true });
+    expect(execute).toHaveBeenCalledOnce();
+    expect(repo.persist).toHaveBeenCalledOnce();
+  });
+
+  it("still rejects stale versions for a new key before executing any mutation", async () => {
+    const execute = vi.fn();
+    await expect(runCommand("test", BigInt(0), execute, { operation: "receipt.record", key: "new-key", requestHash: "new-hash" })).rejects.toBeInstanceOf(Error);
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
+  it("never persists writes attempted through the stale replay path", async () => {
+    const fixture = new MemoryStore();
+    fixture.putRecord({ businessId: "test", operation: "receipt.record", key: "known-key", requestHash: "hash", response: {}, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    const command = runCommand("test", BigInt(0), workspace => seedChartForBusiness(workspace.store, "test", "Test bank"), { operation: "receipt.record", key: "known-key", requestHash: "hash" });
+    await expect(command).rejects.toMatchObject({ name: "VersionConflictError" });
+    expect(repo.persist).not.toHaveBeenCalled();
+    expect((await loadWorkspace("test")).store.snapshot().accounts).toHaveLength(0);
+  });
+
+  it.each([
+    { operation: "receipt.record", hash: "changed", expiresAt: "2099-01-01T00:00:00Z" },
+    { operation: "receipt.record", hash: "hash", expiresAt: "2000-01-01T00:00:00Z" },
+    { operation: "another.operation", hash: "hash", expiresAt: "2099-01-01T00:00:00Z" },
+  ])("rejects stale replay for $operation / $hash / $expiresAt", async ({ operation, hash, expiresAt }) => {
+    const fixture = new MemoryStore();
+    fixture.putRecord({ businessId: "test", operation: "receipt.record", key: "known-key", requestHash: "hash", response: {}, createdAt: "1999-01-01T00:00:00Z", expiresAt });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    const execute = vi.fn();
+    await expect(runCommand("test", BigInt(0), execute, { operation, key: "known-key", requestHash: hash })).rejects.toMatchObject({ name: "VersionConflictError" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
+  it("never exposes a command's uncommitted changes to concurrent readers", async () => {
+    let rejectPersist!: (error: Error) => void;
+    repo.persist.mockImplementation(() => new Promise((_resolve, reject) => { rejectPersist = reject; }));
+    await loadWorkspace("test");
+    const command = runCommand("test", BigInt(1), workspace => seedChartForBusiness(workspace.store, "test", "Test bank"));
+    const rejected = expect(command).rejects.toThrow("Commit failed");
+    await vi.waitFor(() => expect(repo.persist).toHaveBeenCalledOnce());
+    try {
+      const read = await loadWorkspace("test");
+      expect(read.store.snapshot().accounts).toHaveLength(0);
+    } finally {
+      rejectPersist(new Error("Commit failed"));
+      await rejected;
+    }
+    expect((await loadWorkspace("test")).store.snapshot().accounts).toHaveLength(0);
+  });
+
+  it("publishes the new working set only after persistence succeeds", async () => {
+    let commit!: (version: bigint) => void;
+    repo.persist.mockImplementation(() => new Promise<bigint>(resolve => { commit = resolve; }));
+    const before = await loadWorkspace("test");
+    const command = runCommand("test", BigInt(1), workspace => seedChartForBusiness(workspace.store, "test", "Test bank"));
+    await vi.waitFor(() => expect(repo.persist).toHaveBeenCalledOnce());
+    repo.getVersion.mockResolvedValue(BigInt(2));
+    commit(BigInt(2));
+    await command;
+    const after = await loadWorkspace("test");
+    expect(after.version).toBe(BigInt(2));
+    expect(after.store.snapshot().accounts.length).toBeGreaterThan(0);
+    expect(before.store.snapshot().accounts).toHaveLength(0);
+  });
+});

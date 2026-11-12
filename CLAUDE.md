@@ -1,0 +1,26 @@
+# FinOS working agreement
+
+Read AGENTS.md for the installed Next.js documentation requirement. Work from this package directory, not its parent workspace.
+
+## Commands
+
+- Install: `npm ci` (Node 22).
+- Full local checks: `npm run verify` (builds packages, typechecks, lints, runs root/package/tooling tests).
+- One root test: `npx vitest run src/lib/commandClient.test.ts`.
+- One domain test: `npm test -w @finos/domain -- test/ledger.test.ts`.
+- Typecheck only: `npm run typecheck`; after package changes, build packages first with `npm run build:packages`.
+- Browser regression checks: `npm run test:ui`; requires a running local app and Microsoft Edge. These use isolated API fixtures, not real financial posting.
+- Production check: `npm run build`. `npm run verify -- --build` includes this after the other checks.
+- Add `--require-db` to `npm run verify --` to fail before checks when `FINOS_TEST_DATABASE_URL` is absent.
+- Database roundtrip tests require a dedicated `FINOS_TEST_DATABASE_URL`; never point it at a real business database. Report skipped integration tests explicitly.
+
+## Decisions that must survive sessions
+
+- Build on the original compact, fully labeled FinOS interface. The Bahi/dock/paper redesign was rejected; old design artifacts are historical. See REDESIGN-RESET.md and PALETTE-DECISION.md when changing presentation.
+- Preserve existing uncommitted work. Commit, push, deploy, and real financial mutations require authorization from the current user request/session.
+- JEV's supplied local engine is a deterministic mock. Its scores are not evidence of model capability, visual quality, or safety.
+- Prefer bounded independent review tasks, with one writer per file. Delegate model selection follows the user's provider preferences; do not substitute providers silently.
+- Reproduce bugs before fixing them. Report exact checks and limits, not unverified claims of completion. A reviewer score is an opinion, never a substitute for tests.
+- Keep task handoffs short: accepted scope, changed files, check outcomes, remaining work. Load only the relevant source and current decision records.
+
+For repeatable verification and handoff steps, use `.claude/skills/finos-verify/SKILL.md`. Setup details and hook limitations: `docs/agent-workflow.md`.

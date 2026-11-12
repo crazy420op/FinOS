@@ -72,8 +72,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/70 py-12 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
         <Icon className="h-6 w-6" />
       </div>
       <div>
@@ -109,13 +109,13 @@ export function KpiCard({
     danger: "text-destructive",
   };
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+    <div className="min-w-0 rounded-lg border border-border/70 bg-card p-3 shadow-sm">
       <div className="flex items-start justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {label}
           </p>
-          <p className="text-2xl font-semibold tracking-tight text-foreground tnum">{value}</p>
+          <p className="break-words text-lg font-semibold tracking-tight text-foreground tnum leading-tight sm:text-2xl">{value}</p>
           {delta && (
             <p className={cn("text-xs font-medium", toneCls[deltaTone])}>{delta}</p>
           )}
@@ -123,8 +123,8 @@ export function KpiCard({
             <p className="text-xs text-muted-foreground">{hint}</p>
           )}
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="h-5 w-5" />
+        <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
+          <Icon className="h-4 w-4" />
         </div>
       </div>
     </div>
@@ -147,17 +147,17 @@ export function SectionCard({
   bodyClassName?: string;
 }) {
   return (
-    <div className={cn("rounded-xl border border-border bg-card shadow-sm", className)}>
+    <div className={cn("min-w-0 rounded-lg border border-border/70 bg-card shadow-sm", className)}>
       {(title || right) && (
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <div>
+        <div className="flex flex-col items-stretch justify-between gap-3 border-b border-border/70 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="min-w-0">
             {title && <h3 className="text-sm font-semibold text-foreground">{title}</h3>}
             {description && <p className="text-xs text-muted-foreground">{description}</p>}
           </div>
-          {right}
+          {right && <div className="min-w-0 max-w-full [&>div]:flex-wrap [&_input]:max-w-full">{right}</div>}
         </div>
       )}
-      <div className={bodyClassName ?? "p-4"}>{children}</div>
+      <div className={bodyClassName ?? "p-3"}>{children}</div>
     </div>
   );
 }

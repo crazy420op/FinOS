@@ -1,6 +1,6 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
-import { expectedVersion, jsonBody, money, optionalString, requiredString } from "@/lib/server/commands";
+import { InputError, expectedVersion, jsonBody, money, optionalString, requiredString } from "@/lib/server/commands";
 import { loadWorkspace, runCommand } from "@/lib/server/workspace";
 
 export async function GET(request: Request) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const { businessId, auth } = await requireApiOrSession(request, "journals.manage");
     const body = await jsonBody(request);
     const rows = body.lines;
-    if (!Array.isArray(rows) || rows.length < 2) throw new Error("A manual journal needs at least two lines");
+    if (!Array.isArray(rows) || rows.length < 2) throw new InputError("A manual journal needs at least two lines");
     const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => {
       const journal = workspace.services.ledger.postAdjustment({
         businessId,

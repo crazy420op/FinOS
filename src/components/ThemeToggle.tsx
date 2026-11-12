@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useStore, type ThemeMode } from "@/lib/store";
+import type { ThemeMode } from "@/lib/store";
 
 const themeOptions: Array<{
   value: ThemeMode;
@@ -27,7 +27,6 @@ const themeOptions: Array<{
 export function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const updateSettings = useStore((state) => state.updateSettings);
 
   useEffect(() => setMounted(true), []);
 
@@ -39,7 +38,6 @@ export function ThemeToggle() {
 
   function selectTheme(nextTheme: ThemeMode) {
     setTheme(nextTheme);
-    updateSettings({ theme: nextTheme });
   }
 
   return (

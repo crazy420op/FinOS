@@ -19,7 +19,7 @@ import {
   bankAccount,
   systemClock,
 } from "@finos/domain";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Db } from "../src/pool.js";
 import { WorkspaceRepo, VersionConflictError } from "../src/workspaceRepo.js";
@@ -30,10 +30,6 @@ import type { StoreChange } from "@finos/domain";
 // FINOS_TEST_DATABASE_URL. Locally the suite is skipped.
 // ---------------------------------------------------------------------------
 const DATABASE_URL = process.env.FINOS_TEST_DATABASE_URL ?? "";
-
-function readMigration(name: string): string {
-  return readFileSync(fileURLToPath(new URL(`../migrations/${name}`, import.meta.url)), "utf8");
-}
 
 function makeFinos(businessId: string) {
   const store = new MemoryStore();
@@ -96,18 +92,50 @@ const suite: {
   accountCount?: number;
 } = {};
 
-const MIGRATIONS = ["001_init.sql", "002_app.sql", "003_core_roundtrip.sql", "004_auth_api_keys.sql", "005_domain_records.sql", "006_invoice_draft_numbers.sql", "007_app_settings.sql", "008_invoice_irns.sql", "009_disable_demo_role_passwords.sql", "010_identity_role.sql", "011_business_profile.sql", "012_security_integrity.sql", "013_party_contact.sql", "014_party_credit_item_reorder.sql"] as const;
-
 describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
+  it("allows only one of two concurrent first commits for a business", async () => {
+    const id = newId();
+    await suite.db!.pool.query("INSERT INTO finos.businesses (id, legal_name, name) VALUES ($1, $2, $2)", [id, "Concurrent test"]);
+    const connections = await Promise.all([suite.db!.pool.connect(), suite.db!.pool.connect()]);
+    connections.forEach(connection => connection.release());
+    try {
+      const outcomes = await Promise.allSettled([
+        new WorkspaceRepo(suite.db!).persist(id, 0n, []),
+        new WorkspaceRepo(suite.db!).persist(id, 0n, []),
+      ]);
+      expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
+      const failure = outcomes.find(result => result.status === "rejected");
+      expect(failure?.status === "rejected" && failure.reason).toBeInstanceOf(VersionConflictError);
+      expect(await suite.repo!.getVersion(id)).toBe(1n);
+    } finally {
+      await suite.db!.pool.query("DELETE FROM finos.business_state WHERE business_id = $1", [id]);
+      await suite.db!.pool.query("DELETE FROM finos.businesses WHERE id = $1", [id]);
+    }
+  });
+
+  it("rejects email addresses that differ only by case", async () => {
+    const id = newId();
+    const email = `case-${id}@example.test`;
+    try {
+      await suite.db!.pool.query("INSERT INTO finos.users (id, email) VALUES ($1, $2)", [id, email.toUpperCase()]);
+      await expect(suite.db!.pool.query("INSERT INTO finos.users (id, email) VALUES ($1, $2)", [newId(), email])).rejects.toMatchObject({ code: "23505" });
+    } finally {
+      await suite.db!.pool.query("DELETE FROM finos.users WHERE id = $1", [id]);
+    }
+  });
+
   beforeAll(async () => {
     const db = new Db({ connectionString: DATABASE_URL });
     const repo = new WorkspaceRepo(db);
     suite.db = db;
     suite.repo = repo;
 
-    for (const file of MIGRATIONS) {
-      await db.pool.query(readMigration(file));
-    }
+    // Exercise the real ordered/checksummed runner instead of reapplying DDL
+    // blindly or maintaining a second migration list in the test suite.
+    execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], {
+      env: { ...process.env, FINOS_DATABASE_URL: DATABASE_URL },
+      timeout: 45_000,
+    });
 
     const BIZ = newId();
     suite.businessId = BIZ;
@@ -317,7 +345,7 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
 
   afterAll(async () => {
     if (!suite.db || !suite.repo) return;
-    // FK-safe cleanup order (delete children before parents), ignoring errors.
+    // FK-safe cleanup order, including the migration 016 inventory children.
     const BIZ = suite.businessId!;
     for (const table of [
       "journal_lines",
@@ -333,6 +361,11 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
       "opening_items",
       "costing_records",
       "stock_movements",
+      "stock_transfer_lines",
+      "stock_transfers",
+      "stock_reservations",
+      "batch_costings",
+      "batches",
       "unit_conversions",
       "tax_rule_versions",
       "party_addresses",

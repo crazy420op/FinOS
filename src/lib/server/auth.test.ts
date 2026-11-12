@@ -1,6 +1,29 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { passwordHash, verifyStoredPassword } from "./auth";
+import { passwordHash, roleHasPermission, sameOrigin, sessionTokenFromRequest, verifyStoredPassword } from "./auth";
+import { POST as logout } from "../../app/api/auth/logout/route";
+
+describe("request authentication boundaries", () => {
+  it("keeps worker execution separate from staff and read-only permissions", () => {
+    expect(roleHasPermission("OWNER", "jobs.process")).toBe(true);
+    expect(roleHasPermission("ACCOUNTANT", "jobs.process")).toBe(true);
+    expect(roleHasPermission("STAFF", "jobs.process")).toBe(false);
+    expect(roleHasPermission("SUPPORT", "jobs.process")).toBe(false);
+  });
+  it("treats a malformed encoded session cookie as absent", () => {
+    expect(sessionTokenFromRequest(new Request("https://app.test", { headers: { cookie: "finos_session=%E0%A4%A" } }))).toBeUndefined();
+  });
+
+  it("rejects malformed CSRF cookies during logout without throwing", async () => {
+    const response = await logout(new Request("https://app.test/api/auth/logout", { method: "POST", headers: { cookie: "finos_csrf=%E0%A4%A", "x-csrf-token": "token" } }));
+    expect(response.status).toBe(403);
+  });
+
+  it("requires both scheme and host to match an explicit origin", () => {
+    expect(sameOrigin(new Request("https://app.test", { headers: { origin: "http://app.test" } }))).toBe(false);
+    expect(sameOrigin(new Request("https://app.test", { headers: { origin: "https://app.test" } }))).toBe(true);
+  });
+});
 
 // Round-trip and migration coverage for the stored password formats:
 // current `scrypt$N$r$p$salt$hash` (N=2^16) and legacy `scrypt$salt$hash`

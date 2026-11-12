@@ -12,6 +12,14 @@ database. Web/API and a background worker deploy separately from the same
 codebase. Financial posting is synchronous and transactional; PDF creation,
 imports, notifications and provider polling run as background jobs.
 
+**Implementation status (12 November 2026).** The durable PostgreSQL consumer
+implements invoice PDF generation, reminder dispatch and GST preparation
+snapshots with persisted leases, retries and artifacts. The old in-memory entry
+point remains a separate production-blocked demo. Imports still use synchronous
+API commands, provider polling is not implemented, and GST filing is outside
+these jobs. See `docs/background-jobs.md` for configuration and verification
+limits; this ADR does not claim real provider account validation or deployment.
+
 **Consequences.**
 - The domain packages are framework-independent and database-agnostic behind
   ports (`LedgerStore`, `PartyStore`, …), so the in-memory adapter is used for

@@ -1,7 +1,7 @@
-import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
+import { apiOk, apiOptions, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { loadWorkspace, runCommand } from "@/lib/server/workspace";
-import { decimal, expectedVersion, idempotencyKey, jsonBody, optionalString, requestHash, requiredEnum, requiredString } from "@/lib/server/commands";
+import { InputError, decimal, expectedVersion, idempotencyKey, idempotencyReplay, jsonBody, optionalBusinessDate, optionalString, requestHash, requiredBusinessDate, requiredEnum, requiredString } from "@/lib/server/commands";
 import { newId } from "@finos/domain";
 import { attachInvoiceIrns } from "@/lib/server/invoiceIrns";
 import type { BusinessView } from "@/lib/server/auth";
@@ -19,18 +19,20 @@ export async function GET(request: Request) {
   catch (error) { return setCors(handleApiError(error)); }
 }
 
+export function OPTIONS() { return apiOptions(); }
+
 export async function POST(request: Request) {
   try {
     const { businessId, auth, business } = await requireApiOrSession(request, "sales.post");
     const body = await jsonBody(request); const rows = body.lines;
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error("lines must contain at least one invoice line");
-    const input = { businessId, buyerPartyId: optionalString(body, "buyerPartyId") ?? requiredString(body, "partyId"), invoiceDate: requiredString(body, "invoiceDate"), dueDate: optionalString(body, "dueDate"), placeOfSupply: requiredString(body, "placeOfSupply"), supplyType: requiredEnum(body, "supplyType", ["INTRASTATE", "INTERSTATE"] as const), notes: optionalString(body, "notes"), lines: rows.map((row, i) => lineInput(row as Record<string, unknown>, i)), createdBy: auth?.userId };
+    if (!Array.isArray(rows) || rows.length === 0) throw new InputError("lines must contain at least one invoice line");
+    const input = { businessId, buyerPartyId: optionalString(body, "buyerPartyId") ?? requiredString(body, "partyId"), invoiceDate: requiredBusinessDate(body, "invoiceDate"), dueDate: optionalBusinessDate(body, "dueDate"), placeOfSupply: requiredString(body, "placeOfSupply"), supplyType: requiredEnum(body, "supplyType", ["INTRASTATE", "INTERSTATE"] as const), notes: optionalString(body, "notes"), lines: rows.map((row, i) => lineInput(row as Record<string, unknown>, i)), createdBy: auth?.userId };
     const key = idempotencyKey(request);
     const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => {
       const execute = () => { const draft = workspace.services.sales.createDraft(input); workspace.services.sales.validateDraft(businessId, draft.id); const posted = workspace.services.sales.post(businessId, draft.id, auth?.userId); return { invoiceId: posted.id }; };
       const result = key ? workspace.services.idempotency.run(businessId, "invoice.post", key, requestHash(body), execute) : { result: execute(), replayed: false };
       return { ...result, invoice: snapshotInvoice(business, workspace, result.result.invoiceId) };
-    });
+    }, idempotencyReplay("invoice.post", key, body));
     return setCors(apiOk(outcome.result, { version: outcome.version.toString() }));
   } catch (error) { return setCors(handleApiError(error)); }
 }

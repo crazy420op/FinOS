@@ -1,11 +1,11 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
-import { decimal, jsonBody, optionalString, requiredEnum, requiredString } from "@/lib/server/commands";
+import { InputError, decimal, jsonBody, optionalString, requiredEnum, requiredString } from "@/lib/server/commands";
 
 export async function POST(request: Request) {
   try {
     const { businessId } = await requireApiOrSession(request, "sales.draft"); const body = await jsonBody(request); const rows = body.lines;
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error("lines must contain at least one invoice line");
+    if (!Array.isArray(rows) || rows.length === 0) throw new InputError("lines must contain at least one invoice line");
     const workspace = await loadWorkspace(businessId);
     const lines = rows.map((row, i) => {
       const r = row as Record<string, unknown>;

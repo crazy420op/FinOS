@@ -50,6 +50,7 @@ export interface WorkspaceServices {
 export interface Workspace {
   businessId: string;
   version: bigint;
+  sellerState?: string;
   store: MemoryStore;
   services: WorkspaceServices;
 }
@@ -76,7 +77,8 @@ const pending = new Map<string, Promise<void>>();
  * derived invoices get rejected.
  */
 function sellerStateOf(business: BusinessView): string | undefined {
-  return business.stateCode ?? business.placeOfSupply;
+  const code = business.stateCode?.trim().match(/^([0-9]{2})(?:-|$)/)?.[1];
+  return code ?? business.placeOfSupply?.trim().match(/^([0-9]{2})(?:-|$)/)?.[1];
 }
 
 function makeServices(store: MemoryStore, sellerState?: string): WorkspaceServices {
@@ -105,7 +107,7 @@ function makeServices(store: MemoryStore, sellerState?: string): WorkspaceServic
 function buildWorkspace(businessId: string, version: bigint, hydration: MemoryState, sellerState?: string): Workspace {
   const store = new MemoryStore();
   store.hydrate(hydration);
-  return { businessId, version, store, services: makeServices(store, sellerState) };
+  return { businessId, version, sellerState, store, services: makeServices(store, sellerState) };
 }
 
 /**
@@ -155,6 +157,7 @@ export async function runCommand<T>(
   businessId: string,
   expectedVersion: bigint | null | undefined,
   fn: (workspace: Workspace) => T,
+  replay?: { operation: string; key: string; requestHash: string },
 ): Promise<CommandOutcome<T>> {
   const prior = pending.get(businessId) ?? Promise.resolve();
   let release!: () => void;
@@ -162,9 +165,21 @@ export async function runCommand<T>(
   pending.set(businessId, current);
   await prior;
   try {
-    const workspace = await loadWorkspace(businessId, expectedVersion ?? null);
+    const committed = await loadWorkspace(businessId);
+    const conflict = expectedVersion != null && expectedVersion !== committed.version
+      ? new VersionConflictError(businessId, committed.version, expectedVersion) : undefined;
+    if (conflict) {
+      const record = replay && committed.store.getRecord(businessId, replay.operation, replay.key);
+      if (!record || record.requestHash !== replay?.requestHash || record.expiresAt < systemClock.now()) {
+        throw conflict;
+      }
+    }
+    // Readers retain the committed store while this command awaits its flush.
+    const workspace = buildWorkspace(businessId, committed.version, committed.store.snapshot(), committed.sellerState);
     const result = fn(workspace);
     const changes = workspace.store.drainChanges();
+    // A known replay may read its result, but stale requests must never publish writes.
+    if (conflict && changes.length) throw conflict;
     if (changes.length === 0) return { result, version: workspace.version };
     const version = await workspaceRepo().persist(businessId, workspace.version, changes);
     cache.set(businessId, { ...workspace, version });

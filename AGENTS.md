@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## FinOS project context
+
+Read CLAUDE.md for the shared project decisions and verification commands. Its instructions apply to this repository regardless of agent provider. Claude-specific scoped rules and hooks are in .claude/; portable checks are exposed through npm scripts. Preserve the generated Next.js block above.

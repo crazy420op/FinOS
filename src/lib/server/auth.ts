@@ -8,7 +8,7 @@ export type Permission =
   | "collect.view" | "collect.record" | "collect.allocate" | "collect.settle"
   | "bank.view" | "bank.reconcile" | "reports.view" | "gst.view" | "gst.prepare"
   | "imports.view" | "imports.commit" | "parties.manage" | "items.manage"
-  | "journals.manage" | "periods.manage" | "settings.view" | "settings.manage" | "audit.view";
+  | "jobs.process" | "journals.manage" | "periods.manage" | "settings.view" | "settings.manage" | "audit.view";
 
 const allPermissions: Permission[] = [
   "dashboard.view", "sales.view", "sales.draft", "sales.post", "sales.credit",
@@ -16,7 +16,7 @@ const allPermissions: Permission[] = [
   "collect.view", "collect.record", "collect.allocate", "collect.settle",
   "bank.view", "bank.reconcile", "reports.view", "gst.view", "gst.prepare",
   "imports.view", "imports.commit", "parties.manage", "items.manage",
-  "journals.manage", "periods.manage", "settings.view", "settings.manage", "audit.view",
+  "jobs.process", "journals.manage", "periods.manage", "settings.view", "settings.manage", "audit.view",
 ];
 const accountantDenied = new Set<Permission>(["settings.manage", "periods.manage"]);
 const staffPermissions = new Set<Permission>([
@@ -35,13 +35,16 @@ export const BUSINESS_HEADER = "x-business-id";
 export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
+const LOGIN_MAX_CONCURRENT = 2;
+const LOGIN_MAX_TRACKED_FAILURES = 5000;
 
 interface Failure { count: number; firstAt: number; blockedUntil?: number }
 // In-memory (single-instance prototype) failure lockout keyed by normalized
 // email — IP-independent, so distributed or header-spoofed guessing still
 // locks the account after LOGIN_MAX_FAILURES within LOGIN_WINDOW_MS.
-const globalAuth = globalThis as unknown as { finosLoginFailures?: Map<string, Failure> };
+const globalAuth = globalThis as unknown as { finosLoginFailures?: Map<string, Failure>; finosActiveLogins?: number };
 const loginFailures = globalAuth.finosLoginFailures ??= new Map();
+globalAuth.finosActiveLogins ??= 0;
 
 export interface BusinessView {
   id: string; name: string; legalName: string; gstin?: string; stateCode?: string;
@@ -158,16 +161,19 @@ function parseCookie(header: string | null, key: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === key) return decodeURIComponent(rest.join("="));
+    if (name === key) {
+      try { return decodeURIComponent(rest.join("=")); } catch { return undefined; }
+    }
   }
   return undefined;
 }
-export function sessionTokenFromRequest(request: Request): string | undefined { return parseCookie(request.headers.get("cookie"), SESSION_COOKIE); }
+export function cookieFromRequest(request: Request, key: string): string | undefined { return parseCookie(request.headers.get("cookie"), key); }
+export function sessionTokenFromRequest(request: Request): string | undefined { return cookieFromRequest(request, SESSION_COOKIE); }
 export function csrfTokenFromRequest(request: Request): string | undefined { return request.headers.get(CSRF_HEADER) ?? undefined; }
 export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
 }
 
 function pruneFailures(now: number): void {
@@ -187,7 +193,32 @@ function recordFailure(email: string, now: number): void {
   loginFailures.set(email, { count, firstAt: old.firstAt, blockedUntil: count >= LOGIN_MAX_FAILURES ? now + LOGIN_WINDOW_MS : undefined });
 }
 
+/** Per-process backpressure: no waiting queue or attacker-controlled IP trust. */
 export async function login(email: string, password: string, requestedBusinessId?: string, meta: { ip?: string; userAgent?: string } = {}) {
+  const key = email.trim().toLowerCase();
+  const now = Date.now();
+  pruneFailures(now);
+  if (globalAuth.finosActiveLogins! >= LOGIN_MAX_CONCURRENT) {
+    throw new AuthError(429, "RATE_LIMITED", "Sign-in is busy. Try again shortly.", 2);
+  }
+  if (!loginFailures.has(key)) {
+    // Do not evict active lockouts to admit a rotating-email attack.
+    if (loginFailures.size >= LOGIN_MAX_TRACKED_FAILURES) {
+      throw new AuthError(429, "RATE_LIMITED", "Sign-in is busy. Try again later.", 60);
+    }
+    loginFailures.set(key, { count: 0, firstAt: now });
+  }
+  globalAuth.finosActiveLogins!++;
+  try {
+    return await performLogin(email, password, requestedBusinessId, meta);
+  } finally {
+    globalAuth.finosActiveLogins!--;
+    // Database failures and membership denials are not failed password attempts.
+    if (loginFailures.get(key)?.count === 0) loginFailures.delete(key);
+  }
+}
+
+async function performLogin(email: string, password: string, requestedBusinessId?: string, meta: { ip?: string; userAgent?: string } = {}) {
   const normalized = email.trim().toLowerCase();
   // Lockout is keyed by the normalized email alone, never by the client IP:
   // an IP-derived key would let a spoofed x-forwarded-for header rotate the
@@ -307,6 +338,8 @@ export async function authenticateApiKey(request: Request, permission?: Permissi
     return a.length === b.length && timingSafeEqual(a, b);
   });
   if (!row) throw new AuthError(401, "UNAUTHENTICATED", "Invalid API key.");
+  const requestedBusinessId = request.headers.get(BUSINESS_HEADER);
+  if (requestedBusinessId && requestedBusinessId.toLowerCase() !== String(row.business_id).toLowerCase()) throw new AuthError(403, "FORBIDDEN", "API key cannot access the requested business.");
   if (permission && !(row.permissions as string[] | null)?.includes(permission)) throw new AuthError(403, "FORBIDDEN", `API key lacks ${permission} permission.`);
   await authPool().query(`UPDATE finos.api_keys SET last_used_at = now() WHERE id = $1`, [row.id]);
   return { businessId: row.business_id, keyId: row.id };

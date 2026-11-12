@@ -866,7 +866,7 @@ export function OpeningBalancesImport() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <Button
               variant="outline"
               size="sm"
@@ -1012,7 +1012,7 @@ export function OpeningBalancesImport() {
 
               <div>
                 <Label className="text-xs font-semibold">Import Strategy</Label>
-                <div className="mt-1 flex gap-2">
+                <div className="mt-1 flex flex-col gap-2 sm:flex-row">
                   <Button
                     type="button"
                     variant={sourceMode === "tally" ? "default" : "outline"}

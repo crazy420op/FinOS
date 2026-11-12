@@ -25,6 +25,17 @@ export function Parties() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [view, setView] = useState<string | null>(null);
+  const [tab, setTab] = useState("all");
+  const aiCustomerFilter =
+    state.copilotFilter?.kind === "parties" && state.copilotFilter.partyType === "customer";
+  const activeTab = aiCustomerFilter ? "customers" : tab;
+
+  // Selecting a tab by hand replaces the assistant filter instead of leaving
+  // a hidden party-type filter active behind the visible tab.
+  function handleTabChange(value: string) {
+    setTab(value);
+    if (state.copilotFilter?.kind === "parties") state.setCopilotFilter(undefined);
+  }
 
   const customers = state.parties.filter((p) => p.type === "customer" || p.type === "both");
   const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
@@ -46,6 +57,19 @@ export function Parties() {
           Add party
         </Button>
       </div>
+
+      {aiCustomerFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-info/20 bg-info/5 px-3 py-2 text-sm">
+          <span>Showing customers from the assistant.</span>
+          <Button
+            variant="link"
+            className="h-auto px-0 text-xs"
+            onClick={() => state.setCopilotFilter(undefined)}
+          >
+            Clear AI filter
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card>
@@ -72,7 +96,7 @@ export function Parties() {
         </Card>
       </div>
 
-      <Tabs defaultValue="all">
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
         <TabsList>
           <TabsTrigger value="all">All ({state.parties.length})</TabsTrigger>
           <TabsTrigger value="customers">Customers ({customers.length})</TabsTrigger>
@@ -87,6 +111,7 @@ export function Parties() {
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    aria-label="Search parties"
                     placeholder="Search name, GSTIN, city…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}

@@ -87,7 +87,8 @@ export interface PostingInstruction {
   description: string;
   lines: JournalLine[];
   createdBy?: string;
-  /** When true, post only if this source/action has not already posted. */
+  /** When true, post only if this source/action has not already posted.
+   * Request-payload identity is enforced separately at the command boundary. */
   idempotent?: boolean;
 }
 

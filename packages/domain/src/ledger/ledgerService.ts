@@ -68,8 +68,6 @@ export class LedgerService {
     const lines = this.validateLines(businessId, instruction.lines);
     const periodKey = accountingPeriodOf(instruction.effectiveDate);
 
-    this.ensurePeriodOpen(businessId, periodKey);
-
     if (this.store.hasPostedSource(businessId, instruction.source)) {
       if (instruction.idempotent) {
         const existing = this.store
@@ -87,6 +85,9 @@ export class LedgerService {
         `Source ${instruction.source.kind}/${instruction.source.id} action "${instruction.source.action}" already posted`,
       );
     }
+
+    // Replaying an existing journal is a read; only new postings need an open period.
+    this.ensurePeriodOpen(businessId, periodKey);
 
     const createdAt = this.now();
     const journal: Journal = {

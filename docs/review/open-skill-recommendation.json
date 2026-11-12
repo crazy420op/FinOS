@@ -1,0 +1,139 @@
+{
+  "selected": null,
+  "reason": "shortlist_descriptions_exceed_decision_budget",
+  "advisory_only": true,
+  "ranking": [
+    {
+      "id": "code-simplification",
+      "relevance_logit": 5.37102
+    },
+    {
+      "id": "prose-editing",
+      "relevance_logit": -2.85636
+    },
+    {
+      "id": "code-review",
+      "relevance_logit": -3.99265
+    },
+    {
+      "id": "code-review-and-quality",
+      "relevance_logit": -5.43373
+    },
+    {
+      "id": "review-agent",
+      "relevance_logit": -5.74665
+    },
+    {
+      "id": "observability-and-instrumentation",
+      "relevance_logit": -6.84049
+    },
+    {
+      "id": "test-driven-development",
+      "relevance_logit": -7.17138
+    },
+    {
+      "id": "doubt-driven-development",
+      "relevance_logit": -7.18545
+    },
+    {
+      "id": "create-pet",
+      "relevance_logit": -8.17342
+    },
+    {
+      "id": "git-workflow-and-versioning",
+      "relevance_logit": -8.60287
+    }
+  ],
+  "evaluated_candidates": 124,
+  "decision_answers": [
+    {
+      "type": "choice",
+      "choice": "candidate_2",
+      "probabilities": {
+        "candidate_0": 0.2118,
+        "candidate_1": 0.3125,
+        "candidate_2": 0.3653,
+        "none": 0.1104
+      },
+      "confidence": 0.0598,
+      "answer_confidence": 0.3653,
+      "action": {
+        "act_probability": 1.0
+      }
+    },
+    {
+      "type": "choice",
+      "choice": "candidate_2",
+      "probabilities": {
+        "none": 0.1282,
+        "candidate_2": 0.3023,
+        "candidate_1": 0.2723,
+        "candidate_0": 0.2971
+      },
+      "confidence": 0.0335,
+      "answer_confidence": 0.3023,
+      "action": {
+        "act_probability": 1.0
+      }
+    }
+  ],
+  "decision_descriptions": {
+    "candidate_0": "Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read",
+    "candidate_1": "Edit and improve existing writing \u2014 clarity, tone, flow, grammar \u2014 while preserving the author's voice. Use when the user asks to proof",
+    "candidate_2": "Perform a structured code review on files, diffs, or pull requests. Use whenever the user asks to review code, check a PR",
+    "none": "None of these descriptions fits this task, or evidence is insufficient."
+  },
+  "oversized_shortlist": [
+    "code-simplification",
+    "prose-editing",
+    "code-review"
+  ],
+  "latency_ms": 8465,
+  "provenance": {
+    "decision": {
+      "model": "convaiinnovations/laya",
+      "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+      "files": [
+        "README.md",
+        "encoder/config.json",
+        "model.safetensors",
+        "rl_agent_config.json",
+        "tokenizer/tokenizer.json",
+        "tokenizer/tokenizer_config.json"
+      ],
+      "sha256": {
+        "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+        "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+        "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+        "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+        "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+        "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+      },
+      "device": "cpu"
+    },
+    "reranker": {
+      "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "files": [
+        "README.md",
+        "config.json",
+        "model.safetensors",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.txt"
+      ],
+      "sha256": {
+        "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+        "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+        "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+        "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+        "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+        "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+        "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+      },
+      "device": "cpu"
+    }
+  },
+  "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+}

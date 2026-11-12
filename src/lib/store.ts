@@ -154,6 +154,8 @@ interface AppState {
   supplierAdjustments: SupplierAdjustmentRecord[];
   activeModule: ModuleKey;
   selectedPeriod: string; // YYYY-MM
+  workspaceRefreshError: string;
+  setWorkspaceRefreshError: (message: string) => void;
   copilotFilter?: CopilotFilter;
   triggers: {
     newInvoice: number;
@@ -190,7 +192,7 @@ interface AppState {
   removeCustomField: (id: string) => void;
   updateSettings: (partial: Partial<SettingsState>) => void;
   // Persistence: replace the whole data layer from a server snapshot.
-  replaceState: (payload: PersistedPayload) => void;
+  replaceState: (payload: PersistedPayload, options?: { preserveLocalSettings?: boolean }) => void;
   // E-invoice: attach IRN artifacts to a posted invoice.
   attachIrn: (invoiceId: string, irn: { irn: string; ackNo: number; ackDt: string }) => void;
   // UPI verification: mark a pending receipt verified with provider ref.
@@ -219,6 +221,8 @@ export const useStore = create<AppState>((set) => ({
   supplierAdjustments: [],
   activeModule: "dashboard",
   selectedPeriod: new Date().toISOString().slice(0, 7),
+  workspaceRefreshError: "",
+  setWorkspaceRefreshError: (message) => set({ workspaceRefreshError: message }),
   copilotFilter: undefined,
   // Global command-trigger counters — when bumped, modules that subscribe
   // open their respective dialogs (New Invoice, New Receipt, etc.). This
@@ -328,9 +332,10 @@ export const useStore = create<AppState>((set) => ({
 
   // ----- persistence / e-invoice / verification -----
 
-  replaceState: (payload) => {
+  replaceState: (payload, { preserveLocalSettings = false } = {}) => {
+    const defaults = useStore.getInitialState();
     set((s) => ({
-      business: payload.business,
+      business: preserveLocalSettings ? s.business : payload.business,
       accounts: payload.accounts,
       parties: payload.parties,
       items: payload.items,
@@ -344,19 +349,13 @@ export const useStore = create<AppState>((set) => ({
       purchaseReturns: payload.purchaseReturns ?? [],
       creditNotes: payload.creditNotes ?? [],
       supplierAdjustments: payload.supplierAdjustments ?? [],
-      partner: payload.appState?.partner
-        ? { ...s.partner, ...payload.appState.partner }
-        : s.partner,
-      costCenters: payload.appState?.costCenters ?? s.costCenters,
-      budgets: payload.appState?.budgets ?? s.budgets,
-      periodLocks: payload.appState?.periodLocks ?? s.periodLocks,
-      invoiceTemplate: payload.appState?.invoiceTemplate
-        ? { ...s.invoiceTemplate, ...payload.appState.invoiceTemplate }
-        : s.invoiceTemplate,
-      customFields: payload.appState?.customFields ?? s.customFields,
-      settings: payload.appState?.settings
-        ? { ...s.settings, ...payload.appState.settings }
-        : s.settings,
+      partner: preserveLocalSettings ? s.partner : { ...defaults.partner, ...payload.appState?.partner },
+      costCenters: preserveLocalSettings ? s.costCenters : payload.appState?.costCenters ?? defaults.costCenters,
+      budgets: preserveLocalSettings ? s.budgets : payload.appState?.budgets ?? defaults.budgets,
+      periodLocks: payload.appState?.periodLocks ?? defaults.periodLocks,
+      invoiceTemplate: preserveLocalSettings ? s.invoiceTemplate : { ...defaults.invoiceTemplate, ...payload.appState?.invoiceTemplate },
+      customFields: preserveLocalSettings ? s.customFields : payload.appState?.customFields ?? defaults.customFields,
+      settings: preserveLocalSettings ? s.settings : { ...defaults.settings, ...payload.appState?.settings },
       // activeModule / selectedPeriod / triggers are UI state — untouched.
     }));
   },

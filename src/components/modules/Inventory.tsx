@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, formatQty } from "@/lib/money";
@@ -24,17 +24,25 @@ export function Inventory() {
   const lowStockOnly = state.copilotFilter?.kind === "items" && state.copilotFilter.lowStockOnly;
 
   // Compute current stock from movements (running qty + value)
-  const items = state.items.map((item) => {
-    const movements = state.stockMovements.filter((m) => m.itemId === item.id);
-    const last = movements[movements.length - 1];
-    const qty = last?.runningQty ?? 0;
-    const value = last?.runningValue ?? 0;
-    const avgCost = qty > 0 ? Math.round(value / qty) : 0;
-    const saleValue = qty * item.salePrice;
-    const potentialProfit = saleValue - value;
-    const lowStock = qty <= item.reorderLevel;
-    return { ...item, qty, value, avgCost, saleValue, potentialProfit, lowStock, movements };
-  });
+  const items = useMemo(() => {
+    const movementsByItem = new Map<string, typeof state.stockMovements>();
+    for (const movement of state.stockMovements) {
+      const movements = movementsByItem.get(movement.itemId);
+      if (movements) movements.push(movement);
+      else movementsByItem.set(movement.itemId, [movement]);
+    }
+    return state.items.map((item) => {
+      const movements = movementsByItem.get(item.id) ?? [];
+      const last = movements[movements.length - 1];
+      const qty = last?.runningQty ?? 0;
+      const value = last?.runningValue ?? 0;
+      const avgCost = qty > 0 ? Math.round(value / qty) : 0;
+      const saleValue = qty * item.salePrice;
+      const potentialProfit = saleValue - value;
+      const lowStock = qty <= item.reorderLevel;
+      return { ...item, qty, value, avgCost, saleValue, potentialProfit, lowStock, movements };
+    });
+  }, [state.items, state.stockMovements]);
 
   const filtered = items.filter((i) => {
     if (lowStockOnly && !i.lowStock) return false;

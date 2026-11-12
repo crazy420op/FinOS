@@ -33,6 +33,7 @@ import {
   gstRegisterRowKey,
   paiseFromMoney,
   periodLabel,
+  periodRange,
   reviewGstSnapshot,
   taxRatePercent,
   type GstPeriod,
@@ -44,6 +45,9 @@ import {
   type GstTaxBucket,
 } from "@/lib/client/gst";
 import { FileText, Download, AlertCircle, CheckCircle2, Info, Camera } from "lucide-react";
+import { queueGstSnapshotJob, useSessionPermissions } from "@/lib/client/backgroundJobs";
+import { useBackgroundJob } from "@/hooks/useBackgroundJob";
+import { BackgroundJobStatus } from "@/components/BackgroundJobStatus";
 
 const SNAPSHOT_KIND_LABEL: Record<GstSnapshotKind, string> = {
   GSTR1: "GSTR-1",
@@ -205,6 +209,18 @@ export function GST() {
     void refresh();
   }, [refresh]);
 
+  const { hasPermission, loading: permissionsLoading } = useSessionPermissions();
+  const canPrepareSnapshot = hasPermission("gst.prepare");
+
+  const handleJobCompleted = useCallback(() => {
+    void refresh();
+  }, [refresh]);
+
+  const gstJob = useBackgroundJob({
+    kind: "GST_SNAPSHOT",
+    onCompleted: handleJobCompleted,
+  });
+
   const changePeriod = (next: string) => {
     setPeriod(next);
     setSelectedPeriod(next);
@@ -212,25 +228,30 @@ export function GST() {
     setNotice("");
   };
 
-  const handleCreateSnapshot = async () => {
+  const handleQueueSnapshot = async () => {
     setBusy("create");
     setError("");
     setNotice("");
     try {
-      const { snapshot } = await createGstSnapshot({ kind: snapshotKind, period });
-      const refreshedSnapshots = await fetchGstSnapshots(period);
-      setSnapshots(refreshedSnapshots);
+      const { from, to } = periodRange(period);
+      const res = await queueGstSnapshotJob({
+        snapshotKind,
+        from,
+        to,
+      });
+      gstJob.startTracking(res.jobId);
       setNotice(
-        `${SNAPSHOT_KIND_LABEL[snapshot.kind]} snapshot ${snapshot.id} created for ${periodLabel(snapshot.periodKey)} (${snapshot.status}).`,
+        `${SNAPSHOT_KIND_LABEL[snapshotKind]} preparation queued. Review and filing remain separate steps.`,
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to create the GST snapshot");
+      setError(cause instanceof Error ? cause.message : "Unable to queue the GST snapshot");
     } finally {
       setBusy(null);
     }
   };
 
   const handleReviewSnapshot = async (id: string) => {
+    if (!canPrepareSnapshot) return;
     setBusy(id);
     setError("");
     setNotice("");
@@ -371,6 +392,18 @@ export function GST() {
         <p role="status" className="rounded-md border border-success/20 bg-success/5 p-3 text-xs text-success">
           {notice}
         </p>
+      )}
+
+      {gstJob.jobId && (
+        <BackgroundJobStatus
+          job={gstJob.job}
+          jobId={gstJob.jobId}
+          isPolling={gstJob.isPolling}
+          timedOut={gstJob.timedOut}
+          error={gstJob.error}
+          onRefresh={() => void gstJob.manualRefresh()}
+          onDismiss={gstJob.dismiss}
+        />
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -797,15 +830,23 @@ export function GST() {
                     <SelectItem value="GSTR1">GSTR-1</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy !== null}
-                  onClick={() => void handleCreateSnapshot()}
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  {busy === "create" ? "Creating…" : "Create snapshot"}
-                </Button>
+                {permissionsLoading ? (
+                  <span className="text-xs text-muted-foreground self-center">Checking role…</span>
+                ) : canPrepareSnapshot ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy !== null || gstJob.isPolling}
+                    onClick={() => void handleQueueSnapshot()}
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    {busy === "create" ? "Queuing…" : "Queue snapshot"}
+                  </Button>
+                ) : (
+                  <span className="text-xs text-muted-foreground self-center italic">
+                    An owner or accountant can prepare GST workpapers.
+                  </span>
+                )}
               </div>
             }
           >
@@ -852,7 +893,7 @@ export function GST() {
                           {snapshot.status === "REVIEWED" ? snapshot.reviewedBy ?? "—" : "—"}
                         </TableCell>
                         <TableCell className="text-right">
-                          {prepared ? (
+                          {prepared && canPrepareSnapshot ? (
                             <Button
                               size="sm"
                               variant="outline"
@@ -861,6 +902,10 @@ export function GST() {
                             >
                               {busy === snapshot.id ? "Reviewing…" : "Review"}
                             </Button>
+                          ) : prepared ? (
+                            <span className="text-xs text-muted-foreground">
+                              An owner or accountant can review GST workpapers.
+                            </span>
                           ) : (
                             <span className="text-xs text-muted-foreground">
                               {snapshot.reviewedAt ? formatDateTime(snapshot.reviewedAt) : "—"}

@@ -167,6 +167,14 @@ describe("WorkspaceRepo.flush (dispatch, no database)", () => {
 });
 
 describe("WorkspaceRepo version guard (fake transaction)", () => {
+  it("creates the version row before trying to lock a first commit", async () => {
+    const { client, queries } = recordingClient(text => text.startsWith("SELECT") ? [{ version: "0" }] : []);
+    const next = await new WorkspaceRepo(fakeDb(client)).persist(BIZ, 0n, []);
+    expect(next).toBe(1n);
+    expect(queries[0]!.text).toContain("ON CONFLICT (business_id) DO NOTHING");
+    expect(queries[1]!.text).toContain("FOR UPDATE");
+  });
+
   it("throws VersionConflictError when the stored version moved", async () => {
     let versionRow = { version: "9" };
     const { client } = recordingClient((text) => (text.includes("business_state") ? [versionRow] : []));
@@ -183,6 +191,7 @@ describe("WorkspaceRepo version guard (fake transaction)", () => {
         if (text.includes("business_state")) {
           if (text.startsWith("SELECT")) return { rows: [versionRow], rowCount: 1 };
           if (text.startsWith("INSERT")) {
+            if (text.includes("DO NOTHING")) return { rows: [], rowCount: 0 };
             written.push(values as unknown[]);
             versionRow = { version: "4" };
             return { rows: [], rowCount: 1 };

@@ -1,66 +1,92 @@
 import { createHash } from "node:crypto";
 import { parseDecimal, parseMoney } from "../../../packages/contracts/dist/parse.js";
 import { Decimal, Money, isValidBusinessDate } from "@finos/domain";
+import { readLimitedText } from "./requestBody";
 
-export async function jsonBody(request: Request): Promise<Record<string, unknown>> {
-  const body = await request.json().catch(() => null);
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Request body must be a JSON object");
+/** A deliberate boundary-validation error whose message is safe for callers. */
+export class InputError extends Error {
+  constructor(message: string) { super(message); this.name = "InputError"; }
+}
+
+export async function jsonBody(request: Request, { allowEmpty = false } = {}): Promise<Record<string, unknown>> {
+  const text = await readLimitedText(request);
+  if (allowEmpty && !text.trim()) return {};
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { body = null; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new InputError("Request body must be a JSON object");
   return body as Record<string, unknown>;
 }
 export function requiredString(body: Record<string, unknown>, key: string): string {
-  const value = body[key];
-  if (typeof value !== "string" || !value.trim()) throw new Error(`${key} is required`);
+  const value = body?.[key];
+  if (typeof value !== "string" || !value.trim()) throw new InputError(`${key} is required`);
   return value.trim();
 }
 export function optionalString(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
+  const value = body?.[key];
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
 }
 export function optionalNonNegativeNumber(body: Record<string, unknown>, key: string): number | undefined {
-  const value = body[key];
+  const value = body?.[key];
   if (value === undefined || value === null || value === "") return undefined;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error(`${key} must be a non-negative number`);
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new InputError(`${key} must be a non-negative number`);
   return value;
 }
 export function requiredEnum<T extends string>(body: Record<string, unknown>, key: string, allowed: readonly T[]): T {
   const value = requiredString(body, key).toUpperCase();
-  if (!(allowed as readonly string[]).includes(value)) throw new Error(`${key} must be one of ${allowed.join(", ")}`);
+  if (!(allowed as readonly string[]).includes(value)) throw new InputError(`${key} must be one of ${allowed.join(", ")}`);
   return value as T;
 }
 export function optionalEnum<T extends string>(body: Record<string, unknown>, key: string, allowed: readonly T[]): T | undefined {
-  const raw = body[key];
+  const raw = body?.[key];
   if (raw === undefined || raw === null || raw === "") return undefined;
-  if (typeof raw !== "string") throw new Error(`${key} must be one of ${allowed.join(", ")}`);
+  if (typeof raw !== "string") throw new InputError(`${key} must be one of ${allowed.join(", ")}`);
   const value = raw.trim().toUpperCase();
   if (!value) return undefined;
-  if (!(allowed as readonly string[]).includes(value)) throw new Error(`${key} must be one of ${allowed.join(", ")}`);
+  if (!(allowed as readonly string[]).includes(value)) throw new InputError(`${key} must be one of ${allowed.join(", ")}`);
   return value as T;
 }
 export function businessDate(value: string, field: string): string {
-  if (!isValidBusinessDate(value)) throw new Error(`${field} must be a valid YYYY-MM-DD business date`);
+  if (!isValidBusinessDate(value)) throw new InputError(`${field} must be a valid YYYY-MM-DD business date`);
   return value;
 }
 export function requiredBusinessDate(body: Record<string, unknown>, key: string): string {
   return businessDate(requiredString(body, key), key);
 }
+export function optionalBusinessDate(body: Record<string, unknown>, key: string): string | undefined {
+  const value = optionalString(body, key);
+  return value ? businessDate(value, key) : undefined;
+}
 export function money(value: unknown): Money {
   if (typeof value === "number" && Number.isSafeInteger(value)) return Money.fromPaise(BigInt(value));
-  if (typeof value !== "string") throw new Error("Money must be a rupee string such as 1000.00");
-  return Money.fromPaise(parseMoney(value).paise);
+  if (typeof value !== "string") throw new InputError("Money must be a rupee string such as 1000.00");
+  try { return Money.fromPaise(parseMoney(value).paise); }
+  catch (error) { if (error instanceof RangeError) throw new InputError(error.message); throw error; }
 }
 export function decimal(value: unknown): Decimal {
   if (typeof value === "number" && Number.isFinite(value)) value = String(value);
-  if (typeof value !== "string") throw new Error("Decimal value is required");
-  const parsed = parseDecimal(value);
-  return Decimal.fromString(value, parsed.scale);
+  if (typeof value !== "string") throw new InputError("Decimal value is required");
+  try {
+    const parsed = parseDecimal(value);
+    return Decimal.fromString(value, parsed.scale);
+  } catch (error) { if (error instanceof RangeError) throw new InputError(error.message); throw error; }
 }
-export function requestHash(body: unknown): string { return createHash("sha256").update(JSON.stringify(body)).digest("hex"); }
+export function requestHash(body: unknown): string {
+  // Optimistic concurrency metadata is not part of the financial request identity.
+  const payload = body && typeof body === "object" && !Array.isArray(body)
+    ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== "version")) : body;
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+export function idempotencyReplay(operation: string, key: string | undefined, body: unknown) {
+  return key ? { operation, key, requestHash: requestHash(body) } : undefined;
+}
 export function idempotencyKey(request: Request): string | undefined { return request.headers.get("idempotency-key") ?? request.headers.get("x-idempotency-key") ?? undefined; }
 export function expectedVersion(request: Request, body?: Record<string, unknown>): bigint | null {
   const value = request.headers.get("x-workspace-version") ?? (typeof body?.version === "string" || typeof body?.version === "number" ? String(body.version) : undefined);
-  return value === undefined ? null : BigInt(value);
+  if (value === undefined) return null;
+  if (!/^[0-9]+$/.test(value)) throw new InputError("Workspace version must be a non-negative integer");
+  return BigInt(value);
 }
 /** Thrown when a state-changing route is called without the workspace version, mapped to HTTP 428 by the API error handler. */
 export class MissingWorkspaceVersionError extends Error {

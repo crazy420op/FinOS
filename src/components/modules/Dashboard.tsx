@@ -1,23 +1,22 @@
 "use client";
 
+import { useMemo } from "react";
 import { useStore, accountBalance } from "@/lib/store";
-import { KpiCard, SectionCard, StatusBadge, Pill, EmptyState } from "@/components/fui";
-import { formatINR, formatINRShort, formatDate, daysBetween, addDays } from "@/lib/money";
+import { KpiCard, SectionCard, Pill, EmptyState } from "@/components/fui";
+import { formatINR, formatINRShort, formatDate, daysBetween, addDays, formatQty } from "@/lib/money";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import {
   TrendingUp,
-  TrendingDown,
   Wallet,
   Package,
   AlertTriangle,
   ArrowUpRight,
   ArrowDownRight,
-  Clock,
   Banknote,
   ShoppingCart,
   ReceiptText,
   FileText,
-  CheckCircle2,
+  Plus,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -35,6 +34,8 @@ import {
   Cell,
 } from "recharts";
 import type { ModuleKey } from "@/lib/types";
+import { capture } from "@/lib/client/capture";
+import { Button } from "@/components/ui/button";
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
@@ -127,9 +128,9 @@ export function Dashboard() {
   const agingData = [
     { bucket: "Current", value: Math.round(agingBuckets.current / 100), tone: CHART_COLORS[0] },
     { bucket: "1-30", value: Math.round(agingBuckets["1-30"] / 100), tone: CHART_COLORS[1] },
-    { bucket: "31-60", value: Math.round(agingBuckets["31-60"] / 100), tone: CHART_COLORS[2] },
-    { bucket: "61-90", value: Math.round(agingBuckets["61-90"] / 100), tone: CHART_COLORS[3] },
-    { bucket: "90+", value: Math.round(agingBuckets["90+"] / 100), tone: CHART_COLORS[4] },
+    { bucket: "31-60", value: Math.round(agingBuckets["31-60"] / 100), tone: "var(--chart-4)" },
+    { bucket: "61-90", value: Math.round(agingBuckets["61-90"] / 100), tone: "var(--warning)" },
+    { bucket: "90+", value: Math.round(agingBuckets["90+"] / 100), tone: "var(--destructive)" },
   ];
 
   const recentJournals = [...journals]
@@ -145,11 +146,27 @@ export function Dashboard() {
     return (inv.dueDate ?? addDays(inv.date, party?.creditDays ?? 30)) < today;
   });
 
+  // Real low-stock items, derived exactly like the inventory module:
+  // running qty from the item's last stock movement vs. its reorder level.
+  const lowStockItems = useMemo(() => {
+    const quantities = new Map<string, number>();
+    for (const movement of state.stockMovements) {
+      quantities.set(movement.itemId, movement.runningQty);
+    }
+    return state.items
+      .map((item) => {
+        const qty = quantities.get(item.id) ?? 0;
+        return { item, qty, low: qty <= item.reorderLevel };
+      })
+      .filter((row) => row.low);
+  }, [state.items, state.stockMovements]);
+
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
             {state.business.name}
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -157,14 +174,25 @@ export function Dashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Pill tone="success">
-            <CheckCircle2 className="h-3 w-3" />
-            Books reconciled through 30 Oct
-          </Pill>
-          <Pill tone="warning">
-            <Clock className="h-3 w-3" />
-            Period open
-          </Pill>
+          {/* Fast capture using the same module + trigger flow as the command palette */}
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => capture("newInvoice")}>
+            <Plus className="h-3.5 w-3.5" />
+            New invoice
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => capture("newBill")}>
+            <Plus className="h-3.5 w-3.5" />
+            New bill
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => capture("newReceipt")}>
+            <Plus className="h-3.5 w-3.5" />
+            Record receipt
+          </Button>
+          {overdueInvoices.length > 0 && (
+            <Pill tone="danger">
+              <AlertTriangle className="h-3 w-3" />
+              {overdueInvoices.length} overdue
+            </Pill>
+          )}
         </div>
       </div>
 
@@ -223,12 +251,12 @@ export function Dashboard() {
             <AreaChart data={trend} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
               <defs>
                 <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="rctGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -398,16 +426,16 @@ export function Dashboard() {
                 : FileText;
               return (
                 <div key={j.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">{j.description}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-words text-xs text-muted-foreground">
                       {j.number} · {j.source} · {formatDate(j.date)}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <p className="tnum text-sm font-semibold text-foreground">{formatINR(dr)}</p>
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                       {j.lines.length} lines
@@ -433,26 +461,24 @@ export function Dashboard() {
                 onClick={() => setModule("collections")}
               />
             )}
-            <ActionItem
-              icon={Clock}
-              tone="warning"
-              title="Bank statement pending"
-              description="HDFC statement for 28-31 Oct not yet imported"
-              onClick={() => setModule("reports")}
-            />
+            {lowStockItems.length > 0 && (
+              <ActionItem
+                icon={Package}
+                tone="warning"
+                title={`${lowStockItems.length} item${lowStockItems.length > 1 ? "s" : ""} at or below reorder level`}
+                description={lowStockItems
+                  .slice(0, 3)
+                  .map((row) => `${row.item.name} (${formatQty(row.qty)} ${row.item.unit})`)
+                  .join(", ")}
+                onClick={() => setModule("inventory")}
+              />
+            )}
             <ActionItem
               icon={ReceiptText}
               tone="info"
               title="GSTR-3B preparation"
-              description="Draft due 20 November · review output tax"
+              description="Review output tax and filings in the GST module"
               onClick={() => setModule("gst")}
-            />
-            <ActionItem
-              icon={Package}
-              tone="warning"
-              title="Low stock alert"
-              description="Shampoo Sachet Box below reorder level"
-              onClick={() => setModule("inventory")}
             />
           </div>
         </SectionCard>

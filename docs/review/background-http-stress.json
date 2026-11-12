@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "elapsed_ms": 7610,
+  "jobs": 10,
+  "consumers": 4,
+  "checks": [
+    "unauthenticated, consumer-only and wrong-tenant requests denied",
+    "ten jobs queued with stale-version idempotent replays",
+    "per-kind reads and producer/consumer permissions enforced",
+    "invalid service credentials fail preflight without consuming a job attempt",
+    "four compiled production consumers completed ten HTTP jobs without duplicate claims",
+    "real PDF bytes, PREPARED GST JSON, private downloads and one attempt per job verified",
+    "unconfigured reminder stops after one attempt without dispatch; operator CLI recovery is audited and idempotent"
+  ],
+  "stopped_configuration_jobs": 1,
+  "limits": "Dedicated local PostgreSQL and production HTTP server; no live provider delivery or external filing tested."
+}

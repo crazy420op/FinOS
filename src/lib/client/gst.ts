@@ -6,6 +6,7 @@
 // truth for every GST total.
 
 import { postCommand } from "@/lib/commandClient";
+import { readApiResponse } from "./apiResponse";
 
 export type GstSnapshotKind = "GSTR1" | "GSTR3B";
 
@@ -113,14 +114,7 @@ export interface GstPeriod {
 
 async function readApi<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: "no-store", credentials: "same-origin" });
-  const body = (await response.json().catch(() => null)) as
-    | { data?: T; error?: { message?: string } }
-    | null;
-  if (!response.ok) {
-    throw new Error(body?.error?.message ?? `Request failed (${response.status})`);
-  }
-  if (!body || body.data === undefined) throw new Error("The server returned no data.");
-  return body.data;
+  return (await readApiResponse<T>(response)).data;
 }
 
 export function fetchPeriods(): Promise<GstPeriod[]> {
