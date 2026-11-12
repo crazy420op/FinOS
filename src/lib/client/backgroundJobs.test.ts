@@ -21,10 +21,11 @@ describe("backgroundJobs client library", () => {
       clear: () => store.clear(),
     };
 
-    // Provide browser-like window.sessionStorage in node test runner
-    (globalThis as unknown as { window: { sessionStorage: typeof mockSessionStorage } }).window = {
+    // Do not let Node's optional global Web Storage hide browser-mock bugs.
+    vi.stubGlobal("sessionStorage", undefined);
+    vi.stubGlobal("window", {
       sessionStorage: mockSessionStorage,
-    };
+    });
   });
 
   afterEach(() => {

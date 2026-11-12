@@ -74,7 +74,7 @@ const STORAGE_PREFIX = "finos_last_job:";
 export function saveLastJobId(businessId: string, kind: JobKind, jobId: string): void {
   if (typeof window === "undefined" || !businessId || !jobId) return;
   try {
-    sessionStorage.setItem(`${STORAGE_PREFIX}${businessId}:${kind}`, jobId);
+    window.sessionStorage.setItem(`${STORAGE_PREFIX}${businessId}:${kind}`, jobId);
   } catch {
     // sessionStorage may throw under quota exhaustion or restricted browser environments
   }
@@ -84,7 +84,7 @@ export function saveLastJobId(businessId: string, kind: JobKind, jobId: string):
 export function getLastJobId(businessId: string, kind: JobKind): string | null {
   if (typeof window === "undefined" || !businessId) return null;
   try {
-    return sessionStorage.getItem(`${STORAGE_PREFIX}${businessId}:${kind}`);
+    return window.sessionStorage.getItem(`${STORAGE_PREFIX}${businessId}:${kind}`);
   } catch {
     return null;
   }
@@ -94,7 +94,7 @@ export function getLastJobId(businessId: string, kind: JobKind): string | null {
 export function clearLastJobId(businessId: string, kind: JobKind): void {
   if (typeof window === "undefined" || !businessId) return;
   try {
-    sessionStorage.removeItem(`${STORAGE_PREFIX}${businessId}:${kind}`);
+    window.sessionStorage.removeItem(`${STORAGE_PREFIX}${businessId}:${kind}`);
   } catch {
     // Ignore storage clear errors
   }
