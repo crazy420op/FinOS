@@ -12,7 +12,6 @@ const nextConfig: NextConfig = {
       ],
     }];
   },
-  /* config options here */
   reactStrictMode: false,
   transpilePackages: ["@finos/domain", "@finos/contracts", "@finos/database"],
   // pdfkit (and its fontkit engine) must run unbundled — Turbopack's

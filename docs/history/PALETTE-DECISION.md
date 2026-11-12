@@ -2,7 +2,7 @@
 
 User request: improve graph colors, remove all yellow from the website, use JEV and non-Codex agents.
 
-Called evaluate() from C:/Users/harsh/.claude/skills/jev-decision-skill/jev-engine.js with BrandFit 0.30, SeriesSeparation 0.30, LightDarkReadability 0.25, NoYellow 0.15 (all maximized). Result order:
+Called evaluate() from the local JEV evaluation script with BrandFit 0.30, SeriesSeparation 0.30, LightDarkReadability 0.25, NoYellow 0.15 (all maximized). Result order:
 
 1. Emerald / sapphire / violet / slate / rose: 1.107
 2. Emerald / teal / indigo / lavender / slate: 1.099

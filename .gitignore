@@ -69,3 +69,9 @@ server.log
 
 # Local dev server logs
 /.logs/
+
+# Local database artifacts
+/db/
+*.db
+*.db-wal
+*.db-shm
