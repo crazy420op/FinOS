@@ -125,8 +125,13 @@ describe("workspace read snapshot on isolated PostgreSQL", () => {
       }
       await admin.pool.query(`DELETE FROM finos.businesses WHERE id = $1`, [businessId]);
     }
-    await isolated?.cleanup();
-    if (suite.writer) await suite.writer.end();
+    // The independently owned writer must be drained before its server stops.
+    try {
+      await suite.writer?.end();
+      expect(suite.writer?.pool.totalCount ?? 0).toBe(0);
+    } finally {
+      await isolated?.cleanup();
+    }
   });
 
   it("RED: plain BEGIN mixes an older version/profile with a newer fact", async () => {
