@@ -198,3 +198,38 @@ typechecking and targeted ESLint after its helper change.
 Local command output is in `.logs/correctness-root-verify.log`. No live provider
 calls, production data repair, deployment, push or PR occurred. User-authored
 untracked routing artifacts were left outside these commits.
+
+## Clean committed-candidate verification
+
+Source candidate `089bfa4e872619118ded166d07b9238a14f1da29` additionally fixes a
+stale source-fact comment and preserves the real `AuthError` in the workspace
+test mock. A new missing-business test reproduced the mock-export failure and
+then passed with the intended 401 error. The workspace file has 12 passing
+tests; targeted ESLint passed.
+
+Concurrent e-invoice, authentication and inventory work appeared in the shared
+checkout during review. A typecheck of those in-progress files reported errors
+outside this repair candidate. They were not edited, staged or committed by
+this task. To distinguish the committed repairs from that working tree, root
+exported the exact candidate with `git archive` to a disposable source directory,
+installed its locked dependencies with `npm ci --ignore-scripts --no-audit
+--no-fund`, and ran `npm run verify -- --require-db --build` with the dedicated
+test database. No application `.env` was copied into the archive.
+
+All clean-source checks passed: tooling 8, server 442, domain 56, contracts 3,
+database 59, integrations 154: **722 passed, zero failed, zero skipped**. App and
+package typechecks, lint, package builds and the production build passed; 39
+static pages were generated. Output is retained at
+`.logs/correctness-clean-089bfa4.log` in the original repository.
+
+The clean source archive also exercised a deliberate mutation of the actual
+`Db.withReadSnapshot` implementation: replacing its repeatable-read statement
+with plain `BEGIN` made the coherence regression fail on the newer tax fact.
+The original source was restored byte-for-byte, verified by SHA-256, and all
+four database snapshot tests passed again. Logs are
+`.logs/correctness-snapshot-mutation.log` and
+`.logs/correctness-snapshot-restored.log`.
+
+Council review and task-owned resource cleanup follow this verification. No
+production migration, historical recovery pass, push, PR or deployment is
+claimed.
