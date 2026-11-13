@@ -74,6 +74,7 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
   const supplierAdjustments = state.supplierAdjustments.map((a) => ({ id: a.id, number: a.number, kind: a.kind, partyId: a.supplierPartyId, date: journalDateById.get(a.journalId ?? "") ?? iso(a.postedAt), reason: a.reason, amount: paise(a.amount), inputTaxAdjustment: paise(a.inputTaxAdjustment), journalId: a.journalId, createdAt: iso(a.postedAt) }));
   return {
     business: {
+      address: business.address, stateCode: business.stateCode,
       id: business.id, name: business.name, legalName: business.legalName, upiId: business.upiId, gstin: business.gstin ?? "",
       city: business.city ?? "", state: business.state ?? "", placeOfSupply: business.placeOfSupply ?? business.stateCode ?? "", fy: `FY ${fyYear}-${String((fyYear + 1) % 100).padStart(2, "0")}`, financialYearStartMonth: fyStart, period: today.toISOString().slice(0, 7), currency: "INR",
     },

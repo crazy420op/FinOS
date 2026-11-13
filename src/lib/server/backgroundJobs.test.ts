@@ -668,9 +668,10 @@ describe("backgroundJobs", () => {
         claim_token: claimToken, lease_valid: true,
       }] });
       const render = vi.spyOn(invoicePdf, "buildInvoicePdf").mockResolvedValueOnce(Buffer.alloc(10 * 1024 * 1024 + 1));
+      mockPgClient.query.mockResolvedValueOnce({ rows: [] }); // verified LIVE IRN artifacts
       try {
         await expect(executeInvoicePdfJob("biz-1", "job-1", claimToken)).rejects.toBeInstanceOf(JobArtifactTooLargeError);
-        expect(mockPgClient.query).toHaveBeenCalledTimes(2);
+        expect(mockPgClient.query).toHaveBeenCalledTimes(3);
       } finally {
         render.mockRestore();
       }
@@ -702,7 +703,9 @@ describe("backgroundJobs", () => {
           },
         ],
       });
-      // 3. Insert artifact query: successfully inserted 1 row
+      // 3. Attach verified LIVE IRN evidence through the tenant-scoped pool.
+      mockPgClient.query.mockResolvedValueOnce({ rows: [] });
+      // 4. Insert artifact query: successfully inserted 1 row
       mockPgClient.query.mockResolvedValueOnce({ rowCount: 1, rows: [{ job_id: "job-1" }] });
 
       const outcome = await executeInvoicePdfJob("biz-1", "job-1", claimToken);
@@ -713,7 +716,8 @@ describe("backgroundJobs", () => {
       expect(outcome.byteSize).toBeGreaterThan(1000);
 
       // Verify that the insert query passed actual PDF bytes
-      const insertCall = mockPgClient.query.mock.calls[2];
+      expect(String(mockPgClient.query.mock.calls[2][0])).toContain("finos.irn_artifacts");
+      const insertCall = mockPgClient.query.mock.calls[3];
       const insertSql = String(insertCall[0]);
       expect(insertSql).toContain("INSERT INTO finos.worker_artifacts");
       expect(insertSql).toContain("d.status = 'RUNNING'");
@@ -751,7 +755,9 @@ describe("backgroundJobs", () => {
           },
         ],
       });
-      // 3. Insert query: rowCount 0 because lease expired during generation
+      // 3. Attach verified LIVE IRN evidence.
+      mockPgClient.query.mockResolvedValueOnce({ rows: [] });
+      // 4. Insert query: rowCount 0 because lease expired during generation
       mockPgClient.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
       // 4. Secondary check: no existing artifact
       mockPgClient.query.mockResolvedValueOnce({ rows: [] });

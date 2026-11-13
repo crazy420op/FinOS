@@ -250,6 +250,8 @@ export interface Journal {
 
 export interface Business {
   id: ID;
+  address?: string;
+  stateCode?: string;
   name: string;
   legalName: string;
   upiId?: string;

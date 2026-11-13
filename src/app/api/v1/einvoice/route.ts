@@ -1,5 +1,5 @@
-// POST /api/v1/einvoice — IRN generation with persistent orchestration
-// Body: { invoiceId } — invoice is resolved from the persisted state.
+// POST /api/v1/einvoice â€” IRN generation with persistent orchestration
+// Body: { invoiceId } â€” invoice is resolved from the persisted state.
 // Headers: idempotency-key (required in prod), x-workspace-version (optimistic concurrency)
 // Returns the full EInvoiceResponse (AckNo, AckDt, IRN) or validation errors.
 // IRN artifacts are persisted and returned on repeated requests.
@@ -10,7 +10,7 @@ import { apiError, apiOk, handleApiError, requireApiOrSession, setCors } from ".
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
 import { expectedVersion, idempotencyKey, jsonBody } from "@/lib/server/commands";
-import { executeIrnGeneration, reconcileIrnStatus } from "@/lib/server/gstOperations";
+import { executeIrnGeneration, reconcileIrnStatus, IrnPersistenceError } from "@/lib/server/gstOperations";
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
 
     // Step 3: Optimistic concurrency check
     const expected = expectedVersion(req, body);
-    const workspace = await loadWorkspace(businessId, expected ?? undefined);
+    const workspace = await loadWorkspace(businessId);
     const state = buildUiSnapshot(workspace, business);
 
     const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
@@ -46,6 +46,11 @@ export async function POST(req: NextRequest) {
     const party = state.parties.find((p) => p.id === inv.partyId);
     if (!party) {
       return setCors(apiError(404, "NOT_FOUND", `Party for invoice ${inv.number} not found`));
+    }
+
+    if (body.action === "reconcile") {
+      const result = await reconcileIrnStatus(businessId, inv.id, { finalize: true });
+      return setCors(apiOk({ ok: Boolean(result), invoiceId: inv.id, reconciled: result }));
     }
 
     // Step 4: Execute IRN generation with persistent orchestration
@@ -71,6 +76,8 @@ export async function POST(req: NextRequest) {
       invoiceId: inv.id,
       replayed: result.replayed ?? false,
       outcome: result.outcome,
+      environment: result.environment,
+      ...(result.correlationId ? { correlationId: result.correlationId } : {}),
     };
 
     if (result.response) {
@@ -112,13 +119,14 @@ export async function POST(req: NextRequest) {
 
     return setCors(apiOk(responseBody, { version: workspace.version.toString() }));
   } catch (error) {
+    if (error instanceof IrnPersistenceError) return setCors(apiError(503, "IRN_PERSISTENCE_UNAVAILABLE", error.message, { correlationId: error.correlationId }));
     return setCors(handleApiError(error));
   }
 }
 
-// GET /api/v1/einvoice?invoiceId=... — Reconcile IRN status (read-only)
+// GET /api/v1/einvoice?invoiceId=... â€” Reconcile IRN status (read-only)
 // Used when a previous generation had UNKNOWN_OUTCOME
-// Does NOT mutate state — only reads from provider or local persistence
+// Does NOT mutate state â€” only reads from provider or local persistence
 export async function GET(req: NextRequest) {
   try {
     const { businessId, business } = await requireApiOrSession(req, "gst.view", { mutation: false });
@@ -163,6 +171,7 @@ export async function GET(req: NextRequest) {
       }),
     );
   } catch (error) {
+    if (error instanceof IrnPersistenceError) return setCors(apiError(503, "IRN_PERSISTENCE_UNAVAILABLE", error.message, { correlationId: error.correlationId }));
     return setCors(handleApiError(error));
   }
 }
