@@ -275,9 +275,8 @@ export class GstService {
 }
 
 /**
- * A GST register row is HSN-granular. MemoryStore keeps one tax fact per
- * source line while the Postgres repository hydrates the persisted facts by
- * document + HSN, so consolidate here to keep both execution paths identical.
+ * A GST register row is HSN-granular. Both adapters preserve source facts;
+ * consolidate only for display, keeping rate attribution on the source facts.
  */
 function consolidateRegisterRows(rows: GstRegisterRow[]): GstRegisterRow[] {
   const byIdentity = new Map<string, GstRegisterRow>();

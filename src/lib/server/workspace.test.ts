@@ -5,7 +5,10 @@ import { invalidateAllWorkspaces, loadWorkspace, runCommand, seedChartForBusines
 const repo = vi.hoisted(() => ({ getVersion: vi.fn(), hydrate: vi.fn(), loadSnapshot: vi.fn(), persist: vi.fn() }));
 const profile = vi.hoisted(() => ({ stateCode: "27" as string | undefined, placeOfSupply: undefined as string | undefined }));
 vi.mock("./pg", () => ({ workspaceRepo: () => repo }));
-vi.mock("./auth", () => ({ loadBusinessView: async (id: string) => ({ id, name: "Test", legalName: "Test", ...profile }) }));
+vi.mock("./auth", async (importOriginal) => {
+  const { AuthError } = await importOriginal<typeof import("./auth")>();
+  return { AuthError };
+});
 
 beforeEach(() => {
   invalidateAllWorkspaces();
@@ -22,6 +25,15 @@ beforeEach(() => {
 });
 
 describe("workspace commit visibility", () => {
+  it("returns the authentication error when the snapshot has no business", async () => {
+    repo.loadSnapshot.mockResolvedValueOnce({
+      version: BigInt(0), profile: undefined, state: new MemoryStore().snapshot(),
+    });
+    await expect(loadWorkspace("missing")).rejects.toMatchObject({
+      status: 401, code: "UNAUTHENTICATED", message: "Business not found.",
+    });
+  });
+
   it("fails closed when the coherent snapshot loader is unavailable", async () => {
     const loadSnapshot = repo.loadSnapshot;
     repo.loadSnapshot = undefined as never;
