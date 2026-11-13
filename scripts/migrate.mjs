@@ -13,11 +13,13 @@ try {
   const directory = new URL("../packages/database/migrations/", import.meta.url);
   const files = (await readdir(directory)).filter((name) => /^\d+_.*\.sql$/.test(name)).sort();
   for (const name of files) {
-    const sql = await readFile(new URL(name, directory), "utf8");
+    const rawSql = await readFile(new URL(name, directory), "utf8");
+    const sql = rawSql.replace(/\r\n/g, "\n");
     const checksum = createHash("sha256").update(sql).digest("hex");
+    const rawChecksum = createHash("sha256").update(rawSql).digest("hex");
     const prior = (await client.query("SELECT checksum FROM finos.schema_migrations WHERE name = $1", [name])).rows[0];
     if (prior) {
-      if (prior.checksum !== checksum) throw new Error(`Migration ${name} changed after application`);
+      if (prior.checksum !== checksum && prior.checksum !== rawChecksum) throw new Error(`Migration ${name} changed after application`);
       continue;
     }
     await client.query("BEGIN");

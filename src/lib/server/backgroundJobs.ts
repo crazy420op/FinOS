@@ -309,10 +309,11 @@ export interface PersistedJobArtifact {
 
 /**
  * Persist a job artifact atomically into finos.worker_artifacts, re-checking
- * the fencing token and lease in the same INSERT ... SELECT. If the worker was
- * fenced out during generation, an artifact stored concurrently by the winning
- * attempt is reused; otherwise JobFencedOutError is thrown. The delivery row is
- * NOT acknowledged here (the lease owner acks).
+ * the fencing token and lease in the same INSERT ... SELECT. The existing
+ * artifact (if any) is only reused after the fallback re-validates the same
+ * claim token and an unexpired lease: a stale or expired worker that lost the
+ * job must never receive the winner's artifact. The delivery row is NOT
+ * acknowledged here (the lease owner acks separately).
  */
 export async function persistJobArtifact(
   client: PoolClient,
@@ -354,24 +355,43 @@ export async function persistJobArtifact(
     return { reused: false, byteSize, filename };
   }
 
-  // Check if an artifact was already stored by a concurrent write
-  const existingRes = await client.query(
-    `SELECT byte_size, filename FROM finos.worker_artifacts WHERE business_id = $1 AND job_id = $2`,
-    [businessId, jobId],
+  // The insert was skipped because either the artifact already exists or this
+  // claim is no longer the lease owner. Re-validate fencing and read the
+  // artifact in one statement so an artifact stored by the winning attempt is
+  // never reused by a stale or expired claimant.
+  const fallback = await client.query(
+    `SELECT a.byte_size, a.filename
+     FROM finos.outbox_delivery d
+     LEFT JOIN finos.worker_artifacts a
+       ON a.business_id = d.business_id AND a.job_id = d.id
+     WHERE d.business_id = $1
+       AND d.id = $2
+       AND d.status = 'RUNNING'
+       AND d.claim_token = $3
+       AND d.lease_until > clock_timestamp()`,
+    [businessId, jobId, claimToken],
   );
 
-  if (existingRes.rows.length > 0) {
-    return {
-      reused: true,
-      byteSize: Number(existingRes.rows[0].byte_size),
-      filename: existingRes.rows[0].filename as string,
-    };
+  const row = fallback.rows[0];
+  if (!row) {
+    throw new JobFencedOutError(
+      `Worker was fenced out: claim lease expired or token was superseded before artifact insert`,
+    );
   }
 
-  // Neither inserted nor exists => fenced out!
-  throw new JobFencedOutError(
-    `Worker was fenced out: claim lease expired or token was superseded before artifact insert`,
-  );
+  if (row.byte_size === null || row.byte_size === undefined) {
+    // The claim is still current but the conflicting artifact disappeared
+    // between the INSERT and this read. Do not claim success without bytes.
+    throw new JobFencedOutError(
+      `Artifact conflict for job ${jobId} without a readable stored artifact`,
+    );
+  }
+
+  return {
+    reused: true,
+    byteSize: Number(row.byte_size),
+    filename: row.filename as string,
+  };
 }
 
 /**

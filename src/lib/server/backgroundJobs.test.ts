@@ -506,6 +506,52 @@ describe("backgroundJobs", () => {
     });
   });
 
+  describe("persistJobArtifact fallback fencing", () => {
+    const claimToken = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+    const options = {
+      businessId: "biz-1",
+      jobId: "job-1",
+      claimToken,
+      contentType: "application/pdf",
+      byteSize: 4,
+      data: Buffer.from("%PDF"),
+      filename: "INV-2026-001.pdf",
+    };
+
+    it("throws FENCED_OUT instead of reusing the winner's artifact when the claim token was superseded", async () => {
+      const query = vi.fn()
+        .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+        // Fencing predicate excludes a superseded token, so no row is visible.
+        .mockResolvedValueOnce({ rows: [] });
+
+      await expect(
+        persistJobArtifact({ query } as unknown as PoolClient, options),
+      ).rejects.toBeInstanceOf(JobFencedOutError);
+      expect(String(query.mock.calls[1][0])).toContain("d.claim_token = $3");
+      expect(String(query.mock.calls[1][0])).toContain("d.lease_until > clock_timestamp()");
+    });
+
+    it("reuses the stored artifact only for the current unexpired RUNNING claimant", async () => {
+      const query = vi.fn()
+        .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+        .mockResolvedValueOnce({ rows: [{ byte_size: "4", filename: "INV-2026-001.pdf" }] });
+
+      await expect(
+        persistJobArtifact({ query } as unknown as PoolClient, options),
+      ).resolves.toEqual({ reused: true, byteSize: 4, filename: "INV-2026-001.pdf" });
+    });
+
+    it("throws FENCED_OUT when the current claim has no readable stored artifact", async () => {
+      const query = vi.fn()
+        .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+        .mockResolvedValueOnce({ rows: [{ byte_size: null, filename: null }] });
+
+      await expect(
+        persistJobArtifact({ query } as unknown as PoolClient, options),
+      ).rejects.toBeInstanceOf(JobFencedOutError);
+    });
+  });
+
   describe("executeInvoicePdfJob", () => {
     const claimToken = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 
