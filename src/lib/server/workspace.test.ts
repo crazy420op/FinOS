@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryStore } from "@finos/domain";
 import { invalidateAllWorkspaces, loadWorkspace, runCommand, seedChartForBusiness } from "./workspace";
 
-const repo = vi.hoisted(() => ({ getVersion: vi.fn(), hydrate: vi.fn(), persist: vi.fn() }));
+const repo = vi.hoisted(() => ({ getVersion: vi.fn(), hydrate: vi.fn(), loadSnapshot: vi.fn(), persist: vi.fn() }));
 const profile = vi.hoisted(() => ({ stateCode: "27" as string | undefined, placeOfSupply: undefined as string | undefined }));
 vi.mock("./pg", () => ({ workspaceRepo: () => repo }));
 vi.mock("./auth", () => ({ loadBusinessView: async (id: string) => ({ id, name: "Test", legalName: "Test", ...profile }) }));
@@ -14,9 +14,26 @@ beforeEach(() => {
   profile.placeOfSupply = undefined;
   repo.getVersion.mockResolvedValue(BigInt(1));
   repo.hydrate.mockResolvedValue(new MemoryStore().snapshot());
+  repo.loadSnapshot.mockImplementation(async (id: string) => ({
+    version: await repo.getVersion(),
+    profile: { id, name: "Test", legalName: "Test", ...profile },
+    state: await repo.hydrate(),
+  }));
 });
 
 describe("workspace commit visibility", () => {
+  it("fails closed when the coherent snapshot loader is unavailable", async () => {
+    const loadSnapshot = repo.loadSnapshot;
+    repo.loadSnapshot = undefined as never;
+    try {
+      await expect(loadWorkspace("test")).rejects.toBeInstanceOf(TypeError);
+      expect(repo.getVersion).not.toHaveBeenCalled();
+      expect(repo.hydrate).not.toHaveBeenCalled();
+    } finally {
+      repo.loadSnapshot = loadSnapshot;
+    }
+  });
+
   it.each([
     { stateCode: "27-Maharashtra", placeOfSupply: undefined, expected: "27" },
     { stateCode: "", placeOfSupply: "29-Karnataka", expected: "29" },

@@ -19,8 +19,8 @@ const suite: {
 } = {};
 
 /**
- * A Db whose read-snapshot method uses the production BEGIN statement (or a
- * plain BEGIN for the RED case) and injects one external commit after the
+ * A Db that uses the real snapshot transaction (or the normal transaction for
+ * the RED case) and injects one external commit after the
  * first hydrate query. It wraps only the client passed to the repo, so the real
  * pool is never patched.
  */
@@ -31,12 +31,10 @@ function snapshotDb(mode: "repeatable" | "plain", inject: () => Promise<void>): 
     withBusiness: (businessId: string, fn: (client: PoolClient) => Promise<unknown>) =>
       base.withBusiness(businessId, fn),
     withReadSnapshot: async <T,>(businessId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> => {
-      const client = await base.pool.connect();
-      try {
-        await client.query(
-          mode === "plain" ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
-        );
-        await client.query("SELECT set_config('finos.business_id', $1, true)", [businessId]);
+      const transaction = mode === "plain"
+        ? base.withBusiness.bind(base)
+        : base.withReadSnapshot.bind(base);
+      return transaction(businessId, async (client) => {
         let injected = false;
         const proxy = {
           query: async (text: unknown, values?: unknown) => {
@@ -48,15 +46,8 @@ function snapshotDb(mode: "repeatable" | "plain", inject: () => Promise<void>): 
             return result;
           },
         } as unknown as PoolClient;
-        const result = await fn(proxy);
-        await client.query("COMMIT");
-        return result;
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-      } finally {
-        client.release();
-      }
+        return fn(proxy);
+      });
     },
   } as unknown as Db;
 }

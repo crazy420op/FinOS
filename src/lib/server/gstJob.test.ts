@@ -34,6 +34,7 @@ const mockState = vi.hoisted(() => ({
 const mockRepo = vi.hoisted(() => ({
   getVersion: vi.fn(),
   hydrate: vi.fn(),
+  loadSnapshot: vi.fn(),
   persist: vi.fn(),
 }));
 
@@ -141,6 +142,11 @@ describe("gstJob", () => {
 
     mockRepo.getVersion.mockImplementation(async () => mockState.version);
     mockRepo.hydrate.mockImplementation(async () => mockState.store.snapshot());
+    mockRepo.loadSnapshot.mockImplementation(async () => ({
+      version: mockState.version,
+      profile: mockBusinessView,
+      state: mockState.store.snapshot(),
+    }));
     mockRepo.persist.mockImplementation(
       async (_businessId: string, expectedVersion: bigint, changes: StoreChange[]) => {
         if (expectedVersion !== mockState.version) {

@@ -27,7 +27,7 @@ import {
 } from "@finos/domain";
 import { VersionConflictError } from "@finos/database";
 import type { BusinessProfileSnapshot } from "@finos/database";
-import { AuthError, loadBusinessView } from "./auth";
+import { AuthError } from "./auth";
 import { workspaceRepo } from "./pg";
 
 /** Domain application services wired to one business working set. */
@@ -131,15 +131,7 @@ export async function loadWorkspace(businessId: string, expectedVersion?: bigint
   }
   // One repeatable-read snapshot returns the version, the tenant profile and
   // every hydrated row, so a concurrent commit cannot mix generations.
-  // Test doubles that do not implement loadSnapshot fall back to the separate calls.
-  const snapshot =
-    typeof (repo as { loadSnapshot?: unknown }).loadSnapshot === "function"
-      ? await repo.loadSnapshot(businessId)
-      : {
-          version: await repo.getVersion(businessId),
-          profile: await loadBusinessView(businessId),
-          state: await repo.hydrate(businessId),
-        };
+  const snapshot = await repo.loadSnapshot(businessId);
   if (!snapshot.profile) {
     throw new AuthError(401, "UNAUTHENTICATED", "Business not found.");
   }

@@ -29,6 +29,7 @@ const mockDb = vi.hoisted(() => ({
 const mockRepo = vi.hoisted(() => ({
   getVersion: vi.fn(),
   hydrate: vi.fn(),
+  loadSnapshot: vi.fn(),
   persist: vi.fn(),
 }));
 
@@ -220,6 +221,11 @@ describe("reminderJob", () => {
   beforeEach(() => {
     invalidateAllWorkspaces();
     vi.resetAllMocks();
+    mockRepo.loadSnapshot.mockImplementation(async () => ({
+      version: await mockRepo.getVersion(),
+      profile: mockBusinessView,
+      state: await mockRepo.hydrate(),
+    }));
   });
 
   describe("queueReminderJob", () => {
