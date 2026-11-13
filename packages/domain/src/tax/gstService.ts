@@ -142,7 +142,7 @@ export class GstService {
       netTaxPayable: summary.netTaxPayable,
       buckets: input.kind === "GSTR1" ? summary.outwardBuckets : summary.inputBuckets,
       documentIds: [...new Set(register.rows.map((r) => r.documentId))].sort(),
-      unresolved: register.unresolved,
+      unresolved: input.kind === "GSTR1" ? register.unresolved : summary.unresolved,
       calculationVersion: "SOURCE_FACT_V2",
     };
     this.store.insertGstSnapshot(snapshot);

@@ -38,8 +38,21 @@ prove how its base was split across rates.
 
 ## Legacy rows
 
-Legacy `document_tax_lines` rows are **not backfilled**. The source documents do
-not carry a per-rate taxable split, so an exact reconstruction is impossible.
+Legacy `document_tax_lines` rows are **not automatically backfilled**. Those
+rows alone cannot establish the original rate split. Persisted invoice lines do
+retain their own `taxable_paise` and `tax_lines`; purchase and adjustment records
+can also retain line snapshots in `domain_records`. These are recovery evidence,
+not proof that every historical document is complete and unchanged. Invoice
+lines do not record the original tax-rule ID per line.
+
+A recovery pass must validate document status, cancellation or adjustment
+history, complete line coverage, original rule provenance, and agreement with
+the ledger and retained legacy totals. It can then reconstruct only documents
+whose original source evidence proves the split, recording provenance and a
+complete replacement atomically. This migration does not run such a recovery
+pass or claim to have inspected production records; unresolved documents remain
+visible until that assessment is performed. It does not derive rates from tax
+amounts or select a current rule to fill missing original provenance.
 Hydration reads `document_tax_facts` as authoritative and includes a legacy
 document only when that document has no new source facts. Legacy rows are
 marked:

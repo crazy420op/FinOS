@@ -189,6 +189,34 @@ describe("GST register row identity", () => {
   });
 });
 
+describe("GST snapshot unresolved evidence", () => {
+  it.each(["GSTR1", "GSTR3B"] as const)("retains the relevant unresolved facts in %s", (kind) => {
+    const finos = makeFinos();
+    finos.store.insertTaxFact(fact({
+      documentId: "legacy-sale",
+      taxable: "100.00",
+      taxLines: [{ component: "IGST", rate: "0.18", amount: "18.00" }],
+      unresolvedReason: "LEGACY_DOCUMENT_TAX_LINES",
+    }));
+    finos.store.insertTaxFact(fact({
+      documentId: "legacy-purchase",
+      documentType: "BILL",
+      taxable: "50.00",
+      taxLines: [{ component: "IGST", rate: "0.18", amount: "9.00" }],
+      unresolvedReason: "LEGACY_DOCUMENT_TAX_LINES",
+    }));
+
+    const snapshot = finos.gst.createSnapshot({
+      businessId: BIZ, kind, from: "2026-11-01", to: "2026-11-30",
+    });
+
+    expect(snapshot.netTaxPayable).toEqual(rs("9.00"));
+    expect(snapshot.unresolved?.map((entry) => entry.documentId).sort()).toEqual(
+      kind === "GSTR1" ? ["legacy-sale"] : ["legacy-purchase", "legacy-sale"],
+    );
+  });
+});
+
 /**
  * The service-level regression: two lines on the same document with the same
  * HSN but different tax categories. Before the fix, both rate buckets received
