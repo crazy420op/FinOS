@@ -55,7 +55,7 @@ GST preparation accepts `{ "kind": "GST_SNAPSHOT", "snapshotKind": "GSTR1", "fro
 
 `GET /api/v1/jobs/JOB_ID` reports businessId, delivery status and artifact availability separately. Clients bind polling to the active tenant with x-business-id and reject mismatched tenant metadata. `GET /api/v1/jobs/JOB_ID/artifact` downloads the result with private/no-store caching. PDF reads require `sales.view`.
 
-`POST /api/v1/jobs/JOB_ID/execute` requires `jobs.process` and the current claim token. Callers cannot supply invoice totals, recipients, templates or arbitrary URLs to the executor. Artifact reuse still validates the current claim. The consumer acknowledges delivery only after a confirmed response for the same job.
+`POST /api/v1/jobs/JOB_ID/execute` requires `jobs.process` and the current claim token. Callers cannot supply invoice totals, recipients, templates or arbitrary URLs to the executor. Artifact reuse re-validates the current claim token and an unexpired lease in the same statement: a stale or expired claimant is fenced out even when the winning attempt already stored the artifact. The consumer acknowledges delivery only after a confirmed response for the same job.
 
 ## Delivery semantics and verification
 
@@ -67,7 +67,7 @@ Verified on a disposable PostgreSQL 16 instance: 100 jobs across 20 competing co
 
 Reminder integration tests use a mocked network adapter with the real database: competing executions send only once, unknown provider outcomes cannot resend, and provider acceptance after lease loss is recovered into a receipt by the next claim without another provider call. A table-lock regression reproduced two sends before the insert-ownership fix and one afterward.
 
-GST integration tests verify actual domain snapshots and JSON artifacts, queue replay, recovery after snapshot commit plus lease loss and a cold workspace reload, and eight snapshots across six competing consumers. The combined background-job integration file has ten passing cases, including idempotent audited recovery with stale-token rejection.
+GST integration tests verify actual domain snapshots and JSON artifacts, queue replay, recovery after snapshot commit plus lease loss and a cold workspace reload, and eight snapshots across six competing consumers. The combined background-job integration file has thirteen passing cases, including idempotent audited recovery with stale-token rejection, a stale claimant fenced out after the winner stored the artifact, and an expired lease that still owns the token rejected while its artifact remains unchanged.
 
 No production database migration or real reminder delivery has been performed by this work. Provider acceptance and eventual delivery will remain separate states.
 
