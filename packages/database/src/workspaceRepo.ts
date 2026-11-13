@@ -541,6 +541,7 @@ function mapOpeningItem(businessId: string, r: Record<string, unknown>): Opening
 function mapTaxFact(businessId: string, r: Record<string, unknown>): DocumentTaxFact {
   return {
     businessId,
+    id: r.id as string,
     documentType: r.document_type as DocumentTaxFact["documentType"],
     documentId: r.document_id as string,
     documentDate: toIsoDate(r.document_date) ?? "1970-01-01",
@@ -854,15 +855,33 @@ export class WorkspaceRepo {
   }
 
   private async hydrateTaxFacts(client: PoolClient, businessId: string): Promise<DocumentTaxFact[]> {
-    const rows = (await client.query(
+    // Authoritative source facts, one append-only row per identity.
+    const factRows = (await client.query(
+      `SELECT id, document_type, document_id, document_date, rule_id, supply_type, place_of_supply, party_id, party_gstin, hsn, taxable_paise, tax_lines
+       FROM finos.document_tax_facts WHERE business_id = $1
+       ORDER BY document_date, document_type, document_id, id`,
+      [businessId],
+    )).rows;
+    const facts = factRows.map((r) => mapTaxFact(businessId, r));
+
+    // Legacy rows merged source lines by document + HSN and kept only the first
+    // rate. Keep them for documents that have no source-fact rows so their
+    // amounts still reach register totals, but flag them unresolved: their
+    // per-rate base cannot be proven and must not be bucketed by guesswork.
+    const coveredDocuments = new Set(
+      facts.map((fact) => `${fact.documentType}:${fact.documentId}`),
+    );
+    const legacyRows = (await client.query(
       `SELECT document_type, document_id, document_date, rule_id, supply_type, place_of_supply, party_id, party_gstin, hsn, taxable_paise, component, rate, amount_paise
        FROM finos.document_tax_lines WHERE business_id = $1`,
       [businessId],
     )).rows;
-    const facts = new Map<string, DocumentTaxFact>();
-    for (const r of rows) {
-      const key = `${r.document_type}:${r.document_id}:${r.hsn}`;
-      let fact = facts.get(key);
+    const legacy = new Map<string, DocumentTaxFact>();
+    for (const r of legacyRows) {
+      const documentKey = `${r.document_type}:${r.document_id}`;
+      if (coveredDocuments.has(documentKey)) continue;
+      const key = `${documentKey}:${r.hsn}`;
+      let fact = legacy.get(key);
       if (!fact) {
         fact = {
           businessId,
@@ -877,8 +896,9 @@ export class WorkspaceRepo {
           hsn: r.hsn,
           taxableValue: toMoney(r.taxable_paise),
           taxLines: [],
+          unresolvedReason: "LEGACY_DOCUMENT_TAX_LINES",
         };
-        facts.set(key, fact);
+        legacy.set(key, fact);
       }
       fact.taxLines.push({
         component: r.component as TaxLine["component"],
@@ -886,7 +906,7 @@ export class WorkspaceRepo {
         amount: toMoney(r.amount_paise),
       });
     }
-    return [...facts.values()];
+    return [...facts, ...legacy.values()];
   }
 
   // ---- version -------------------------------------------------------------
@@ -1150,19 +1170,35 @@ export class WorkspaceRepo {
   }
 
   private async insertTaxFact(client: PoolClient, f: DocumentTaxFact): Promise<void> {
-    for (const line of f.taxLines) {
-      await client.query(
-        // One document can contain several lines with the same HSN. The table's
-        // key is (document, hsn, component), so accumulate the lines instead of
-        // silently dropping every line after the first.
-        `INSERT INTO finos.document_tax_lines (business_id, document_type, document_id, document_date, rule_id, supply_type, place_of_supply, party_id, party_gstin, hsn, taxable_paise, component, rate, amount_paise)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-         ON CONFLICT (business_id, document_type, document_id, hsn, component)
-         DO UPDATE SET taxable_paise = finos.document_tax_lines.taxable_paise + EXCLUDED.taxable_paise,
-                       amount_paise = finos.document_tax_lines.amount_paise + EXCLUDED.amount_paise`,
-        [f.businessId, f.documentType, f.documentId, f.documentDate, f.ruleId, f.supplyType, f.placeOfSupplyState, f.partyId ?? null, f.partyGstin ?? null, f.hsn, f.taxableValue.paise, line.component, line.rate.toString(), line.amount.paise],
+    if (f.id === undefined) {
+      // Identity is assigned by the store before the change log; a missing id
+      // would make source attribution non-reproducible after hydration.
+      throw new Error(
+        `Tax fact ${f.documentType}/${f.documentId}/${f.hsn} is missing its source-fact identity`,
       );
     }
+    await client.query(
+      // Append-only: one row per source fact. Replaying the same change (for
+      // example after a retry) is idempotent on the stable identity.
+      `INSERT INTO finos.document_tax_facts (business_id, id, document_type, document_id, document_date, rule_id, supply_type, place_of_supply, party_id, party_gstin, hsn, taxable_paise, tax_lines)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ON CONFLICT (business_id, id) DO NOTHING`,
+      [
+        f.businessId,
+        f.id,
+        f.documentType,
+        f.documentId,
+        f.documentDate,
+        f.ruleId,
+        f.supplyType,
+        f.placeOfSupplyState,
+        f.partyId ?? null,
+        f.partyGstin ?? null,
+        f.hsn,
+        f.taxableValue.paise,
+        JSON.stringify(f.taxLines),
+      ],
+    );
   }
 
   private async insertLocation(client: PoolClient, l: StockLocation): Promise<void> {

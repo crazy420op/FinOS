@@ -24,6 +24,19 @@ export interface GstTaxLine {
   amount: string;
 }
 
+/**
+ * Evidence that a source fact could not be attributed to an exact rate base
+ * (legacy merged tax lines). Included in totals, excluded from buckets.
+ */
+export interface GstUnresolvedFact {
+  documentType: string;
+  documentId: string;
+  hsn: string;
+  reason: string;
+  taxableValue: string;
+  taxAmount: string;
+}
+
 export interface GstRegisterRow {
   documentType: "INVOICE" | "CREDIT_NOTE" | "BILL" | "PURCHASE_RETURN";
   documentId: string;
@@ -49,6 +62,7 @@ export interface GstRegister {
   taxableValue: string;
   taxAmount: string;
   buckets: GstTaxBucket[];
+  unresolved: GstUnresolvedFact[];
 }
 
 /** Stable identity for an HSN-granular GST register row. */
@@ -82,6 +96,7 @@ export interface GstSummary {
   inputBuckets: GstTaxBucket[];
   netBuckets: GstTaxBucket[];
   reconciliation: GstReconciliation;
+  unresolved: GstUnresolvedFact[];
   limitations: string[];
 }
 
@@ -101,6 +116,8 @@ export interface GstSnapshot {
   netTaxPayable: string;
   buckets: GstTaxBucket[];
   documentIds: string[];
+  unresolved?: GstUnresolvedFact[];
+  calculationVersion?: "SOURCE_FACT_V2";
 }
 
 export interface GstPeriod {

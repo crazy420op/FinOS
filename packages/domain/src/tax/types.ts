@@ -67,6 +67,22 @@ export interface GstRegisterRow {
   documentTotal: Money;
 }
 
+/**
+ * Evidence that a source fact could not be attributed to an exact rate base.
+ * Legacy `document_tax_lines` rows merged source facts by document + HSN and
+ * kept only the first rate, so a per-rate split cannot be reconstructed. These
+ * amounts stay in the register totals but are deliberately excluded from the
+ * rate buckets instead of guessing a split.
+ */
+export interface GstUnresolvedFact {
+  documentType: DocumentTaxFact["documentType"];
+  documentId: string;
+  hsn: string;
+  reason: string;
+  taxableValue: Money;
+  taxAmount: Money;
+}
+
 export interface GstRegister {
   businessId: BusinessId;
   from: BusinessDate;
@@ -75,6 +91,7 @@ export interface GstRegister {
   taxableValue: Money;
   taxAmount: Money;
   buckets: GstTaxBucket[];
+  unresolved: GstUnresolvedFact[];
 }
 
 export interface GstControlReconciliation {
@@ -101,6 +118,7 @@ export interface GstSummary {
   inputBuckets: GstTaxBucket[];
   netBuckets: GstTaxBucket[];
   reconciliation: GstControlReconciliation;
+  unresolved: GstUnresolvedFact[];
   limitations: string[];
 }
 
@@ -123,10 +141,27 @@ export interface GstSnapshot {
   netTaxPayable: Money;
   buckets: GstTaxBucket[];
   documentIds: string[];
+  /**
+   * Unresolved legacy evidence included in the totals but excluded from
+   * buckets. Optional because snapshots prepared before the source-fact fix do
+   * not carry it; those snapshots are never rewritten.
+   */
+  unresolved?: GstUnresolvedFact[];
+  /**
+   * Attribution algorithm used to prepare this snapshot. Absent on snapshots
+   * created before source-fact attribution existed.
+   */
+  calculationVersion?: "SOURCE_FACT_V2";
 }
 
 export interface DocumentTaxFact {
   businessId: BusinessId;
+  /**
+   * Stable source-fact identity, assigned by the store before the fact enters
+   * the change log. Postgres stores one append-only row per identity so source
+   * attribution survives hydration; legacy hydrated facts have no identity.
+   */
+  id?: string;
   /**
    * Supported document kinds. Credit notes and purchase returns carry
    * negative taxable/tax amounts so a period register is a simple sum.
@@ -144,4 +179,10 @@ export interface DocumentTaxFact {
   hsn: string;
   taxableValue: Money;
   taxLines: TaxLine[];
+  /**
+   * Set only when the fact was hydrated from the legacy
+   * `document_tax_lines` table. That table merged source lines by document +
+   * HSN and kept the first rate, so an exact per-rate base cannot be proven.
+   */
+  unresolvedReason?: string;
 }

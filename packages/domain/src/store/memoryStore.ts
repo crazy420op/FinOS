@@ -1,4 +1,5 @@
 import { domainError } from "../errors.js";
+import { newId } from "../ids.js";
 import type { Account, AccountingPeriod, Journal, JournalSource } from "../ledger/types.js";
 import type { LedgerStore as LedgerStorePort } from "../ledger/store.js";
 import type { AuditEvent, AuditStore } from "../port/audit.js";
@@ -562,6 +563,9 @@ export class MemoryStore
   }
 
   insertTaxFact(fact: DocumentTaxFact): void {
+    // Assign identity before the fact enters the change log so memory, the
+    // change log and Postgres all reference the same append-only source fact.
+    if (fact.id === undefined) fact.id = newId("tax_fact");
     this.current.taxFacts.push(fact);
     this.recordChange("tax_fact_insert", fact);
   }

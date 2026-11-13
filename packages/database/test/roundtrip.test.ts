@@ -354,6 +354,7 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
       "journals",
       "invoice_lines",
       "invoices",
+      "document_tax_facts",
       "document_tax_lines",
       "audit_events",
       "outbox",

@@ -476,6 +476,15 @@ export interface ReconciliationSummaryDto {
   unmatchedRows: StatementRowDto[];
 }
 
+export interface GstUnresolvedFactDto {
+  documentType: string;
+  documentId: string;
+  hsn: string;
+  reason: string;
+  taxableValue: MoneyDto;
+  taxAmount: MoneyDto;
+}
+
 export interface GstRegisterDto {
   from: BusinessDateDto;
   to: BusinessDateDto;
@@ -508,6 +517,7 @@ export interface GstRegisterDto {
     taxAmount: MoneyDto;
     documentCount: number;
   }>;
+  unresolved: GstUnresolvedFactDto[];
 }
 
 export interface GstSummaryDto {
@@ -549,6 +559,7 @@ export interface GstSummaryDto {
     inputVariance: MoneyDto;
     balanced: boolean;
   };
+  unresolved: GstUnresolvedFactDto[];
   limitations: string[];
 }
 
@@ -574,6 +585,8 @@ export interface GstSnapshotDto {
     documentCount: number;
   }>;
   documentIds: string[];
+  unresolved?: GstUnresolvedFactDto[];
+  calculationVersion?: "SOURCE_FACT_V2";
 }
 
 export interface GstSnapshotRequest {

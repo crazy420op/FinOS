@@ -597,10 +597,11 @@ describe("WorkspaceRepo inventory multi-godown & batch support (fake client)", (
   });
 });
 
-describe("WorkspaceRepo tax fact aggregation (no database)", () => {
-  it("accumulates duplicate-HSN tax facts instead of dropping them", async () => {
-    const fact = (taxable: string, amount: string): Domain.DocumentTaxFact => ({
+describe("WorkspaceRepo tax fact persistence (no database)", () => {
+  it("appends one immutable source-fact row per identity instead of merging by HSN", async () => {
+    const fact = (id: string, taxable: string, amount: string): Domain.DocumentTaxFact => ({
       businessId: BIZ,
+      id,
       documentType: "BILL",
       documentId: "bill-1",
       documentDate: "2026-11-01",
@@ -614,17 +615,43 @@ describe("WorkspaceRepo tax fact aggregation (no database)", () => {
     const { client, queries } = recordingClient(() => []);
     const repo = new WorkspaceRepo(fakeDb(client));
     const changes = [
-      { op: "tax_fact_insert", record: fact("100", "9") },
-      { op: "tax_fact_insert", record: fact("200", "18") },
+      { op: "tax_fact_insert", record: fact("fact-1", "100", "9") },
+      { op: "tax_fact_insert", record: fact("fact-2", "200", "18") },
     ] as unknown as Domain.StoreChange[];
     await repo.flush(client, changes);
 
-    const inserts = queries.filter((q) => q.text.includes("finos.document_tax_lines"));
+    const inserts = queries.filter((q) => q.text.includes("finos.document_tax_facts"));
     expect(inserts).toHaveLength(2);
     for (const insert of inserts) {
-      expect(insert.text).toContain("DO UPDATE");
-      expect(insert.text).toContain("taxable_paise = finos.document_tax_lines.taxable_paise + EXCLUDED.taxable_paise");
-      expect(insert.text).toContain("amount_paise = finos.document_tax_lines.amount_paise + EXCLUDED.amount_paise");
+      expect(insert.text).toContain("ON CONFLICT (business_id, id) DO NOTHING");
     }
+    expect(inserts.map((insert) => insert.values?.[1])).toEqual(["fact-1", "fact-2"]);
+    expect(inserts[0]!.values?.[12]).toBe(
+      JSON.stringify([{ component: "CGST", rate: "0.09", amount: "9.00" }]),
+    );
+    expect(queries.some((q) => q.text.includes("finos.document_tax_lines"))).toBe(false);
+  });
+
+  it("refuses to persist a source fact without an identity", async () => {
+    const { client } = recordingClient(() => []);
+    const repo = new WorkspaceRepo(fakeDb(client));
+    const changes = [
+      {
+        op: "tax_fact_insert",
+        record: {
+          businessId: BIZ,
+          documentType: "BILL",
+          documentId: "bill-1",
+          documentDate: "2026-11-01",
+          ruleId: "rule-1",
+          supplyType: "INTRASTATE",
+          placeOfSupplyState: "27",
+          hsn: "8479",
+          taxableValue: Money.fromRupees("100"),
+          taxLines: [],
+        },
+      },
+    ] as unknown as Domain.StoreChange[];
+    await expect(repo.flush(client, changes)).rejects.toThrow(/missing its source-fact identity/);
   });
 });

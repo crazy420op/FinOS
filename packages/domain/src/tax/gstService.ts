@@ -18,6 +18,7 @@ import type {
   GstSnapshotKind,
   GstSummary,
   GstTaxBucket,
+  GstUnresolvedFact,
   TaxComponentCode,
 } from "./types.js";
 
@@ -66,7 +67,22 @@ export class GstService {
     const sales = this.salesRegister(businessId, from, to);
     const purchases = this.purchaseRegister(businessId, from, to);
     const netBuckets = netBucketsOf(sales.buckets, purchases.buckets);
-    const netTaxPayable = netBuckets.reduce((sum, b) => sum.add(b.taxAmount), Money.zero());
+    // Derive the payable from register totals, not from net buckets: legacy
+    // unresolved facts are deliberately excluded from buckets but their tax is
+    // still part of the period's totals.
+    const netTaxPayable = sales.taxAmount.sub(purchases.taxAmount);
+    const unresolved = [...sales.unresolved, ...purchases.unresolved];
+    const limitations = [
+      "Preparation only; no GSTR-1 or GSTR-3B filing or portal submission is performed.",
+      "Input tax is recorded, not assessed for eligibility or matched to GSTR-2B.",
+      "Coverage is limited to documents stored in finOS after the migration cutoff.",
+      "A purchase invoice alone does not establish final input-tax credit entitlement.",
+    ];
+    if (unresolved.length > 0) {
+      limitations.push(
+        `${unresolved.length} legacy tax fact(s) cannot prove a per-rate taxable base; their amounts are included in totals but excluded from rate buckets.`,
+      );
+    }
     return {
       businessId,
       from,
@@ -81,12 +97,8 @@ export class GstService {
       inputBuckets: purchases.buckets,
       netBuckets,
       reconciliation: this.reconcile(businessId, from, to, sales.taxAmount, purchases.taxAmount),
-      limitations: [
-        "Preparation only; no GSTR-1 or GSTR-3B filing or portal submission is performed.",
-        "Input tax is recorded, not assessed for eligibility or matched to GSTR-2B.",
-        "Coverage is limited to documents stored in finOS after the migration cutoff.",
-        "A purchase invoice alone does not establish final input-tax credit entitlement.",
-      ],
+      unresolved,
+      limitations,
     };
   }
 
@@ -130,6 +142,8 @@ export class GstService {
       netTaxPayable: summary.netTaxPayable,
       buckets: input.kind === "GSTR1" ? summary.outwardBuckets : summary.inputBuckets,
       documentIds: [...new Set(register.rows.map((r) => r.documentId))].sort(),
+      unresolved: register.unresolved,
+      calculationVersion: "SOURCE_FACT_V2",
     };
     this.store.insertGstSnapshot(snapshot);
     return snapshot;
@@ -177,6 +191,7 @@ export class GstService {
     const rows = consolidateRegisterRows(facts.map((fact) => this.toRow(fact)));
     const taxableValue = rows.reduce((sum, r) => sum.add(r.taxableValue), Money.zero());
     const taxAmount = rows.reduce((sum, r) => sum.add(r.taxAmount), Money.zero());
+    const { buckets, unresolved } = attributeFacts(facts);
     return {
       businessId,
       from,
@@ -184,7 +199,8 @@ export class GstService {
       rows,
       taxableValue,
       taxAmount,
-      buckets: bucketsOf(rows),
+      buckets,
+      unresolved,
     };
   }
 
@@ -292,10 +308,33 @@ function consolidateRegisterRows(rows: GstRegisterRow[]): GstRegisterRow[] {
   return [...byIdentity.values()];
 }
 
-function bucketsOf(rows: GstRegisterRow[]): GstTaxBucket[] {
+/**
+ * Attribute taxable base from the source facts themselves, before display
+ * consolidation. A document+HSN row may merge several source facts at
+ * different rates; using the consolidated row would credit every rate bucket
+ * with the whole HSN base. Legacy facts whose per-rate base cannot be proven
+ * stay in the register totals but are reported as unresolved instead of being
+ * split by guesswork.
+ */
+function attributeFacts(facts: DocumentTaxFact[]): {
+  buckets: GstTaxBucket[];
+  unresolved: GstUnresolvedFact[];
+} {
   const buckets = new Map<string, BucketAccumulator>();
-  for (const row of rows) {
-    for (const taxLine of row.taxLines) {
+  const unresolved: GstUnresolvedFact[] = [];
+  for (const fact of facts) {
+    if (fact.unresolvedReason !== undefined) {
+      unresolved.push({
+        documentType: fact.documentType,
+        documentId: fact.documentId,
+        hsn: fact.hsn,
+        reason: fact.unresolvedReason,
+        taxableValue: fact.taxableValue,
+        taxAmount: fact.taxLines.reduce((sum, line) => sum.add(line.amount), Money.zero()),
+      });
+      continue;
+    }
+    for (const taxLine of fact.taxLines) {
       const key = `${taxLine.component}:${taxLine.rate.toString()}`;
       const bucket = buckets.get(key) ?? {
         component: taxLine.component,
@@ -304,21 +343,36 @@ function bucketsOf(rows: GstRegisterRow[]): GstTaxBucket[] {
         taxAmount: Money.zero(),
         documents: new Set<string>(),
       };
-      bucket.taxableValue = bucket.taxableValue.add(row.taxableValue);
+      bucket.taxableValue = bucket.taxableValue.add(fact.taxableValue);
       bucket.taxAmount = bucket.taxAmount.add(taxLine.amount);
-      bucket.documents.add(row.documentId);
+      bucket.documents.add(fact.documentId);
       buckets.set(key, bucket);
     }
   }
-  return [...buckets.values()]
-    .map((b) => ({
-      component: b.component,
-      rate: b.rate,
-      taxableValue: b.taxableValue,
-      taxAmount: b.taxAmount,
-      documentCount: b.documents.size,
-    }))
-    .sort((a, b) => (a.component === b.component ? (a.rate < b.rate ? -1 : 1) : a.component < b.component ? -1 : 1));
+  return {
+    buckets: [...buckets.values()]
+      .map((b) => ({
+        component: b.component,
+        rate: b.rate,
+        taxableValue: b.taxableValue,
+        taxAmount: b.taxAmount,
+        documentCount: b.documents.size,
+      }))
+      .sort(compareBuckets),
+    unresolved,
+  };
+}
+
+function compareBuckets(a: GstTaxBucket, b: GstTaxBucket): number {
+  return a.component === b.component
+    ? a.rate < b.rate
+      ? -1
+      : a.rate > b.rate
+        ? 1
+        : 0
+    : a.component < b.component
+      ? -1
+      : 1;
 }
 
 function netBucketsOf(outward: GstTaxBucket[], input: GstTaxBucket[]): GstTaxBucket[] {
