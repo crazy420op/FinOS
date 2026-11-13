@@ -4,6 +4,15 @@ import { passwordHash, roleHasPermission, sameOrigin, sessionTokenFromRequest, v
 import { POST as logout } from "../../app/api/auth/logout/route";
 
 describe("request authentication boundaries", () => {
+  it("keeps inventory writes separate from read-only support and staff", () => {
+    for (const role of ["OWNER", "ACCOUNTANT"] as const) {
+      expect(roleHasPermission(role, "inventory.manage")).toBe(true);
+      expect(roleHasPermission(role, "inventory.view")).toBe(true);
+    }
+    expect(roleHasPermission("SUPPORT", "inventory.view")).toBe(true);
+    expect(roleHasPermission("SUPPORT", "inventory.manage")).toBe(false);
+    expect(roleHasPermission("STAFF", "inventory.manage")).toBe(false);
+  });
   it("keeps worker execution separate from staff and read-only permissions", () => {
     expect(roleHasPermission("OWNER", "jobs.process")).toBe(true);
     expect(roleHasPermission("ACCOUNTANT", "jobs.process")).toBe(true);

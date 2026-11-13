@@ -21,22 +21,6 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: finos_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-    env:
-      FINOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finos_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,6 +29,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:packages
+      - name: Require disposable PostgreSQL test clusters
+        run: docker info
       - run: npm run test:packages
       - run: npm run test:server
       - run: npm run test:tooling

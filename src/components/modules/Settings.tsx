@@ -43,6 +43,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
+import { IntegrationStatus } from "@/components/IntegrationStatus";
 import {
   Building2,
   Palette,
@@ -1062,15 +1063,16 @@ function ComplianceTab() {
 
   return (
     <div className="space-y-4">
+      <IntegrationStatus />
       <SectionCard
         title="Compliance"
-        description="GST e-invoicing, filing reminders and period-close automations."
+        description="Saved compliance preferences. Provider connections and automations require separate activation."
       >
         <div className="space-y-4">
           <Field
             label="E-invoicing threshold"
             htmlFor="cmp-einv"
-            hint="Invoices at or above this amount trigger IRN generation."
+            hint="Internal review preference. This does not automatically generate an IRN or determine legal eligibility."
           >
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">₹</span>
@@ -1097,7 +1099,7 @@ function ComplianceTab() {
           <Field
             label="Auto-cancel drafts after"
             htmlFor="cmp-cancel"
-            hint="Draft invoices older than this are voided automatically."
+            hint="Saved preference. Automatic cancellation is not enabled."
           >
             <div className="flex items-center gap-2">
               <Input
@@ -1147,7 +1149,7 @@ function ComplianceTab() {
           <div className="border-t border-border pt-2">
             <ToggleRow
               label="Tally auto-export on month close"
-              description="Push a Tally XML on the last day of every period."
+              description="Saved preference. Automatic export is not enabled; use the manual Tally export."
               checked={draft.tallyAutoExport}
               onCheckedChange={(v) => set("tallyAutoExport", v)}
             />

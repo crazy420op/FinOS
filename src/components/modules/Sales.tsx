@@ -706,6 +706,7 @@ function ViewInvoiceDialog({
     try {
       const data = await postCommand<{
         ok: boolean;
+        environment: "LIVE" | "SIMULATION";
         response?: { Irn?: string; AckNo?: number; AckDt?: string; InfoDtls?: { StatusDesc?: string } };
         irn?: string;
         ackNo?: number | string;
@@ -717,7 +718,12 @@ function ViewInvoiceDialog({
       const ackNoVal = Number(data?.response?.AckNo || data?.ackNo);
       const ackDtVal = data?.response?.AckDt || data?.ackDt;
 
-      if (data?.ok && irnVal) {
+      if (data?.ok && irnVal && data.environment === "SIMULATION") {
+        toast({
+          title: "Test IRN generated",
+          description: "Simulation only. This is not a legal e-invoice and is excluded from invoice PDFs.",
+        });
+      } else if (data?.ok && irnVal && data.environment === "LIVE") {
         attachIrn(invoice.id, {
           irn: irnVal,
           ackNo: ackNoVal,

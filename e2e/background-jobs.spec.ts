@@ -71,6 +71,21 @@ test("read-only users do not see PDF mutation controls", async ({ page, baseURL 
   await expect(page.getByRole("button", { name: "Prepare PDF in background", exact: true })).toHaveCount(0);
 });
 
+test("development simulation is not attached as a legal invoice artifact", async ({ page, baseURL }) => {
+  await setup(page, baseURL!, ["sales.view", "sales.post"]);
+  await page.route("**/api/v1/einvoice", route => route.fulfill({ json: {
+    data: { ok: true, environment: "SIMULATION", irn: "a".repeat(64), ackNo: 123456, ackDt: "2026-10-15T12:00:00Z" },
+    meta: { version: "1" },
+  } }));
+  await navigate(page, "Sales");
+  await page.getByText(invoice.number, { exact: true }).click();
+  await page.getByRole("button", { name: "Generate test IRN", exact: true }).click();
+  await expect(page.getByText("Test IRN generated", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Simulation only\. This is not a legal e-invoice/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "E-invoice PDF", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Generate test IRN", exact: true })).toBeVisible();
+});
+
 test("GST queue sends the calendar period without automatic review or filing", async ({ page, baseURL }) => {
   await setup(page, baseURL!, ["gst.prepare", "gst.view"]);
   const jobId = "52b1477f-8fac-4b69-92e7-9648862a8325";

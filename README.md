@@ -11,6 +11,14 @@ Built as a Next.js 16 + TypeScript monorepo around the framework-independent
 compliance (invoice PDFs with UPI/IRN QR codes, GSTR-1/3B snapshots, Tally XML
 export) and multi-bank reconciliation (HDFC, ICICI, SBI, Axis CSV statements).
 
+**Connection status:** Live IRN and e-way-bill issuance are not connected.
+This checkout provides tested IRN orchestration and provider foundations;
+production issuance needs a NIC/GSP account, a verified vendor adapter and
+sandbox acceptance. Development test IRNs are not legal documents. See
+[provider activation](docs/provider-activation.md) and Settings → Compliance.
+Multi-godown stock, batches, reservations and transfer management are available
+under Inventory → Management.
+
 ## Why AI-native, not AI-bolted-on
 
 Most "AI accounting" products paste a chatbot onto a spreadsheet. finOS treats
@@ -135,13 +143,15 @@ clean seed.
 npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations
 ```
 
-Each package runs Vitest. Database round-trip tests in `@finos/database` skip
-when no Postgres is reachable; provide a server through
-`FINOS_TEST_DATABASE_URL` to run them. The copilot and AI layers are covered
+Each package runs Vitest. Database integration suites create isolated disposable
+PostgreSQL 16 Docker clusters and temporary application roles. Docker must be
+running; tests do not use your business database or change its role passwords.
+Run `npm run verify -- --require-db --build` for the complete local check.
+The copilot and AI layers are covered
 by dedicated unit tests (guardrails, closed-catalog validation, permission
 gating, provider fallback) and browser tests for the assistant workspace. CI
 (`.github/workflows/ci.yml`) runs typecheck, lint and build jobs plus the full
-test suite on Node 22 against a PostgreSQL 16 service container.
+test suite on Node 22 against disposable PostgreSQL containers.
 
 ## Documentation
 

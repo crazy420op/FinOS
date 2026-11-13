@@ -11,8 +11,8 @@ Read AGENTS.md for the installed Next.js documentation requirement. Work from th
 - Typecheck only: `npm run typecheck`; after package changes, build packages first with `npm run build:packages`.
 - Browser regression checks: `npm run test:ui`; requires a running local app and Microsoft Edge. These use isolated API fixtures, not real financial posting.
 - Production check: `npm run build`. `npm run verify -- --build` includes this after the other checks.
-- Add `--require-db` to `npm run verify --` to fail before checks when `FINOS_TEST_DATABASE_URL` is absent.
-- Database roundtrip tests require a dedicated `FINOS_TEST_DATABASE_URL`; never point it at a real business database. Report skipped integration tests explicitly.
+- Add `--require-db` to `npm run verify --` to fail before checks when Docker is unavailable.
+- Database integration tests create disposable PostgreSQL Docker clusters and temporary roles; they do not use the business database. Report skipped integration tests explicitly.
 
 ## Decisions that must survive sessions
 
