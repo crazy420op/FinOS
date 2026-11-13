@@ -2,8 +2,8 @@
 
 Status: three correctness slices implemented and committed on `merge/deep-engine`.
 No push, pull request, deployment, production migration, or council result is
-claimed by the implementation agent. Independent follow-up verification is
-recorded below; council and cleanup are separate remaining steps.
+claimed by the implementation agent. Independent verification and final review
+are complete for the repair candidate; results and scope are recorded below.
 
 ## Candidate
 
@@ -230,6 +230,33 @@ four database snapshot tests passed again. Logs are
 `.logs/correctness-snapshot-mutation.log` and
 `.logs/correctness-snapshot-restored.log`.
 
-Council review and task-owned resource cleanup follow this verification. No
-production migration, historical recovery pass, push, PR or deployment is
+No production migration, historical recovery pass, push, PR or deployment is
 claimed.
+
+## Final review disposition
+
+The reviewed repair candidate is `1422fc007f4ecb51260c1d3ab1dc5fbfc7e6e6a2`;
+its production source is the clean-tested `089bfa4` source plus verification
+documentation. All three requested repairs are complete. The final root review
+used GPT-6.1 Sol at medium effort and found no additional blocking defects.
+
+Two council rounds were performed. GLM approved the first candidate with two
+non-blocking nits; both were fixed and independently confirmed by Nemotron and
+Gemini, who accepted the final candidate without blocking findings. DeepSeek
+could not finish: the free route exhausted quota and the NVIDIA alternate
+timed out waiting for response headers. It is not counted as an approval.
+Gemini supplied the authorized independent fallback review. At the user's
+request, the remaining GLM rerun was cancelled and the root agent completed
+the final review; no replacement subagent was started for it.
+
+Other work subsequently committed as `11aaf06` and concurrent changes to
+integration-test infrastructure, inventory and decision-routing files are
+outside this reviewed candidate. The repair production files were checked
+against the pinned candidate and had not changed. This report does not extend
+the 722-test result to unrelated working-tree changes.
+
+The task-owned PostgreSQL container is stopped. Automatic approval review
+rejected deletion of the container and temporary source archive with
+`blocked by policy`; both were retained without further deletion attempts.
+Evidence logs remain in the original repository's `.logs` directory. No
+application database, container or volume was changed by verification cleanup.
