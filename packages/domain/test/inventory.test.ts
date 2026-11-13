@@ -3,6 +3,24 @@ import { makeFinos, makeItem, qty, rs, BIZ } from "./helpers.js";
 import { Money } from "../src/money/index.js";
 
 describe("Inventory multi-godown, batch & FEFO core", () => {
+  it("does not consume a default batch twice when remaining stock is expired", () => {
+    const f = makeFinos(), item = makeItem(f,"DEFAULT-ONCE","Widget");
+    f.inventory.receive(BIZ,item.id,f.locationId,qty("2"),rs("200"),{ kind: "PURCHASE_RECEIPT",id: "default",action: "receive" },"2026-01-01");
+    const expired = f.inventory.createBatch(BIZ,item.id,"OLD",{ expiryDate: "2026-02-01" });
+    f.inventory.receive(BIZ,item.id,f.locationId,qty("8"),rs("800"),{ kind: "PURCHASE_RECEIPT",id: "old",action: "receive" },"2026-01-01",undefined,{ batchId: expired.id });
+    expect(() => f.inventory.issue(BIZ,item.id,f.locationId,qty("4"),{ kind: "SALE_ISSUE",id: "sale",action: "issue" },"2026-03-01")).toThrow(/eligible stock/);
+    expect(f.inventory.costing(BIZ,item.id,f.locationId).quantity.toString()).toBe("10");
+  });
+  it("preserves batch quantity and proportional cost held by a reservation", () => {
+    const f = makeFinos(), item = makeItem(f,"RES-COST","Widget");
+    const batch = f.inventory.createBatch(BIZ,item.id,"LOT");
+    f.inventory.receive(BIZ,item.id,f.locationId,qty("10"),rs("1000"),{ kind: "PURCHASE_RECEIPT",id: "receipt",action: "receive" },"2026-01-01",undefined,{ batchId: batch.id });
+    f.inventory.reserve(BIZ,item.id,f.locationId,qty("2"),{ type: "ORDER",id: "hold" },{ batchId: batch.id });
+    const result = f.inventory.issue(BIZ,item.id,f.locationId,qty("8"),{ kind: "SALE_ISSUE",id: "sale",action: "issue" },"2026-03-01");
+    expect(result.cogs).toEqual(rs("800"));
+    expect(f.store.getBatchCosting(BIZ,item.id,f.locationId,batch.id)?.quantity.toString()).toBe("2");
+    expect(f.store.getBatchCosting(BIZ,item.id,f.locationId,batch.id)?.totalValue).toEqual(rs("200"));
+  });
   it("resolves default godowns and allows setting new default", () => {
     const f = makeFinos();
     // Default location was created in makeFinos()

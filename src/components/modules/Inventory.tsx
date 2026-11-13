@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Package, Search, AlertTriangle, ArrowUp, ArrowDown } from "lucide-react";
+import { InventoryManagement } from "./InventoryManagement";
 
 export function Inventory() {
   const state = useStore();
@@ -84,11 +85,13 @@ export function Inventory() {
       </div>
 
       <Tabs defaultValue="valuation">
-        <TabsList>
+        <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="valuation">Stock valuation</TabsTrigger>
           <TabsTrigger value="movements">Stock movements</TabsTrigger>
+          <TabsTrigger value="manage">Godowns, batches & transfers</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="manage"><InventoryManagement /></TabsContent>
         <TabsContent value="valuation">
           <SectionCard
             title="Stock valuation"

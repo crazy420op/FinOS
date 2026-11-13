@@ -215,6 +215,9 @@ export class InventoryService {
     if (options?.batchId) {
       const batch = this.store.getBatch(businessId, options.batchId);
       if (!batch) throw domainError("NOT_FOUND", `Batch ${options.batchId} not found`);
+      if (batch.itemId !== itemId) throw domainError("VALIDATION_ERROR", "Batch does not belong to the reserved item");
+      this.assertBatchUsable(batch, new Date().toISOString().slice(0,10));
+      if (this.getAvailableQuantity(businessId,itemId,locationId).lessThan(quantity)) throw domainError("INSUFFICIENT_STOCK", "Insufficient unreserved godown stock");
       const available = this.getAvailableQuantity(businessId, itemId, locationId, options.batchId);
       if (available.lessThan(quantity)) {
         throw domainError(
@@ -275,6 +278,7 @@ export class InventoryService {
   cancelReservation(businessId: string, reservationId: string): StockReservation {
     const reservation = this.store.getReservation(businessId, reservationId);
     if (!reservation) throw domainError("NOT_FOUND", `Reservation ${reservationId} not found`);
+    if (reservation.status !== "ACTIVE") throw domainError("INVALID_STATE_TRANSITION", "Only an active reservation can be cancelled");
     const updated: StockReservation = { ...reservation, status: "CANCELLED" };
     this.store.updateReservation(updated);
     return updated;
@@ -466,6 +470,8 @@ export class InventoryService {
       }
       this.assertBatchUsable(batch, businessDate);
       const bCost = this.ensureBatchCosting(businessId, itemId, locationId, batch.id, businessDate);
+      const heldForOthers = this.getReservedQuantity(businessId,itemId,locationId,batch.id).sub(reservation?.batchId === batch.id ? reservation.quantity : Decimal.zero());
+      if (bCost.quantity.sub(heldForOthers).lessThan(quantity)) throw domainError("INSUFFICIENT_STOCK", "Insufficient unreserved batch stock");
       if (bCost.quantity.lessThan(quantity)) {
         throw domainError(
           "INSUFFICIENT_STOCK",
@@ -479,7 +485,7 @@ export class InventoryService {
         .listBatchCostings(businessId, { itemId, locationId })
         .filter((c) => c.quantity.greaterThan(Decimal.zero()));
 
-      const candidateBatches: Array<{ batch: Batch; batchCosting: BatchCostingRecord }> = [];
+      const candidateBatches: Array<{ batch: Batch; batchCosting: BatchCostingRecord; availableQuantity: Decimal }> = [];
       for (const bc of availableBatchCostings) {
         const batch = this.store.getBatch(businessId, bc.batchId);
         if (!batch) continue;
@@ -492,7 +498,8 @@ export class InventoryService {
         if (availableQuantity.greaterThan(Decimal.zero())) {
           candidateBatches.push({
             batch,
-            batchCosting: { ...bc, quantity: availableQuantity },
+            batchCosting: bc,
+            availableQuantity,
           });
         }
       }
@@ -515,22 +522,11 @@ export class InventoryService {
       let remaining = quantity;
       for (const candidate of candidateBatches) {
         if (remaining.isZero()) break;
-        const take = candidate.batchCosting.quantity.greaterThan(remaining)
+        const take = candidate.availableQuantity.greaterThan(remaining)
           ? remaining
-          : candidate.batchCosting.quantity;
+          : candidate.availableQuantity;
         allocations.push({ batch: candidate.batch, batchCosting: candidate.batchCosting, quantity: take });
         remaining = remaining.sub(take);
-      }
-
-      if (remaining.greaterThan(Decimal.zero())) {
-        // If not enough stock was found in tracked batches, check if DEFAULT batch can backfill
-        const defaultBatch = this.getOrCreateDefaultBatch(businessId, itemId);
-        const defaultCosting = this.ensureBatchCosting(businessId, itemId, locationId, defaultBatch.id, businessDate);
-        if (defaultCosting.quantity.greaterThan(Decimal.zero())) {
-          const take = defaultCosting.quantity.greaterThan(remaining) ? remaining : defaultCosting.quantity;
-          allocations.push({ batch: defaultBatch, batchCosting: defaultCosting, quantity: take });
-          remaining = remaining.sub(take);
-        }
       }
 
       if (remaining.greaterThan(Decimal.zero())) {

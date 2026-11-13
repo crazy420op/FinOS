@@ -3,6 +3,7 @@ import { authPool } from "./authDb";
 
 export type Role = "OWNER" | "ACCOUNTANT" | "STAFF" | "SUPPORT";
 export type Permission =
+  | "inventory.view" | "inventory.manage"
   | "dashboard.view" | "sales.view" | "sales.draft" | "sales.post" | "sales.credit"
   | "purchases.view" | "purchases.post" | "purchases.pay" | "purchases.return"
   | "collect.view" | "collect.record" | "collect.allocate" | "collect.settle"
@@ -11,6 +12,7 @@ export type Permission =
   | "jobs.process" | "journals.manage" | "periods.manage" | "settings.view" | "settings.manage" | "audit.view";
 
 const allPermissions: Permission[] = [
+  "inventory.view", "inventory.manage",
   "dashboard.view", "sales.view", "sales.draft", "sales.post", "sales.credit",
   "purchases.view", "purchases.post", "purchases.pay", "purchases.return",
   "collect.view", "collect.record", "collect.allocate", "collect.settle",
@@ -24,6 +26,7 @@ const staffPermissions = new Set<Permission>([
   "collect.allocate", "parties.manage", "settings.view",
 ]);
 const supportPermissions = new Set<Permission>([
+  "inventory.view",
   "dashboard.view", "sales.view", "purchases.view", "collect.view", "bank.view",
   "reports.view", "gst.view", "imports.view", "settings.view", "audit.view",
 ]);
