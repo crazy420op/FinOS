@@ -704,31 +704,45 @@ function ViewInvoiceDialog({
   const handleGenerateIrn = async () => {
     setIrnBusy(true);
     try {
-      const res = await fetch("/api/v1/einvoice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken() },
-        body: JSON.stringify({ invoiceId: invoice.id }),
-      });
-      const json = await res.json();
-      if (json.data?.ok && json.data.response?.Irn) {
+      const data = await postCommand<{
+        ok: boolean;
+        response?: { Irn?: string; AckNo?: number; AckDt?: string; InfoDtls?: { StatusDesc?: string } };
+        irn?: string;
+        ackNo?: number | string;
+        ackDt?: string;
+        errors?: Array<{ message: string }>;
+      }>("/api/v1/einvoice", { invoiceId: invoice.id });
+
+      const irnVal = data?.response?.Irn || data?.irn;
+      const ackNoVal = Number(data?.response?.AckNo || data?.ackNo);
+      const ackDtVal = data?.response?.AckDt || data?.ackDt;
+
+      if (data?.ok && irnVal) {
         attachIrn(invoice.id, {
-          irn: json.data.response.Irn,
-          ackNo: json.data.response.AckNo,
-          ackDt: json.data.response.AckDt,
+          irn: irnVal,
+          ackNo: ackNoVal,
+          ackDt: ackDtVal ?? new Date().toISOString(),
         });
         toast({
           title: "IRN generated",
-          description: `Ack ${json.data.response.AckNo} · e-invoice QR now on the PDF`,
+          description: `Ack ${ackNoVal} · e-invoice QR now on the PDF`,
         });
       } else {
         toast({
           title: "E-invoice validation failed",
-          description: json.error?.message ?? json.data?.response?.InfoDtls?.StatusDesc ?? json.data?.errors?.map((e: { message: string }) => e.message).join("; ") ?? "Unknown error",
+          description:
+            data?.response?.InfoDtls?.StatusDesc ??
+            data?.errors?.map((e) => e.message).join("; ") ??
+            "Validation failed",
           variant: "destructive",
         });
       }
     } catch (e) {
-      toast({ title: "IRN request failed", description: String(e), variant: "destructive" });
+      toast({
+        title: "IRN request failed",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
     } finally {
       setIrnBusy(false);
     }

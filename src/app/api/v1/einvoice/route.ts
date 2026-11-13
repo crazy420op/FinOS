@@ -1,74 +1,168 @@
-// POST /api/v1/einvoice — IRN generation via the NIC-compatible simulator.
+// POST /api/v1/einvoice — IRN generation with persistent orchestration
 // Body: { invoiceId } — invoice is resolved from the persisted state.
+// Headers: idempotency-key (required in prod), x-workspace-version (optimistic concurrency)
 // Returns the full EInvoiceResponse (AckNo, AckDt, IRN) or validation errors.
 // IRN artifacts are persisted and returned on repeated requests.
+// Production fails closed when unconfigured; never simulates by default in prod.
+// UNKNOWN_OUTCOME durably blocks resend; reconciliation requires verified document lookup.
 import { NextRequest, NextResponse } from "next/server";
-import { apiError, handleApiError, requireApiOrSession } from "../_lib";
+import { apiError, apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
-import { generateIrn, validateForIrn } from "@/lib/server/irnSim";
-import { authPool } from "@/lib/server/authDb";
-import { jsonBody } from "@/lib/server/commands";
+import { expectedVersion, idempotencyKey, jsonBody } from "@/lib/server/commands";
+import { executeIrnGeneration, reconcileIrnStatus } from "@/lib/server/gstOperations";
 
 export async function POST(req: NextRequest) {
   try {
-  const { businessId, business } = await requireApiOrSession(req, "sales.post");
-  if (process.env.NODE_ENV === "production") return apiError(501, "IRN_PROVIDER_NOT_CONFIGURED", "Live e-invoicing is not configured for this deployment.");
-  const body = await jsonBody(req);
-  const invoiceId = body.invoiceId;
-  if (!invoiceId) return apiError(400, "bad_request", "Body must be { invoiceId }");
-  const state = buildUiSnapshot(await loadWorkspace(businessId), business);
-  const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
-  if (!inv) {
-    return apiError(404, "not_found", `Invoice ${invoiceId} not found`);
-  }
-  const party = state.parties.find((p) => p.id === inv.partyId);
-  if (!party) {
-    return apiError(404, "not_found", `Party for invoice ${inv.number} not found`);
-  }
+    const { businessId, business } = await requireApiOrSession(req, "sales.post", { mutation: true });
 
-  const existing = (await authPool().query(
-    "SELECT irn, ack_no, ack_dt FROM finos.invoice_irns WHERE business_id = $1 AND invoice_id = $2",
-    [businessId, inv.id],
-  )).rows[0];
-  if (existing) return NextResponse.json({ data: { ok: true, invoiceId: inv.id, response: {
-    Status: 1, Irn: existing.irn, AckNo: Number(existing.ack_no), AckDt: new Date(existing.ack_dt).toISOString(),
-  } } });
+    // Step 1: Bounded body validation FIRST so oversized requests yield 413
+    const body = await jsonBody(req);
 
-  // Fast-fail with the full validation report (helpful for the UI)
-  const errors = validateForIrn(inv, party, state.business);
-  if (errors.length > 0) {
-    return NextResponse.json({
-      data: {
-        ok: false,
-        errors,
-        response: {
-          InfoDtls: { StatusCd: "0", StatusDesc: errors.map((e) => `${e.field}: ${e.message}`).join("; ") },
-          Status: 0,
-        },
+    const invoiceId = body?.invoiceId;
+    if (!invoiceId || typeof invoiceId !== "string") {
+      return setCors(apiError(400, "BAD_REQUEST", "Body must be { invoiceId: string }"));
+    }
+
+    // Step 2: Enforce idempotency key for cross-process safety
+    const key =
+      idempotencyKey(req) ??
+      (typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined) ??
+      (process.env.NODE_ENV !== "production" ? `auto-${invoiceId}` : undefined);
+    if (!key) {
+      return setCors(apiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required for IRN generation."));
+    }
+
+    // Step 3: Optimistic concurrency check
+    const expected = expectedVersion(req, body);
+    const workspace = await loadWorkspace(businessId, expected ?? undefined);
+    const state = buildUiSnapshot(workspace, business);
+
+    const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
+    if (!inv) {
+      return setCors(apiError(404, "NOT_FOUND", `Invoice ${invoiceId} not found`));
+    }
+
+    const party = state.parties.find((p) => p.id === inv.partyId);
+    if (!party) {
+      return setCors(apiError(404, "NOT_FOUND", `Party for invoice ${inv.number} not found`));
+    }
+
+    // Step 4: Execute IRN generation with persistent orchestration
+    const result = await executeIrnGeneration(
+      {
+        businessId,
+        invoiceId: inv.id,
+        actorId: businessId,
+        idempotencyKey: key,
+        expectedVersion: expected,
+        body,
       },
-    });
-  }
+      workspace,
+      inv,
+      party,
+      state.business,
+      state.items,
+    );
 
-  const response = await generateIrn(inv, party, state.business, state.items);
-  if (response.Status === 1 && response.Irn && response.AckNo && response.AckDt) {
-    await authPool().query(`INSERT INTO finos.invoice_irns (business_id, invoice_id, irn, ack_no, ack_dt)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (business_id, invoice_id) DO NOTHING`,
-      [businessId, inv.id, response.Irn, String(response.AckNo), response.AckDt]);
-    const persisted = (await authPool().query(
-      "SELECT irn, ack_no, ack_dt FROM finos.invoice_irns WHERE business_id = $1 AND invoice_id = $2",
-      [businessId, inv.id],
-    )).rows[0];
-    response.Irn = persisted.irn;
-    response.AckNo = Number(persisted.ack_no);
-    response.AckDt = new Date(persisted.ack_dt).toISOString();
-  }
-  return NextResponse.json({
-    data: {
-      ok: response.Status === 1,
-      response,
+    // Build response compatible with existing shape
+    const responseBody: Record<string, unknown> = {
+      ok: result.ok,
       invoiceId: inv.id,
-    },
-  });
-  } catch (error) { return handleApiError(error); }
+      replayed: result.replayed ?? false,
+      outcome: result.outcome,
+    };
+
+    if (result.response) {
+      responseBody.response = result.response;
+    }
+    if (result.irn) {
+      responseBody.irn = result.irn;
+      responseBody.ackNo = result.ackNo;
+      responseBody.ackDt = result.ackDt;
+    }
+    if (result.errors) {
+      responseBody.errors = result.errors;
+    }
+
+    if (!result.ok) {
+      if (result.outcome === "UNKNOWN_OUTCOME") {
+        return setCors(
+          NextResponse.json(
+            { data: responseBody, error: { code: "UNKNOWN_OUTCOME", message: result.errors?.[0]?.message ?? "IRN generation unresolved" } },
+            { status: 409 },
+          ),
+        );
+      } else if (result.outcome === "FAILED" && result.errors?.some((e) => e.field === "provider")) {
+        return setCors(
+          NextResponse.json(
+            { data: responseBody, error: { code: "IRN_PROVIDER_NOT_CONFIGURED", message: result.errors[0].message } },
+            { status: 501 },
+          ),
+        );
+      } else {
+        return setCors(
+          NextResponse.json(
+            { data: responseBody, error: { code: "UNPROCESSABLE_ENTITY", message: result.errors?.[0]?.message ?? "Validation failed" } },
+            { status: 422 },
+          ),
+        );
+      }
+    }
+
+    return setCors(apiOk(responseBody, { version: workspace.version.toString() }));
+  } catch (error) {
+    return setCors(handleApiError(error));
+  }
+}
+
+// GET /api/v1/einvoice?invoiceId=... — Reconcile IRN status (read-only)
+// Used when a previous generation had UNKNOWN_OUTCOME
+// Does NOT mutate state — only reads from provider or local persistence
+export async function GET(req: NextRequest) {
+  try {
+    const { businessId, business } = await requireApiOrSession(req, "gst.view", { mutation: false });
+
+    const url = new URL(req.url);
+    const invoiceId = url.searchParams.get("invoiceId");
+    if (!invoiceId) {
+      return setCors(apiError(400, "BAD_REQUEST", "Query parameter invoiceId is required."));
+    }
+
+    const workspace = await loadWorkspace(businessId);
+    const state = buildUiSnapshot(workspace, business);
+
+    const inv = state.invoices.find((i) => i.id === invoiceId || i.number === invoiceId);
+    if (!inv) {
+      return setCors(apiError(404, "NOT_FOUND", `Invoice ${invoiceId} not found`));
+    }
+
+    // Reconcile IRN status (read-only)
+    const reconciled = await reconcileIrnStatus(businessId, inv.id);
+
+    if (!reconciled) {
+      return setCors(
+        NextResponse.json({
+          data: {
+            ok: false,
+            invoiceId: inv.id,
+            message: "No IRN found or reconciliation inconclusive. Verified document lookup required.",
+          },
+        }),
+      );
+    }
+
+    return setCors(
+      apiOk({
+        ok: true,
+        invoiceId: inv.id,
+        irn: reconciled.irn,
+        status: reconciled.status,
+        ackNo: reconciled.ackNo,
+        ackDt: reconciled.ackDt,
+      }),
+    );
+  } catch (error) {
+    return setCors(handleApiError(error));
+  }
 }
