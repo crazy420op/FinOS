@@ -2,7 +2,8 @@
 
 Status: three correctness slices implemented and committed on `merge/deep-engine`.
 No push, pull request, deployment, production migration, or council result is
-claimed. Root owns the final independent checks and cleanup.
+claimed by the implementation agent. Independent follow-up verification is
+recorded below; council and cleanup are separate remaining steps.
 
 ## Candidate
 
@@ -169,3 +170,31 @@ without `FINOS_TEST_DATABASE_URL` reported 11 skipped database tests; the
   covered by the other integration cases in the same file.
 - The disposable database container and its role password mutation are left for
   root to clean up.
+
+## Independent follow-up verification
+
+The root review found and repaired two gaps before council:
+
+- `1e0d6c7`: GSTR-3B snapshots now retain unresolved outward and inward facts,
+  since both contribute to the net tax payable. A new regression failed when
+  only the purchase fact was retained; both snapshot-kind cases now pass.
+  The historical-data note now identifies preserved invoice line evidence and
+  explains the provenance checks required before any recovery pass.
+- `bb5d372`: cold workspace loads require `loadSnapshot`; a production fallback
+  for old test doubles could perform separate reads. The new fail-closed
+  regression first resolved unexpectedly, then rejected after removing that
+  fallback. Test doubles implement the snapshot contract directly. The database
+  interleaving test now calls the production transaction helpers rather than
+  copying their isolation statements.
+
+The independent `npm run verify -- --require-db --build` run passed on the same
+task-owned disposable database. Its final production code is the source tree
+at `bb5d372`. Results: tooling 8, server 441, domain 56, contracts 3, database 59,
+integrations 154: **721 passed, zero failed, zero skipped**. Package builds,
+app/package typechecks, lint and the production build all passed; 39 static
+pages were generated. The adjusted snapshot test additionally passed database
+typechecking and targeted ESLint after its helper change.
+
+Local command output is in `.logs/correctness-root-verify.log`. No live provider
+calls, production data repair, deployment, push or PR occurred. User-authored
+untracked routing artifacts were left outside these commits.
