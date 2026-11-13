@@ -1,4 +1,4 @@
-import { Db, OutboxDeliveryRepo } from "@finos/database";
+import { Db, OutboxDeliveryRepo, assertRuntimeRole } from "@finos/database";
 import { DurableWorker } from "./durableWorker.js";
 import { applicationJobHandler, verifyWorkerAccess } from "./httpHandler.js";
 
@@ -16,6 +16,7 @@ if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(businessId)) throw ne
 await verifyWorkerAccess({ baseUrl: required("FINOS_WORKER_BASE_URL"), apiKey: required("FINOS_WORKER_API_KEY"), businessId });
 const db = new Db({ connectionString });
 try {
+  await assertRuntimeRole(db.pool, "workspace");
   const repo = new OutboxDeliveryRepo(db, { eventTypes: ["worker.invoice.pdf", "worker.reminder.send", "worker.gst.snapshot"] });
   const worker = new DurableWorker(repo, handler);
   // A bounded one-shot consumer, suitable for an external scheduler. Concurrent

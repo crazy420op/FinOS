@@ -45,6 +45,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:release
+      - run: docker build -t finos:ci .
+      - run: npm run test:release
+        env:
+          FINOS_RELEASE_IMAGE: finos:ci
 
   lint:
     runs-on: ubuntu-latest

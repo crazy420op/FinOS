@@ -15,7 +15,11 @@ export class Db {
   readonly pool: pg.Pool;
 
   constructor(config: DbConfig) {
-    this.pool = new Pool({ connectionString: config.connectionString, max: 10 });
+    this.pool = new Pool({ connectionString: config.connectionString, max: 10,
+      connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000,
+      statement_timeout: 30000, idle_in_transaction_session_timeout: 30000 });
+    // Idle connection failures otherwise become unhandled EventEmitter errors.
+    this.pool.on("error", () => console.error(JSON.stringify({ event: "database_pool_error", pool: "workspace" })));
   }
 
   /** Run `fn` inside a transaction with the tenant context set for RLS. */

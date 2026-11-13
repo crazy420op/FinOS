@@ -101,6 +101,11 @@ fixed-scale `NUMERIC(20,6)` quantities and HALF_UP rounding.
 
 ## Getting started
 
+For the invite-only production pilot, use [the deployment runbook](docs/PILOT-DEPLOYMENT.md).
+It covers the container, HTTPS, separate runtime credentials, empty-business onboarding,
+worker scheduling, off-site backups and external launch gates. The instructions below
+seed a local demonstration business, not a customer's opening books.
+
 1. `npm install`
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` (the default
    `postgresql://finos:finos@localhost:5432/finos` matches the Docker setup).

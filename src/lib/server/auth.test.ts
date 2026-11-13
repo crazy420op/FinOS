@@ -1,9 +1,16 @@
 import { randomBytes, scryptSync } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { passwordHash, roleHasPermission, sameOrigin, sessionTokenFromRequest, verifyStoredPassword } from "./auth";
 import { POST as logout } from "../../app/api/auth/logout/route";
 
 describe("request authentication boundaries", () => {
+  it("uses the configured public origin behind a TLS proxy without trusting forwarded headers", () => {
+    vi.stubEnv("FINOS_PUBLIC_ORIGIN", "https://pilot.nomadictech.space");
+    try {
+      expect(sameOrigin(new Request("http://web:3000/api", { headers: { origin: "https://pilot.nomadictech.space" } }))).toBe(true);
+      expect(sameOrigin(new Request("http://web:3000/api", { headers: { origin: "https://evil.example", "x-forwarded-host": "evil.example" } }))).toBe(false);
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("keeps inventory writes separate from read-only support and staff", () => {
     for (const role of ["OWNER", "ACCOUNTANT"] as const) {
       expect(roleHasPermission(role, "inventory.manage")).toBe(true);

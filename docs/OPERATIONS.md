@@ -127,7 +127,7 @@ In the event of database failure or corrupted state:
 
 # Deployment checks
 
-Run `npm run build`, `npm run lint`, and the domain, contracts, database, and integrations tests. Provide a Postgres URL to the database round-trip tests through `FINOS_TEST_DATABASE_URL`. Configure the app with `FINOS_DATABASE_URL` or `DATABASE_URL`, run migrations before startup, and seed the first owner through `auth:seed` after creating a business. `auth:seed` uses `FINOS_ADMIN_DATABASE_URL` or `DATABASE_URL`; its connection must be allowed to insert users and memberships.
+Run `npm run verify -- --require-db --build` and then `npm run test:release`. Database tests create disposable Docker PostgreSQL clusters. Production requires explicit `FINOS_DATABASE_URL`, `FINOS_AUTH_DATABASE_URL` and `FINOS_PUBLIC_ORIGIN`; `npm start` checks runtime roles before serving. Run migrations separately with administrative credentials. For real pilot customers use the transactional operator onboarding tool in [PILOT-DEPLOYMENT.md](PILOT-DEPLOYMENT.md), not the fixed demo business or `auth:seed`.
 
 Migration 009 removes the fixed passwords assigned to `finos_app` and `finos_migrator` by the older migration 002. Provision distinct credentials for those roles before using them in a deployment. The example local URL uses the Docker `finos` administrator account and is for development only.
 
