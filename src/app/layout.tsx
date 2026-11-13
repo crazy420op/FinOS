@@ -30,9 +30,6 @@ export const metadata: Metadata = {
     "inventory",
   ],
   authors: [{ name: "finOS" }],
-  icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
-  },
 };
 
 export default function RootLayout({
