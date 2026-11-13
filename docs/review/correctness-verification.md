@@ -287,8 +287,12 @@ Automatic approval review still rejected the exact temporary source archive
 deletion, including a `-WhatIf` dry-run, with `blocked by policy`. The remaining
 paths are the task-owned directory
 `C:\Users\harsh\AppData\Local\Temp\finos-correctness-089bfa4-62595661c8d44ada847996aaf4b79e76`
-and its `.zip` file. A manual cleanup script is prepared at
-`.logs/cleanup-correctness-archive.ps1`; it defaults to inventory only, checks
-the exact target and retained evidence, and requires `-Execute` to delete.
-It was not executed through another mechanism after the policy rejection.
+and its `.zip` file. A narrowly scoped cleanup script is prepared at
+`.logs/cleanup-correctness-archive.ps1`; it checks the exact target and retained
+evidence and requires `-Execute`. After the user explicitly requested execution,
+PowerShell refused to load it because unsigned scripts are prohibited on this
+machine. A native PowerShell cleanup dry-run was then rejected by automatic
+approval review with `blocked by policy`. No execution policy was changed and
+no alternate deletion mechanism was used. The temporary directory and ZIP
+remain; their removal requires an execution route permitted by the environment.
 Verification logs remain in the repository's `.logs` directory.
