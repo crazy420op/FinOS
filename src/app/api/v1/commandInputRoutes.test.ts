@@ -29,7 +29,8 @@ describe("financial route input errors", () => {
     const response = options();
     expect(response.status).toBe(204);
     expect(response.headers.get("Access-Control-Allow-Headers")).toContain("x-workspace-version");
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.text()).toBe("");
     expect(domainMutation).not.toHaveBeenCalled();
   });

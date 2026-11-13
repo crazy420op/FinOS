@@ -491,8 +491,9 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Invoice date</Label>
+            <Label className="text-xs" htmlFor="new-invoice-date">Invoice date</Label>
             <Input
+              id="new-invoice-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -543,6 +544,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
                     <Input
                       type="number"
                       step="any"
+                      aria-label={`Line ${i + 1} quantity`}
                       value={l.qty}
                       onChange={(e) => updateLine(i, "qty", e.target.value)}
                       className="h-9 tnum"

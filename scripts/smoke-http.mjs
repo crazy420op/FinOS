@@ -70,7 +70,7 @@ async function readInvoice(id) {
 }
 async function requestIrn(invoiceId) {
   return fetch(`${base}/api/v1/einvoice`, {
-    method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf },
+    method: "POST", headers: { cookie: cookies, "content-type": "application/json", "x-csrf-token": csrf, "idempotency-key": `smoke-irn-${invoiceId}` },
     body: JSON.stringify({ invoiceId }),
   });
 }

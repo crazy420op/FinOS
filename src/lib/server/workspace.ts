@@ -29,6 +29,7 @@ import { VersionConflictError } from "@finos/database";
 import type { BusinessProfileSnapshot } from "@finos/database";
 import { AuthError } from "./auth";
 import { workspaceRepo } from "./pg";
+import { BoundedCache } from "./boundedCache";
 
 /** Domain application services wired to one business working set. */
 export interface WorkspaceServices {
@@ -66,7 +67,9 @@ export { VersionConflictError };
 
 // One Node instance per business for v1 (plan §2 decision 4). The map keeps the
 // working set warm; `runCommand` bumps the stored version after every flush.
-const cache = new Map<string, Workspace>();
+// Pilot capacity: at most 20 resident businesses, expiring after 10 idle minutes.
+// This bounds tenant count, not the size of a single tenant's historical data.
+const cache = new BoundedCache<string, Workspace>(20, 10 * 60 * 1000);
 const pending = new Map<string, Promise<void>>();
 
 /**

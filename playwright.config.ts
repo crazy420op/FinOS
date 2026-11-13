@@ -7,7 +7,7 @@ export default defineConfig({
   retries: 0,
   use: {
     baseURL: process.env.FINOS_TEST_URL ?? "http://localhost:3000",
-    channel: "msedge",
+    channel: process.platform === "win32" ? "msedge" : undefined,
     viewport: { width: 320, height: 800 },
     reducedMotion: "reduce",
   },

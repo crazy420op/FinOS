@@ -71,4 +71,4 @@ GST integration tests verify actual domain snapshots and JSON artifacts, queue r
 
 No production database migration or real reminder delivery has been performed by this work. Provider acceptance and eventual delivery will remain separate states.
 
-For a database-required verification run, set a dedicated disposable FINOS_TEST_DATABASE_URL and run `npm run verify -- --require-db --build`. The command fails before starting checks if that URL is absent; ordinary local runs explicitly warn that database integration suites will be skipped.
+For database-required verification run `npm run verify -- --require-db --build`. Docker must be available: the integration harness creates disposable PostgreSQL clusters rather than using a supplied business database URL. Run `npm run test:release` after the build for the real production HTTP and browser checks. Pilot scheduling is prepared in `deploy/compose.yml`; see `docs/PILOT-DEPLOYMENT.md`.

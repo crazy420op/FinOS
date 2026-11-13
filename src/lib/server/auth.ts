@@ -176,7 +176,8 @@ export function csrfTokenFromRequest(request: Request): string | undefined { ret
 export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
-  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
+  // Use deployment configuration behind TLS termination, never untrusted forwarded headers.
+  try { return new URL(origin).origin === new URL(process.env.FINOS_PUBLIC_ORIGIN || request.url).origin; } catch { return false; }
 }
 
 function pruneFailures(now: number): void {

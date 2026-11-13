@@ -1,0 +1,47 @@
+name: finos-pilot
+services:
+  web:
+    image: ${FINOS_IMAGE:?Set FINOS_IMAGE to an immutable release tag or digest}
+    env_file: .env.production
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 1g
+    cpus: 2
+    expose: ["3000"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      FINOS_DOMAIN: ${FINOS_DOMAIN:-pilot.nomadictech.space}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      web: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+  worker:
+    image: ${FINOS_IMAGE:?Set FINOS_IMAGE}
+    profiles: ["worker"]
+    env_file: .env.worker
+    command: ["node", "scripts/worker-service.mjs"]
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 512m
+    healthcheck: { disable: true }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+volumes:
+  caddy_data:
+  caddy_config:
