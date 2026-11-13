@@ -255,8 +255,40 @@ outside this reviewed candidate. The repair production files were checked
 against the pinned candidate and had not changed. This report does not extend
 the 722-test result to unrelated working-tree changes.
 
-The task-owned PostgreSQL container is stopped. Automatic approval review
-rejected deletion of the container and temporary source archive with
-`blocked by policy`; both were retained without further deletion attempts.
-Evidence logs remain in the original repository's `.logs` directory. No
-application database, container or volume was changed by verification cleanup.
+The original cleanup attempt was rejected by automatic approval review. The
+follow-through below records the subsequent state after the user requested
+resolution of the migration and cleanup notes.
+
+## Application schema and cleanup follow-through
+
+The configured application target was inspected: local database `finos` on
+`localhost:5432`, served by the existing `finos-db` container. Both reviewed
+migrations, `021_gst_tax_facts.sql` and `022_business_profile_snapshot.sql`,
+were already applied there. Their recorded checksums match the reviewed source
+at `1422fc0` after the repository's newline normalization. They were not applied
+again. Earlier statements that production migrations remained unapplied were
+too broad: this task had not deployed them, but the configured local database
+already contained them. No remote production environment was inspected.
+
+Read-only validation confirmed the composite tax-rule foreign key, forced RLS,
+runtime SELECT/INSERT grants with UPDATE/DELETE denied, restricted profile
+function execution and fixed search path, and no direct runtime SELECT on
+`businesses`. A read-only transaction under `finos_app` verified current-tenant
+profile access and zero profile/fact rows under a different tenant context.
+No application records were modified, and unrelated pending migrations were
+not applied. The checks can be reproduced with
+`node --env-file=.env .logs/verify-correctness-live-schema.mjs`.
+
+The stopped task-owned `finos-correctness-20261113` container and its disposable
+volume were removed after confirming the ownership label and that it shared
+no volume with the live application container. `finos-db` was preserved.
+
+Automatic approval review still rejected the exact temporary source archive
+deletion, including a `-WhatIf` dry-run, with `blocked by policy`. The remaining
+paths are the task-owned directory
+`C:\Users\harsh\AppData\Local\Temp\finos-correctness-089bfa4-62595661c8d44ada847996aaf4b79e76`
+and its `.zip` file. A manual cleanup script is prepared at
+`.logs/cleanup-correctness-archive.ps1`; it defaults to inventory only, checks
+the exact target and retained evidence, and requires `-Execute` to delete.
+It was not executed through another mechanism after the policy rejection.
+Verification logs remain in the repository's `.logs` directory.
