@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Db, OutboxDeliveryRepo } from "@finos/database";
-import { queueInvoicePdfJob, executeInvoicePdfJob, getJobArtifact, getJobStatus, JobFencedOutError } from "./backgroundJobs";
+import { queueInvoicePdfJob, executeInvoicePdfJob, getJobArtifact, getJobStatus, JobFencedOutError, persistJobArtifact, verifyJobClaim } from "./backgroundJobs";
 import { loadWorkspace, invalidateAllWorkspaces } from "./workspace";
 import { pg, workspaceRepo } from "./pg";
 import { executeGstSnapshotJob, queueGstSnapshotJob } from "./gstJob";
@@ -122,6 +122,97 @@ describe.skipIf(!testUrl)("real background jobs on disposable PostgreSQL", () =>
     expect(await executeInvoicePdfJob(businessId, retry.message.id, retry.token)).toMatchObject({ reused: true });
     expect(await repo.complete(businessId, retry.message.id, retry.token)).toBe(true);
     expect((await admin.pool.query("SELECT count(*) FROM finos.worker_artifacts WHERE business_id=$1 AND job_id=$2", [businessId, retry.message.id])).rows[0].count).toBe("1");
+  });
+
+  it("fences a stale claimant even after the winner stored the artifact, and lets the current claimant reuse it", async () => {
+    const { queued } = await queue();
+    await repo.prepare(businessId);
+    const a = (await repo.claim(businessId))!;
+
+    // A verifies while it still owns the lease.
+    const verified = await pg().withBusiness(businessId, (client) =>
+      verifyJobClaim(client, businessId, a.message.id, a.token, "worker.invoice.pdf"),
+    );
+    expect(verified.alreadyCompleted).toBe(false);
+
+    // A's lease expires; B claims the same job.
+    await admin.pool.query(
+      "UPDATE finos.outbox_delivery SET lease_until=clock_timestamp()-interval '1 second' WHERE business_id=$1 AND id=$2",
+      [businessId, queued.data.jobId],
+    );
+    const b = (await new OutboxDeliveryRepo(runtime, { eventTypes: ["worker.invoice.pdf"] }).claim(businessId))!;
+    expect(b.message.id).toBe(a.message.id);
+    expect(b.token).not.toBe(a.token);
+
+    // B stores the winner artifact.
+    const bBytes = Buffer.from("%PDF-1.4 winner bytes");
+    const storedByB = await pg().withBusiness(businessId, (client) =>
+      persistJobArtifact(client, {
+        businessId, jobId: b.message.id, claimToken: b.token,
+        contentType: "application/pdf", byteSize: bBytes.length, data: bBytes, filename: "winner.pdf",
+      }),
+    );
+    expect(storedByB).toEqual({ reused: false, byteSize: bBytes.length, filename: "winner.pdf" });
+
+    // A is stale: it must be fenced out even though the winner stored bytes.
+    const aBytes = Buffer.from("%PDF-1.4 loser bytes");
+    await expect(
+      pg().withBusiness(businessId, (client) =>
+        persistJobArtifact(client, {
+          businessId, jobId: a.message.id, claimToken: a.token,
+          contentType: "application/pdf", byteSize: aBytes.length, data: aBytes, filename: "loser.pdf",
+        }),
+      ),
+    ).rejects.toBeInstanceOf(JobFencedOutError);
+    expect(await repo.complete(businessId, a.message.id, a.token)).toBe(false);
+
+    // B, still the current unexpired claimant, reuses the winner bytes.
+    const reusedByB = await pg().withBusiness(businessId, (client) =>
+      persistJobArtifact(client, {
+        businessId, jobId: b.message.id, claimToken: b.token,
+        contentType: "application/pdf", byteSize: aBytes.length, data: aBytes, filename: "loser.pdf",
+      }),
+    );
+    expect(reusedByB).toEqual({ reused: true, byteSize: bBytes.length, filename: "winner.pdf" });
+
+    const stored = (await getJobArtifact(businessId, b.message.id))!;
+    expect(stored.filename).toBe("winner.pdf");
+    expect(stored.data.equals(bBytes)).toBe(true);
+    expect((await admin.pool.query(
+      "SELECT count(*) FROM finos.worker_artifacts WHERE business_id=$1 AND job_id=$2",
+      [businessId, b.message.id],
+    )).rows[0].count).toBe("1");
+    expect(await repo.complete(businessId, b.message.id, b.token)).toBe(true);
+  });
+
+  it("fences an expired lease that still owns the token when an artifact already exists", async () => {
+    const { queued } = await queue();
+    await repo.prepare(businessId);
+    const a = (await repo.claim(businessId))!;
+    const bytes = Buffer.from("%PDF-1.4 stored before expiry");
+    await pg().withBusiness(businessId, (client) =>
+      persistJobArtifact(client, {
+        businessId, jobId: a.message.id, claimToken: a.token,
+        contentType: "application/pdf", byteSize: bytes.length, data: bytes, filename: "stored.pdf",
+      }),
+    );
+
+    await admin.pool.query(
+      "UPDATE finos.outbox_delivery SET lease_until=clock_timestamp()-interval '1 second' WHERE business_id=$1 AND id=$2",
+      [businessId, queued.data.jobId],
+    );
+
+    await expect(
+      pg().withBusiness(businessId, (client) =>
+        persistJobArtifact(client, {
+          businessId, jobId: a.message.id, claimToken: a.token,
+          contentType: "application/pdf", byteSize: bytes.length, data: bytes, filename: "stored.pdf",
+        }),
+      ),
+    ).rejects.toBeInstanceOf(JobFencedOutError);
+    expect(await repo.complete(businessId, a.message.id, a.token)).toBe(false);
+    const stored = (await getJobArtifact(businessId, a.message.id))!;
+    expect(stored.data.equals(bytes)).toBe(true);
   });
 
   it("generates eight real PDFs through six competing durable consumers without duplicates", async () => {
