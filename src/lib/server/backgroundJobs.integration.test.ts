@@ -1,8 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { Db, OutboxDeliveryRepo } from "@finos/database";
+import { prepareIsolatedPostgresTestDatabase } from "../../../packages/database/test/support/postgresRuntime";
 import { queueInvoicePdfJob, executeInvoicePdfJob, getJobArtifact, getJobStatus, JobFencedOutError, persistJobArtifact, verifyJobClaim } from "./backgroundJobs";
 import { loadWorkspace, invalidateAllWorkspaces } from "./workspace";
 import { pg, workspaceRepo } from "./pg";
@@ -12,27 +11,21 @@ import { DurableWorker } from "../../../apps/worker/src/durableWorker";
 import { computeInvoiceBalancePaise, executeReminderJob, queueReminderJob, ReminderRecoveryNeededError } from "./reminderJob";
 import { ReminderAmbiguousOutcomeError } from "./reminderProvider";
 
-const testUrl = process.env.FINOS_TEST_DATABASE_URL;
-describe.skipIf(!testUrl)("real background jobs on disposable PostgreSQL", () => {
+describe("real background jobs on disposable PostgreSQL", () => {
   let admin: Db;
   let runtime: Db;
   let businessId: string;
   let invoiceId: string;
   let repo: OutboxDeliveryRepo;
   const jobs: string[] = [];
+  let isolated: Awaited<ReturnType<typeof prepareIsolatedPostgresTestDatabase>> | undefined;
   beforeAll(async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Unexpected network request in disposable integration tests")));
-    vi.stubEnv("FINOS_DATABASE_URL", testUrl!);
-    vi.stubEnv("FINOS_AUTH_DATABASE_URL", testUrl!);
-    const env = { ...process.env, FINOS_DATABASE_URL: testUrl!, FINOS_AUTH_DATABASE_URL: testUrl! };
-    for (const file of ["migrate.mjs", "seed.mjs"]) execFileSync(process.execPath, [fileURLToPath(new URL(`../../../scripts/${file}`, import.meta.url))], { env, timeout: 60000 });
-    admin = new Db({ connectionString: testUrl! });
-    // Provision a temporary password for the non-owner role on the disposable
-    // test database; CI requires password authentication.
-    const runtimePassword = randomUUID();
-    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
-    const runtimeUrl = new URL(testUrl!); runtimeUrl.username = "finos_app"; runtimeUrl.password = runtimePassword;
-    runtime = new Db({ connectionString: runtimeUrl.toString() });
+    isolated = await prepareIsolatedPostgresTestDatabase({ seed: true });
+    admin = isolated.admin;
+    runtime = isolated.runtime;
+    vi.stubEnv("FINOS_DATABASE_URL", isolated.runtimeConnectionString);
+    vi.stubEnv("FINOS_AUTH_DATABASE_URL", isolated.adminConnectionString);
     repo = new OutboxDeliveryRepo(runtime, { eventTypes: ["worker.invoice.pdf"] });
     businessId = (await admin.pool.query("SELECT id FROM finos.businesses WHERE name='Anand Traders'")).rows[0].id;
     const workspace = await loadWorkspace(businessId);
@@ -44,14 +37,11 @@ describe.skipIf(!testUrl)("real background jobs on disposable PostgreSQL", () =>
     invalidateAllWorkspaces();
   });
   afterAll(async () => {
-    if (admin) await admin.end();
-    if (runtime) await runtime.end();
-    if (testUrl) {
-      await pg().end();
-      await authPool().end();
-      const globalPools = globalThis as unknown as Record<string, unknown>;
-      for (const key of ["finosDb", "finosWorkspaceRepo", "finosAuthPool", "finosAuthRoleCheck"]) delete globalPools[key];
-    }
+    await pg().end();
+    await authPool().end();
+    const globalPools = globalThis as unknown as Record<string, unknown>;
+    for (const key of ["finosDb", "finosWorkspaceRepo", "finosAuthPool", "finosAuthRoleCheck"]) delete globalPools[key];
+    await isolated?.cleanup();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });

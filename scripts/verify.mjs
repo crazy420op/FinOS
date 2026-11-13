@@ -4,14 +4,17 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export function runVerification(args, { run = spawnSync, npmCli = process.env.npm_execpath, log = console.log, env = process.env } = {}) {
+export function runVerification(args, { run = spawnSync, docker = spawnSync, npmCli = process.env.npm_execpath, log = console.log, env = process.env } = {}) {
   if (!npmCli) throw new Error("Run this check with npm run verify so the npm CLI is available.");
   const unknown = args.filter(arg => !["--build", "--ui", "--require-db"].includes(arg));
   if (unknown.length) throw new Error(`Unknown verification option: ${unknown.join(", ")}`);
-  if (!env.FINOS_TEST_DATABASE_URL?.trim()) {
-    if (args.includes("--require-db")) throw new Error("FINOS_TEST_DATABASE_URL is required for database integration verification.");
-    log("[verify] FINOS_TEST_DATABASE_URL is absent: database integration suites will be skipped.");
+  if (args.includes("--require-db")) {
+    const dockerCheck = docker("docker", ["info"], { stdio: "ignore" });
+    if (dockerCheck.error || dockerCheck.status !== 0) {
+      throw new Error("Docker is required for disposable PostgreSQL integration verification.");
+    }
   }
+  log("[verify] Database integration suites use isolated disposable Docker PostgreSQL clusters.");
   const tasks = ["build:packages", "typecheck", "typecheck:packages", "lint", "test:tooling", "test:server", "test:packages"];
   if (args.includes("--build")) tasks.push("build");
   if (args.includes("--ui")) tasks.push("test:ui");

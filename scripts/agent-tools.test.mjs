@@ -87,15 +87,26 @@ test("stop check blocks on launch errors or invalid working directories", () => 
   assert.equal(checkStop({ cwd: join(tmpdir(), "missing-finos-directory") }).exitCode, 2);
 });
 
-test("strict database verification refuses a missing URL before spawning checks", () => {
+test("strict database verification refuses an unavailable Docker daemon before spawning checks", () => {
   let ran = false;
-  assert.throws(() => runVerification(["--require-db"], { npmCli: "npm.js", env: {}, run: () => { ran = true; return { status: 0 }; } }), /FINOS_TEST_DATABASE_URL/);
+  assert.throws(() => runVerification(["--require-db"], {
+    npmCli: "npm.js",
+    env: {},
+    docker: () => ({ status: 1 }),
+    run: () => { ran = true; return { status: 0 }; },
+  }), /Docker is required/);
   assert.equal(ran, false);
 });
 
 test("strict database verification passes its explicit environment to every check", () => {
   const env = { FINOS_TEST_DATABASE_URL: "postgresql://test@localhost/finos_test" };
   let count = 0;
-  assert.equal(runVerification(["--require-db"], { npmCli: "npm.js", env, log: () => {}, run: (_node, _args, options) => { assert.equal(options.env, env); count++; return { status: 0 }; } }), 0);
+  assert.equal(runVerification(["--require-db"], {
+    npmCli: "npm.js",
+    env,
+    docker: () => ({ status: 0 }),
+    log: () => {},
+    run: (_node, _args, options) => { assert.equal(options.env, env); count++; return { status: 0 }; },
+  }), 0);
   assert.equal(count, 7);
 });

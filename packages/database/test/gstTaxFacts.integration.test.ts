@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import {
   BankReconciliationService,
   CatalogueService,
@@ -24,7 +22,7 @@ import type { DocumentTaxFact, GstRegister, MemoryState } from "@finos/domain";
 import { Db } from "../src/pool.js";
 import { WorkspaceRepo } from "../src/workspaceRepo.js";
 
-const DATABASE_URL = process.env.FINOS_TEST_DATABASE_URL ?? "";
+import { prepareIsolatedPostgresTestDatabase } from "./support/postgresRuntime.js";
 
 function makeGstFinos(businessId: string) {
   const store = new MemoryStore();
@@ -131,13 +129,12 @@ const suite: {
   ruleId?: string;
 } = {};
 
-describe.skipIf(!DATABASE_URL)("GST source facts on isolated PostgreSQL", () => {
+let isolated: Awaited<ReturnType<typeof prepareIsolatedPostgresTestDatabase>> | undefined;
+
+describe("GST source facts on isolated PostgreSQL", () => {
   beforeAll(async () => {
-    execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], {
-      env: { ...process.env, FINOS_DATABASE_URL: DATABASE_URL },
-      timeout: 45_000,
-    });
-    const admin = new Db({ connectionString: DATABASE_URL });
+    isolated = await prepareIsolatedPostgresTestDatabase();
+    const admin = isolated.admin;
     suite.admin = admin;
     suite.repo = new WorkspaceRepo(admin);
 
@@ -213,12 +210,7 @@ describe.skipIf(!DATABASE_URL)("GST source facts on isolated PostgreSQL", () => 
     suite.state = await suite.repo.hydrate(businessId);
 
     // Runtime role for append-only / tenant-isolation checks.
-    const runtimePassword = randomUUID();
-    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
-    const runtimeUrl = new URL(DATABASE_URL);
-    runtimeUrl.username = "finos_app";
-    runtimeUrl.password = runtimePassword;
-    suite.runtime = new Db({ connectionString: runtimeUrl.toString() });
+    suite.runtime = isolated.runtime;
   }, 60_000);
 
   afterAll(async () => {
@@ -239,8 +231,7 @@ describe.skipIf(!DATABASE_URL)("GST source facts on isolated PostgreSQL", () => 
       }
       await admin.pool.query(`DELETE FROM finos.businesses WHERE id = $1`, [businessId]);
     }
-    if (runtime) await runtime.end();
-    if (admin) await admin.end();
+    await isolated?.cleanup();
   });
 
   it("hydrates the same source-fact identities and attributes every rate exactly", () => {

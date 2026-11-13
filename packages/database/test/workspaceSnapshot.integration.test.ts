@@ -1,12 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import type { PoolClient } from "pg";
 import { Db } from "../src/pool.js";
 import { WorkspaceRepo } from "../src/workspaceRepo.js";
-
-const DATABASE_URL = process.env.FINOS_TEST_DATABASE_URL ?? "";
+import { prepareIsolatedPostgresTestDatabase } from "./support/postgresRuntime.js";
 
 const suite: {
   admin?: Db;
@@ -81,15 +78,14 @@ async function resetGeneration(): Promise<void> {
   await admin!.pool.query("UPDATE finos.businesses SET name = 'Older name' WHERE id = $1", [businessId]);
 }
 
-describe.skipIf(!DATABASE_URL)("workspace read snapshot on isolated PostgreSQL", () => {
+let isolated: Awaited<ReturnType<typeof prepareIsolatedPostgresTestDatabase>> | undefined;
+
+describe("workspace read snapshot on isolated PostgreSQL", () => {
   beforeAll(async () => {
-    execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], {
-      env: { ...process.env, FINOS_DATABASE_URL: DATABASE_URL },
-      timeout: 45_000,
-    });
-    const admin = new Db({ connectionString: DATABASE_URL });
+    isolated = await prepareIsolatedPostgresTestDatabase();
+    const admin = isolated.admin;
     suite.admin = admin;
-    suite.writer = new Db({ connectionString: DATABASE_URL });
+    suite.writer = new Db({ connectionString: isolated.adminConnectionString });
     const businessId = randomUUID();
     const categoryId = randomUUID();
     const ruleId = randomUUID();
@@ -114,12 +110,7 @@ describe.skipIf(!DATABASE_URL)("workspace read snapshot on isolated PostgreSQL",
       [ruleId, businessId, categoryId, JSON.stringify([{ code: "CGST", rate: "0.09" }])],
     );
 
-    const runtimePassword = randomUUID();
-    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
-    const runtimeUrl = new URL(DATABASE_URL);
-    runtimeUrl.username = "finos_app";
-    runtimeUrl.password = runtimePassword;
-    suite.runtime = new Db({ connectionString: runtimeUrl.toString() });
+    suite.runtime = isolated.runtime;
   }, 60_000);
 
   afterAll(async () => {
@@ -134,9 +125,8 @@ describe.skipIf(!DATABASE_URL)("workspace read snapshot on isolated PostgreSQL",
       }
       await admin.pool.query(`DELETE FROM finos.businesses WHERE id = $1`, [businessId]);
     }
-    if (suite.runtime) await suite.runtime.end();
+    await isolated?.cleanup();
     if (suite.writer) await suite.writer.end();
-    if (admin) await admin.end();
   });
 
   it("RED: plain BEGIN mixes an older version/profile with a newer fact", async () => {

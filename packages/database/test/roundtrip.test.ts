@@ -19,17 +19,15 @@ import {
   bankAccount,
   systemClock,
 } from "@finos/domain";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { Db } from "../src/pool.js";
 import { WorkspaceRepo, VersionConflictError } from "../src/workspaceRepo.js";
+import { prepareIsolatedPostgresTestDatabase } from "./support/postgresRuntime.js";
 import type { StoreChange } from "@finos/domain";
 
 // ---------------------------------------------------------------------------
-// Runs only against a real Postgres — CI provides a service container via
-// FINOS_TEST_DATABASE_URL. Locally the suite is skipped.
+// Runs against a disposable Docker-owned PostgreSQL cluster. The helper is the
+// only code path allowed to run migrations or create a runtime login role.
 // ---------------------------------------------------------------------------
-const DATABASE_URL = process.env.FINOS_TEST_DATABASE_URL ?? "";
 
 function makeFinos(businessId: string) {
   const store = new MemoryStore();
@@ -92,7 +90,9 @@ const suite: {
   accountCount?: number;
 } = {};
 
-describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
+let isolated: Awaited<ReturnType<typeof prepareIsolatedPostgresTestDatabase>> | undefined;
+
+describe("WorkspaceRepo Postgres round-trip", () => {
   it("allows only one of two concurrent first commits for a business", async () => {
     const id = newId();
     await suite.db!.pool.query("INSERT INTO finos.businesses (id, legal_name, name) VALUES ($1, $2, $2)", [id, "Concurrent test"]);
@@ -125,17 +125,11 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
   });
 
   beforeAll(async () => {
-    const db = new Db({ connectionString: DATABASE_URL });
+    isolated = await prepareIsolatedPostgresTestDatabase();
+    const db = isolated.admin;
     const repo = new WorkspaceRepo(db);
     suite.db = db;
     suite.repo = repo;
-
-    // Exercise the real ordered/checksummed runner instead of reapplying DDL
-    // blindly or maintaining a second migration list in the test suite.
-    execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], {
-      env: { ...process.env, FINOS_DATABASE_URL: DATABASE_URL },
-      timeout: 45_000,
-    });
 
     const BIZ = newId();
     suite.businessId = BIZ;
@@ -383,6 +377,6 @@ describe.skipIf(!DATABASE_URL)("WorkspaceRepo Postgres round-trip", () => {
       await suite.db.pool.query(`DELETE FROM finos.${table} WHERE business_id = $1`, [BIZ]);
     }
     await suite.db.pool.query(`DELETE FROM finos.businesses WHERE id = $1`, [BIZ]);
-    await suite.db.end();
+    await isolated?.cleanup();
   });
 });

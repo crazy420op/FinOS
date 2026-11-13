@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { Db } from "../src/pool.js";
 import { OutboxDeliveryRepo } from "../src/outboxDelivery.js";
+import { prepareIsolatedPostgresTestDatabase } from "./support/postgresRuntime.js";
 
-const url = process.env.FINOS_TEST_DATABASE_URL;
-describe.skipIf(!url)("durable delivery on isolated PostgreSQL", () => {
+let isolated: Awaited<ReturnType<typeof prepareIsolatedPostgresTestDatabase>> | undefined;
+
+describe("durable delivery on isolated PostgreSQL", () => {
   let admin: Db;
   let runtime: Db;
   let repo: OutboxDeliveryRepo;
@@ -19,14 +19,10 @@ describe.skipIf(!url)("durable delivery on isolated PostgreSQL", () => {
     return businessId;
   }
   beforeAll(async () => {
-    execFileSync(process.execPath, [fileURLToPath(new URL("../../../scripts/migrate.mjs", import.meta.url))], { env: { ...process.env, FINOS_DATABASE_URL: url! }, timeout: 45000 });
-    admin = new Db({ connectionString: url! });
-    // The disposable database uses password authentication in CI. Keep the
-    // non-owner role so these tests still exercise real tenant isolation.
-    const runtimePassword = randomUUID();
-    await admin.pool.query(`ALTER ROLE finos_app PASSWORD '${runtimePassword}'`);
-    const runtimeUrl = new URL(url!); runtimeUrl.username = "finos_app"; runtimeUrl.password = runtimePassword;
-    runtime = new Db({ connectionString: runtimeUrl.toString() });
+    isolated = await prepareIsolatedPostgresTestDatabase();
+    admin = isolated.admin;
+    // Use the unique, non-owner role so these tests exercise real tenant isolation.
+    runtime = isolated.runtime;
     repo = new OutboxDeliveryRepo(runtime);
   }, 60000);
   afterAll(async () => {
@@ -35,9 +31,8 @@ describe.skipIf(!url)("durable delivery on isolated PostgreSQL", () => {
         await admin.pool.query("DELETE FROM finos.outbox WHERE business_id=$1", [businessId]);
         await admin.pool.query("DELETE FROM finos.businesses WHERE id=$1", [businessId]);
       }
-      await admin.end();
     }
-    if (runtime) await runtime.end();
+    await isolated?.cleanup();
   });
 
   it("claims one message once under 40 concurrent consumers and remembers completion after restart", async () => {
