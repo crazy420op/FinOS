@@ -55,6 +55,30 @@ export class VersionConflictError extends Error {
 
 // ---- scalar codecs ---------------------------------------------------------
 
+/** The tenant profile columns the workspace read needs, from one snapshot. */
+export interface BusinessProfileSnapshot {
+  id: string;
+  name: string;
+  legalName: string;
+  gstin?: string;
+  stateCode?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  placeOfSupply?: string;
+  upiId?: string;
+  invoicePrefix?: string;
+  financialYearStartMonth: number;
+}
+
+/** Version, profile and every hydrated row read from one repeatable snapshot. */
+export interface WorkspaceSnapshot {
+  version: bigint;
+  /** Undefined when the business does not exist (or the caller has no row). */
+  profile?: BusinessProfileSnapshot;
+  state: MemoryState;
+}
+
 function toMoney(value: unknown): Money {
   return Money.fromPaise(BigInt(value as string | number | bigint));
 }
@@ -538,6 +562,23 @@ function mapOpeningItem(businessId: string, r: Record<string, unknown>): Opening
   };
 }
 
+function mapBusinessProfile(r: Record<string, unknown>): BusinessProfileSnapshot {
+  return {
+    id: r.id as string,
+    name: (r.name as string | null) ?? (r.legal_name as string),
+    legalName: r.legal_name as string,
+    gstin: (r.gstin as string | null) ?? undefined,
+    stateCode: (r.state_code as string | null) ?? undefined,
+    address: (r.address as string | null) ?? undefined,
+    city: (r.city as string | null) ?? undefined,
+    state: (r.state as string | null) ?? undefined,
+    placeOfSupply: (r.place_of_supply as string | null) ?? undefined,
+    upiId: (r.upi_id as string | null) ?? undefined,
+    invoicePrefix: (r.invoice_prefix as string | null) ?? undefined,
+    financialYearStartMonth: Number(r.financial_year_start_month ?? 4),
+  };
+}
+
 function mapTaxFact(businessId: string, r: Record<string, unknown>): DocumentTaxFact {
   return {
     businessId,
@@ -577,281 +618,314 @@ export class WorkspaceRepo {
 
   // ---- hydrate -------------------------------------------------------------
   async hydrate(businessId: string): Promise<MemoryState> {
-    return this.db.withBusiness(businessId, async (client) => {
-      const state: MemoryState = {
-        accounts: [],
-        periods: [],
-        journals: [],
-        audit: [],
-        outbox: [],
-        outboxSequence: {},
-        parties: [],
-        beneficiaries: [],
-        items: [],
-        taxCategories: [],
-        unitConversions: [],
-        taxRules: [],
-        taxFacts: [],
-        gstSnapshots: [],
-        locations: [],
-        batches: [],
-        batchCostings: [],
-        stockReservations: [],
-        stockTransfers: [],
-        costing: [],
-        movements: [],
-        invoices: [],
-        series: [],
-        creditNotes: [],
-        purchaseOrders: [],
-        bills: [],
-        billPayments: [],
-        purchaseReturns: [],
-        supplierAdjustments: [],
-        bankAccounts: [],
-        statementImports: [],
-        statementRows: [],
-        paymentRequests: [],
-        receipts: [],
-        allocations: [],
-        refunds: [],
-        settlements: [],
-        payoutProposals: [],
-        payoutAttempts: [],
-        openingItems: [],
-        openingPosted: new Set<string>(),
-        idempotency: [],
+    return this.db.withBusiness(businessId, (client) => this.hydrateState(client, businessId));
+  }
+
+  /**
+   * Read the business version, tenant profile and every hydrated row from one
+   * REPEATABLE READ read-only snapshot. A concurrent commit between any two
+   * queries is invisible to this snapshot, so the returned version, profile and
+   * working set always describe the same committed state.
+   */
+  async loadSnapshot(businessId: string): Promise<WorkspaceSnapshot> {
+    return this.db.withReadSnapshot(businessId, async (client) => {
+      const versionRow = (await client.query(
+        `SELECT version FROM finos.business_state WHERE business_id = $1`,
+        [businessId],
+      )).rows[0];
+      const version = versionRow ? BigInt(versionRow.version as string | number) : 0n;
+
+      // The runtime role cannot SELECT finos.businesses directly (migration
+      // 012); this narrow security-definer function reads only the current
+      // tenant's profile using the same transaction-local GUC.
+      const profileRow = (await client.query(
+        `SELECT id, name, legal_name, gstin, state_code, address, city, state, place_of_supply, upi_id, invoice_prefix, financial_year_start_month
+         FROM finos.current_business_profile()`,
+      )).rows[0];
+
+      const state = await this.hydrateState(client, businessId);
+      return {
+        version,
+        profile: profileRow ? mapBusinessProfile(profileRow) : undefined,
+        state,
       };
-
-      state.accounts = (await client.query(
-        `SELECT code, name, type, control_flag, normal_side, active, meta FROM finos.accounts WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapAccount(businessId, r));
-
-      state.periods = (await client.query(
-        `SELECT period_key, financial_year, status, closed_at, closed_by, close_reason FROM finos.accounting_periods WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapPeriod(businessId, r));
-
-      state.series = (await client.query(
-        `SELECT id, document_type, prefix, next_number, financial_year FROM finos.document_series WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapSeries(businessId, r));
-
-      const journals = (await client.query(
-        `SELECT id, source_kind, source_id, source_action, effective_date, period_key, reversal_of, description, created_at, created_by
-         FROM finos.journals WHERE business_id = $1 ORDER BY created_at`,
-        [businessId],
-      )).rows;
-      const journalLines = (await client.query(
-        `SELECT journal_id, seq, account, debit_paise, credit_paise, party_id, description
-         FROM finos.journal_lines WHERE business_id = $1 ORDER BY journal_id, seq`,
-        [businessId],
-      )).rows;
-      const linesByJournal = new Map<string, JournalLine[]>();
-      for (const lr of journalLines) {
-        const arr = linesByJournal.get(lr.journal_id) ?? [];
-        arr.push({
-          account: lr.account,
-          debit: toMoney(lr.debit_paise),
-          credit: toMoney(lr.credit_paise),
-          partyId: lr.party_id ?? undefined,
-          description: lr.description ?? undefined,
-        });
-        linesByJournal.set(lr.journal_id, arr);
-      }
-      state.journals = journals.map((r) => ({
-        id: r.id,
-        businessId,
-        source: { kind: r.source_kind, id: r.source_id, action: r.source_action },
-        effectiveDate: toIsoDate(r.effective_date) ?? "1970-01-01",
-        periodKey: r.period_key,
-        reversalOf: r.reversal_of ?? undefined,
-        description: r.description,
-        lines: linesByJournal.get(r.id) ?? [],
-        createdAt: toInstantRequired(r.created_at),
-        createdBy: r.created_by ?? undefined,
-      }));
-      // Derived flags (mirror MemoryStore.clone()): a business whose history
-      // contains an OPENING_BALANCE journal must never re-post opening
-      // balances after a restart.
-      for (const j of state.journals) {
-        if (j.source.kind === "OPENING_BALANCE") state.openingPosted.add(j.businessId);
-      }
-
-      state.parties = (await client.query(
-        `SELECT id, name, gstin, phone, email, kind, terms, credit_days, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapParty(businessId, r));
-      const addresses = (await client.query(
-        `SELECT party_id, line1, line2, city, state_code, pincode FROM finos.party_addresses WHERE business_id = $1`,
-        [businessId],
-      )).rows;
-      for (const ar of addresses) {
-        const party = state.parties.find((p) => p.id === ar.party_id);
-        party?.addresses.push({
-          line1: ar.line1,
-          line2: ar.line2 ?? undefined,
-          city: ar.city,
-          stateCode: ar.state_code,
-          pincode: ar.pincode,
-        });
-      }
-
-      state.items = (await client.query(
-        `SELECT id, sku, name, hsn, base_unit, tax_category_id, reorder_level, active, version FROM finos.items WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapItem(businessId, r));
-
-      state.taxCategories = (await client.query(
-        `SELECT id, name FROM finos.tax_categories WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapTaxCategory(businessId, r));
-
-      state.unitConversions = (await client.query(
-        `SELECT item_id, from_unit, to_unit, factor FROM finos.unit_conversions WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapUnitConversion(businessId, r));
-
-      state.taxRules = (await client.query(
-        `SELECT id, tax_category_id, supply_type, effective_from, effective_to, components, source_note FROM finos.tax_rule_versions WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapTaxRule(businessId, r));
-
-      state.locations = (await client.query(
-        `SELECT id, name, active, code, kind, is_default, address FROM finos.locations WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapLocation(businessId, r));
-
-      state.costing = (await client.query(
-        `SELECT item_id, location_id, quantity, value_paise, updated_at FROM finos.costing_records WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapCosting(businessId, r));
-
-      state.batches = (await client.query(
-        `SELECT id, item_id, batch_number, manufacturing_date, expiry_date, status, attributes, created_at, updated_at
-         FROM finos.batches WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapBatch(businessId, r));
-
-      state.batchCostings = (await client.query(
-        `SELECT item_id, location_id, batch_id, quantity, value_paise, updated_at
-         FROM finos.batch_costings WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapBatchCosting(businessId, r));
-
-      state.stockReservations = (await client.query(
-        `SELECT id, item_id, location_id, batch_id, quantity, reserved_for_type, reserved_for_id, status, notes, created_at, expires_at
-         FROM finos.stock_reservations WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapStockReservation(businessId, r));
-
-      const transferRows = (await client.query(
-        `SELECT id, transfer_number, source_location_id, target_location_id, status, transfer_date, shipped_at, received_at, notes, created_at
-         FROM finos.stock_transfers WHERE business_id = $1`,
-        [businessId],
-      )).rows;
-
-      const transferLineRows = (await client.query(
-        `SELECT id, transfer_id, item_id, batch_id, quantity, received_quantity, unit_value_paise, total_value_paise
-         FROM finos.stock_transfer_lines WHERE business_id = $1 ORDER BY id`,
-        [businessId],
-      )).rows;
-
-      const linesByTransfer = new Map<string, StockTransferLine[]>();
-      for (const lr of transferLineRows) {
-        const arr = linesByTransfer.get(lr.transfer_id as string) ?? [];
-        arr.push(mapStockTransferLine(businessId, lr));
-        linesByTransfer.set(lr.transfer_id as string, arr);
-      }
-      state.stockTransfers = transferRows.map((r) => mapStockTransfer(businessId, r, linesByTransfer.get(r.id as string) ?? []));
-
-      state.movements = (await client.query(
-        `SELECT id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason, batch_id, transfer_id
-         FROM finos.stock_movements WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapMovement(businessId, r));
-
-      const invoices = (await client.query(
-        `SELECT id, series_id, number, status, version, buyer_party_id, buyer_snapshot, place_of_supply, supply_type,
-                invoice_date, due_date, notes, taxable_paise, tax_paise, total_paise, posted_at, cancelled_at, cancellation_reason, created_at, journal_ids
-         FROM finos.invoices WHERE business_id = $1`,
-        [businessId],
-      )).rows;
-      const invoiceLines = (await client.query(
-        `SELECT invoice_id, id, item_id, tax_category_id, description, hsn, quantity, unit, unit_price, discount_rate,
-                taxable_paise, tax_paise, total_paise, cogs_paise, tax_lines
-         FROM finos.invoice_lines WHERE business_id = $1 ORDER BY invoice_id, line_order, id`,
-        [businessId],
-      )).rows;
-      const linesByInvoice = new Map<string, InvoiceLine[]>();
-      for (const lr of invoiceLines) {
-        const arr = linesByInvoice.get(lr.invoice_id) ?? [];
-        arr.push(mapInvoiceLine(businessId, lr.invoice_id, lr));
-        linesByInvoice.set(lr.invoice_id, arr);
-      }
-      state.invoices = invoices.map((r) => mapInvoice(businessId, r, linesByInvoice.get(r.id) ?? []));
-
-      state.receipts = (await client.query(
-        `SELECT id, method, amount_paise, status, business_date, received_at, provider_account_id, provider_payment_id, party_id, journal_id, reversed_by_receipt_id
-         FROM finos.receipts WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapReceipt(businessId, r));
-
-      state.allocations = (await client.query(
-        `SELECT id, receipt_id, amount_paise, target_type, target_id, party_id, business_date, journal_id, reversed_by_allocation_id
-         FROM finos.allocations WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapAllocation(businessId, r));
-
-      state.bankAccounts = (await client.query(
-        `SELECT id, name, ledger_account_code, account_number_masked, ifsc, active FROM finos.bank_accounts WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapBankAccount(businessId, r));
-
-      state.audit = (await client.query(
-        `SELECT id, actor_id, action, target_type, target_id, reason, before, after, at, correlation_id FROM finos.audit_events WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapAudit(businessId, r));
-
-      state.outbox = (await client.query(
-        `SELECT id, aggregate_type, aggregate_id, event_type, payload, sequence, created_at FROM finos.outbox WHERE business_id = $1 ORDER BY sequence`,
-        [businessId],
-      )).rows.map((r) => mapOutbox(businessId, r));
-      // Rebuild the per-business outbox sequence counter so the next insert
-      // continues after the highest stored sequence (UNIQUE (business_id,
-      // sequence) in Postgres) instead of restarting at 1.
-      const maxSequence = state.outbox.reduce(
-        (max, m) => (m.sequence !== undefined && m.sequence > max ? m.sequence : max),
-        0n,
-      );
-      if (maxSequence > 0n) state.outboxSequence[businessId] = maxSequence;
-
-      state.idempotency = (await client.query(
-        `SELECT operation, key, request_hash, response, created_at, expires_at FROM finos.idempotency_records WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapIdempotency(businessId, r));
-
-      state.openingItems = (await client.query(
-        `SELECT id, type, party_id, reference, amount_paise, due_date FROM finos.opening_items WHERE business_id = $1`,
-        [businessId],
-      )).rows.map((r) => mapOpeningItem(businessId, r));
-
-      state.taxFacts = await this.hydrateTaxFacts(client, businessId);
-
-      const genericRows = (await client.query(
-        `SELECT op, payload FROM finos.domain_records WHERE business_id = $1
-         ORDER BY CASE WHEN op LIKE '%_insert' THEN 0 WHEN op LIKE '%_update' THEN 1 ELSE 2 END,
-                  updated_at, op, record_key`,
-        [businessId],
-      )).rows as Array<{ op: string; payload: unknown }>;
-      // Stable ordering also when a driver returns rows in an arbitrary order:
-      // an insert must never replay over a newer update.
-      genericRows.sort((a, b) => domainRecordRank(a.op) - domainRecordRank(b.op));
-      for (const row of genericRows) applyDomainRecord(state, row.op, decodeRecord(row.payload));
-
-      return state;
     });
+  }
+
+  private async hydrateState(client: PoolClient, businessId: string): Promise<MemoryState> {
+    const state: MemoryState = {
+      accounts: [],
+      periods: [],
+      journals: [],
+      audit: [],
+      outbox: [],
+      outboxSequence: {},
+      parties: [],
+      beneficiaries: [],
+      items: [],
+      taxCategories: [],
+      unitConversions: [],
+      taxRules: [],
+      taxFacts: [],
+      gstSnapshots: [],
+      locations: [],
+      batches: [],
+      batchCostings: [],
+      stockReservations: [],
+      stockTransfers: [],
+      costing: [],
+      movements: [],
+      invoices: [],
+      series: [],
+      creditNotes: [],
+      purchaseOrders: [],
+      bills: [],
+      billPayments: [],
+      purchaseReturns: [],
+      supplierAdjustments: [],
+      bankAccounts: [],
+      statementImports: [],
+      statementRows: [],
+      paymentRequests: [],
+      receipts: [],
+      allocations: [],
+      refunds: [],
+      settlements: [],
+      payoutProposals: [],
+      payoutAttempts: [],
+      openingItems: [],
+      openingPosted: new Set<string>(),
+      idempotency: [],
+    };
+
+    state.accounts = (await client.query(
+      `SELECT code, name, type, control_flag, normal_side, active, meta FROM finos.accounts WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapAccount(businessId, r));
+
+    state.periods = (await client.query(
+      `SELECT period_key, financial_year, status, closed_at, closed_by, close_reason FROM finos.accounting_periods WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapPeriod(businessId, r));
+
+    state.series = (await client.query(
+      `SELECT id, document_type, prefix, next_number, financial_year FROM finos.document_series WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapSeries(businessId, r));
+
+    const journals = (await client.query(
+      `SELECT id, source_kind, source_id, source_action, effective_date, period_key, reversal_of, description, created_at, created_by
+       FROM finos.journals WHERE business_id = $1 ORDER BY created_at`,
+      [businessId],
+    )).rows;
+    const journalLines = (await client.query(
+      `SELECT journal_id, seq, account, debit_paise, credit_paise, party_id, description
+       FROM finos.journal_lines WHERE business_id = $1 ORDER BY journal_id, seq`,
+      [businessId],
+    )).rows;
+    const linesByJournal = new Map<string, JournalLine[]>();
+    for (const lr of journalLines) {
+      const arr = linesByJournal.get(lr.journal_id) ?? [];
+      arr.push({
+        account: lr.account,
+        debit: toMoney(lr.debit_paise),
+        credit: toMoney(lr.credit_paise),
+        partyId: lr.party_id ?? undefined,
+        description: lr.description ?? undefined,
+      });
+      linesByJournal.set(lr.journal_id, arr);
+    }
+    state.journals = journals.map((r) => ({
+      id: r.id,
+      businessId,
+      source: { kind: r.source_kind, id: r.source_id, action: r.source_action },
+      effectiveDate: toIsoDate(r.effective_date) ?? "1970-01-01",
+      periodKey: r.period_key,
+      reversalOf: r.reversal_of ?? undefined,
+      description: r.description,
+      lines: linesByJournal.get(r.id) ?? [],
+      createdAt: toInstantRequired(r.created_at),
+      createdBy: r.created_by ?? undefined,
+    }));
+    // Derived flags (mirror MemoryStore.clone()): a business whose history
+    // contains an OPENING_BALANCE journal must never re-post opening
+    // balances after a restart.
+    for (const j of state.journals) {
+      if (j.source.kind === "OPENING_BALANCE") state.openingPosted.add(j.businessId);
+    }
+
+    state.parties = (await client.query(
+      `SELECT id, name, gstin, phone, email, kind, terms, credit_days, active, version, created_at, updated_at FROM finos.parties WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapParty(businessId, r));
+    const addresses = (await client.query(
+      `SELECT party_id, line1, line2, city, state_code, pincode FROM finos.party_addresses WHERE business_id = $1`,
+      [businessId],
+    )).rows;
+    for (const ar of addresses) {
+      const party = state.parties.find((p) => p.id === ar.party_id);
+      party?.addresses.push({
+        line1: ar.line1,
+        line2: ar.line2 ?? undefined,
+        city: ar.city,
+        stateCode: ar.state_code,
+        pincode: ar.pincode,
+      });
+    }
+
+    state.items = (await client.query(
+      `SELECT id, sku, name, hsn, base_unit, tax_category_id, reorder_level, active, version FROM finos.items WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapItem(businessId, r));
+
+    state.taxCategories = (await client.query(
+      `SELECT id, name FROM finos.tax_categories WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapTaxCategory(businessId, r));
+
+    state.unitConversions = (await client.query(
+      `SELECT item_id, from_unit, to_unit, factor FROM finos.unit_conversions WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapUnitConversion(businessId, r));
+
+    state.taxRules = (await client.query(
+      `SELECT id, tax_category_id, supply_type, effective_from, effective_to, components, source_note FROM finos.tax_rule_versions WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapTaxRule(businessId, r));
+
+    state.locations = (await client.query(
+      `SELECT id, name, active, code, kind, is_default, address FROM finos.locations WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapLocation(businessId, r));
+
+    state.costing = (await client.query(
+      `SELECT item_id, location_id, quantity, value_paise, updated_at FROM finos.costing_records WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapCosting(businessId, r));
+
+    state.batches = (await client.query(
+      `SELECT id, item_id, batch_number, manufacturing_date, expiry_date, status, attributes, created_at, updated_at
+       FROM finos.batches WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapBatch(businessId, r));
+
+    state.batchCostings = (await client.query(
+      `SELECT item_id, location_id, batch_id, quantity, value_paise, updated_at
+       FROM finos.batch_costings WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapBatchCosting(businessId, r));
+
+    state.stockReservations = (await client.query(
+      `SELECT id, item_id, location_id, batch_id, quantity, reserved_for_type, reserved_for_id, status, notes, created_at, expires_at
+       FROM finos.stock_reservations WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapStockReservation(businessId, r));
+
+    const transferRows = (await client.query(
+      `SELECT id, transfer_number, source_location_id, target_location_id, status, transfer_date, shipped_at, received_at, notes, created_at
+       FROM finos.stock_transfers WHERE business_id = $1`,
+      [businessId],
+    )).rows;
+
+    const transferLineRows = (await client.query(
+      `SELECT id, transfer_id, item_id, batch_id, quantity, received_quantity, unit_value_paise, total_value_paise
+       FROM finos.stock_transfer_lines WHERE business_id = $1 ORDER BY id`,
+      [businessId],
+    )).rows;
+
+    const linesByTransfer = new Map<string, StockTransferLine[]>();
+    for (const lr of transferLineRows) {
+      const arr = linesByTransfer.get(lr.transfer_id as string) ?? [];
+      arr.push(mapStockTransferLine(businessId, lr));
+      linesByTransfer.set(lr.transfer_id as string, arr);
+    }
+    state.stockTransfers = transferRows.map((r) => mapStockTransfer(businessId, r, linesByTransfer.get(r.id as string) ?? []));
+
+    state.movements = (await client.query(
+      `SELECT id, item_id, location_id, quantity, value_paise, source_kind, source_id, source_action, business_date, reason, batch_id, transfer_id
+       FROM finos.stock_movements WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapMovement(businessId, r));
+
+    const invoices = (await client.query(
+      `SELECT id, series_id, number, status, version, buyer_party_id, buyer_snapshot, place_of_supply, supply_type,
+              invoice_date, due_date, notes, taxable_paise, tax_paise, total_paise, posted_at, cancelled_at, cancellation_reason, created_at, journal_ids
+       FROM finos.invoices WHERE business_id = $1`,
+      [businessId],
+    )).rows;
+    const invoiceLines = (await client.query(
+      `SELECT invoice_id, id, item_id, tax_category_id, description, hsn, quantity, unit, unit_price, discount_rate,
+              taxable_paise, tax_paise, total_paise, cogs_paise, tax_lines
+       FROM finos.invoice_lines WHERE business_id = $1 ORDER BY invoice_id, line_order, id`,
+      [businessId],
+    )).rows;
+    const linesByInvoice = new Map<string, InvoiceLine[]>();
+    for (const lr of invoiceLines) {
+      const arr = linesByInvoice.get(lr.invoice_id) ?? [];
+      arr.push(mapInvoiceLine(businessId, lr.invoice_id, lr));
+      linesByInvoice.set(lr.invoice_id, arr);
+    }
+    state.invoices = invoices.map((r) => mapInvoice(businessId, r, linesByInvoice.get(r.id) ?? []));
+
+    state.receipts = (await client.query(
+      `SELECT id, method, amount_paise, status, business_date, received_at, provider_account_id, provider_payment_id, party_id, journal_id, reversed_by_receipt_id
+       FROM finos.receipts WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapReceipt(businessId, r));
+
+    state.allocations = (await client.query(
+      `SELECT id, receipt_id, amount_paise, target_type, target_id, party_id, business_date, journal_id, reversed_by_allocation_id
+       FROM finos.allocations WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapAllocation(businessId, r));
+
+    state.bankAccounts = (await client.query(
+      `SELECT id, name, ledger_account_code, account_number_masked, ifsc, active FROM finos.bank_accounts WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapBankAccount(businessId, r));
+
+    state.audit = (await client.query(
+      `SELECT id, actor_id, action, target_type, target_id, reason, before, after, at, correlation_id FROM finos.audit_events WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapAudit(businessId, r));
+
+    state.outbox = (await client.query(
+      `SELECT id, aggregate_type, aggregate_id, event_type, payload, sequence, created_at FROM finos.outbox WHERE business_id = $1 ORDER BY sequence`,
+      [businessId],
+    )).rows.map((r) => mapOutbox(businessId, r));
+    // Rebuild the per-business outbox sequence counter so the next insert
+    // continues after the highest stored sequence (UNIQUE (business_id,
+    // sequence) in Postgres) instead of restarting at 1.
+    const maxSequence = state.outbox.reduce(
+      (max, m) => (m.sequence !== undefined && m.sequence > max ? m.sequence : max),
+      0n,
+    );
+    if (maxSequence > 0n) state.outboxSequence[businessId] = maxSequence;
+
+    state.idempotency = (await client.query(
+      `SELECT operation, key, request_hash, response, created_at, expires_at FROM finos.idempotency_records WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapIdempotency(businessId, r));
+
+    state.openingItems = (await client.query(
+      `SELECT id, type, party_id, reference, amount_paise, due_date FROM finos.opening_items WHERE business_id = $1`,
+      [businessId],
+    )).rows.map((r) => mapOpeningItem(businessId, r));
+
+    state.taxFacts = await this.hydrateTaxFacts(client, businessId);
+
+    const genericRows = (await client.query(
+      `SELECT op, payload FROM finos.domain_records WHERE business_id = $1
+       ORDER BY CASE WHEN op LIKE '%_insert' THEN 0 WHEN op LIKE '%_update' THEN 1 ELSE 2 END,
+                updated_at, op, record_key`,
+      [businessId],
+    )).rows as Array<{ op: string; payload: unknown }>;
+    // Stable ordering also when a driver returns rows in an arbitrary order:
+    // an insert must never replay over a newer update.
+    genericRows.sort((a, b) => domainRecordRank(a.op) - domainRecordRank(b.op));
+    for (const row of genericRows) applyDomainRecord(state, row.op, decodeRecord(row.payload));
+
+    return state;
   }
 
   private async hydrateTaxFacts(client: PoolClient, businessId: string): Promise<DocumentTaxFact[]> {

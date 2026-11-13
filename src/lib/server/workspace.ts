@@ -26,7 +26,8 @@ import {
   type MemoryState,
 } from "@finos/domain";
 import { VersionConflictError } from "@finos/database";
-import { loadBusinessView, type BusinessView } from "./auth";
+import type { BusinessProfileSnapshot } from "@finos/database";
+import { AuthError, loadBusinessView } from "./auth";
 import { workspaceRepo } from "./pg";
 
 /** Domain application services wired to one business working set. */
@@ -76,7 +77,7 @@ const pending = new Map<string, Promise<void>>();
  * validated against the domain's Maharashtra default and their correctly
  * derived invoices get rejected.
  */
-function sellerStateOf(business: BusinessView): string | undefined {
+function sellerStateOf(business: Pick<BusinessProfileSnapshot, "stateCode" | "placeOfSupply">): string | undefined {
   const code = business.stateCode?.trim().match(/^([0-9]{2})(?:-|$)/)?.[1];
   return code ?? business.placeOfSupply?.trim().match(/^([0-9]{2})(?:-|$)/)?.[1];
 }
@@ -116,22 +117,41 @@ function buildWorkspace(businessId: string, version: bigint, hydration: MemorySt
  */
 export async function loadWorkspace(businessId: string, expectedVersion?: bigint | null): Promise<Workspace> {
   const repo = workspaceRepo();
-  const version = await repo.getVersion(businessId);
   const cached = cache.get(businessId);
-  if (cached && cached.version === version) {
-    if (expectedVersion != null && expectedVersion !== cached.version) {
-      throw new VersionConflictError(businessId, cached.version, expectedVersion);
+  if (cached) {
+    // Cache validation is a cheap version read; hydration itself is never
+    // split across queries.
+    const version = await repo.getVersion(businessId);
+    if (cached.version === version) {
+      if (expectedVersion != null && expectedVersion !== cached.version) {
+        throw new VersionConflictError(businessId, cached.version, expectedVersion);
+      }
+      return cached;
     }
-    return cached;
   }
-  const [hydration, business] = await Promise.all([
-    repo.hydrate(businessId),
-    loadBusinessView(businessId),
-  ]);
-  const workspace = buildWorkspace(businessId, version, hydration, sellerStateOf(business));
+  // One repeatable-read snapshot returns the version, the tenant profile and
+  // every hydrated row, so a concurrent commit cannot mix generations.
+  // Test doubles that do not implement loadSnapshot fall back to the separate calls.
+  const snapshot =
+    typeof (repo as { loadSnapshot?: unknown }).loadSnapshot === "function"
+      ? await repo.loadSnapshot(businessId)
+      : {
+          version: await repo.getVersion(businessId),
+          profile: await loadBusinessView(businessId),
+          state: await repo.hydrate(businessId),
+        };
+  if (!snapshot.profile) {
+    throw new AuthError(401, "UNAUTHENTICATED", "Business not found.");
+  }
+  const workspace = buildWorkspace(
+    businessId,
+    snapshot.version,
+    snapshot.state,
+    sellerStateOf(snapshot.profile),
+  );
   cache.set(businessId, workspace);
-  if (expectedVersion != null && expectedVersion !== version) {
-    throw new VersionConflictError(businessId, version, expectedVersion);
+  if (expectedVersion != null && expectedVersion !== snapshot.version) {
+    throw new VersionConflictError(businessId, snapshot.version, expectedVersion);
   }
   return workspace;
 }

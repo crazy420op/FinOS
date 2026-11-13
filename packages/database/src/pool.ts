@@ -35,6 +35,28 @@ export class Db {
     }
   }
 
+  /**
+   * Run `fn` inside one read-only REPEATABLE READ transaction with the tenant
+   * context set for RLS. Every query in `fn` sees the same committed database
+   * snapshot, so a concurrent writer cannot make the returned working set mix
+   * an old version with newer rows.
+   */
+  async withReadSnapshot<T>(businessId: string, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await client.query("SELECT set_config('finos.business_id', $1, true)", [businessId]);
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async end(): Promise<void> {
     await this.pool.end();
   }
