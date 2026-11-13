@@ -1,8 +1,20 @@
 import unittest
-from route import LocalRouter, adjudicate, validate
+from route import LocalRouter, adjudicate, exclusion_reason, screen_candidates, validate
 
 
 class RoutingPolicyTests(unittest.TestCase):
+    def test_prohibited_aliases_and_case_cannot_bypass_policy(self):
+        for identity in [{'provider': 'CODEX'}, {'id': 'k_i_m_i-k3'}, {'aliases': ['MoonShot AI']}]:
+            row = {'id': 'candidate', 'description': 'x', 'available': True, **identity}
+            self.assertEqual(validate({'task': 'x', 'candidates': [row]})[1], [])
+
+    def test_unknown_auto_identity_cannot_be_marked_available(self):
+        row = {'id': 'router/auto/free', 'provider': 'router', 'description': 'x', 'available': True}
+        self.assertEqual(validate({'task': 'x', 'candidates': [row]})[1], [])
+
+    def test_non_codex_gpt_is_not_blanket_excluded(self):
+        row = {'id': 'gpt-general', 'provider': 'external', 'description': 'x', 'available': True}
+        self.assertEqual(len(validate({'task': 'x', 'candidates': [row]})[1]), 1)
     def test_excludes_codex_failed_and_unverified_candidates(self):
         rows = [
             {'id': 'working', 'description': 'review', 'available': True},

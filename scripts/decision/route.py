@@ -7,6 +7,7 @@ https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2
 import argparse
 import json
 import math
+import re
 from importlib.metadata import version
 import os
 from pathlib import Path
@@ -14,6 +15,80 @@ import sys
 import time
 
 MAX_INPUT_BYTES = 2_000_000
+
+# Bounded user policy: exclude Codex, Kimi and Moonshot across every identity
+# field a candidate can present — provider, id and known aliases. Matching strips
+# ASCII separators inside a field, so "k_i_m_i-k2" or "Moonshot AI" cannot hide a
+# prohibited model behind formatting, while fields are joined with '/' so no match
+# can straddle two fields. No other family (for example non-Codex GPT models) is
+# prohibited: only the three families named here match.
+PROHIBITED_FAMILIES = ('codex', 'kimi', 'moonshot')
+
+# Provider labels that resolve no real identity. Such a candidate is not
+# verifiable, so it cannot become eligible on availability flags alone.
+UNRESOLVED_PROVIDERS = ('auto', 'automatic', 'default', 'unknown')
+
+
+def normalized_identity(provider, key, aliases=()):
+    """Lowercase alphanumerics per identity field, joined on '/'.
+
+    Separator stripping makes hyphen/underscore/space/dot evasion visible while
+    keeping field boundaries, so 'ki' + 'mi' in two fields does not become 'kimi'.
+    """
+    fields = [provider, key] + [alias for alias in aliases if isinstance(alias, str)]
+    return '/'.join(''.join(re.split(r'[^0-9a-z]+', field.lower())) for field in fields if field)
+
+
+def prohibited_family(candidate):
+    """Return the matched prohibited family name, or None when not prohibited."""
+    aliases = candidate.get('aliases', [])
+    identity = normalized_identity(candidate.get('provider', ''), candidate['id'], aliases)
+    for family in PROHIBITED_FAMILIES:
+        if family in identity:
+            return family
+    return None
+
+
+def exclusion_reason(candidate):
+    """Deterministic policy reason a candidate is not eligible, or None.
+
+    Availability is evidence supplied by the caller and is never inferred:
+    unknown/default flags, recorded failures, unresolved provider identity and
+    prohibited families are all excluded before any model runs.
+    """
+    family = prohibited_family(candidate)
+    if family is not None:
+        return 'prohibited_family:' + family
+    provider = candidate.get('provider') or ''
+    if provider.strip().lower() in UNRESOLVED_PROVIDERS:
+        return 'unresolved_provider_identity'
+    if any(part.lower() in UNRESOLVED_PROVIDERS for part in candidate['id'].split('/')):
+        return 'unresolved_model_identity'
+    if candidate.get('failed') is True:
+        return 'recorded_failure'
+    if candidate.get('available') is not True:
+        return 'availability_unverified'
+    return None
+
+
+def screen_candidates(candidates):
+    """Classify candidates with the same policy code route() enforces.
+
+    Returns the eligible shortlist (id + description only), per-candidate
+    exclusion reasons, and seen/eligible/excluded counts so callers can report
+    exactly what was screened out and why.
+    """
+    seen, eligible, reasons = set(), [], {}
+    for candidate in candidates:
+        key = candidate['id']
+        seen.add(key)
+        reason = exclusion_reason(candidate)
+        if reason is None:
+            eligible.append({'id': key, 'description': candidate['description']})
+        else:
+            reasons[key] = reason
+    return {'eligible': eligible, 'excluded': reasons,
+            'counts': {'seen': len(seen), 'eligible': len(eligible), 'excluded': len(reasons)}}
 
 
 def validate(payload):
@@ -25,7 +100,7 @@ def validate(payload):
         raise ValueError('task must contain 1–1500 characters')
     if not isinstance(candidates, list) or not 1 <= len(candidates) <= 10000:
         raise ValueError('provide 1–10000 candidates')
-    eligible, seen = [], set()
+    seen = set()
     for candidate in candidates:
         if not isinstance(candidate, dict):
             raise ValueError('each candidate must be an object')
@@ -38,12 +113,13 @@ def validate(payload):
         provider = candidate.get('provider', '')
         if not isinstance(provider, str):
             raise ValueError('provider must be a string')
+        aliases = candidate.get('aliases')
+        if aliases is not None and (not isinstance(aliases, list) or
+                                    any(not isinstance(alias, str) for alias in aliases)):
+            raise ValueError('aliases must be a list of strings when supplied')
         if any(flag in candidate and not isinstance(candidate[flag], bool) for flag in ('available', 'failed')):
             raise ValueError('available and failed must be booleans')
-        # Availability is evidence supplied by the harness, never guessed by a model.
-        if candidate.get('available') is True and candidate.get('failed') is not True:
-            if 'codex' not in (provider + '/' + key).lower():
-                eligible.append({'id': key, 'description': description})
+    eligible = screen_candidates(candidates)['eligible']
     if len(eligible) > 256:
         raise ValueError('shortlist to at most 256 eligible candidates per CPU request')
     return task, eligible
