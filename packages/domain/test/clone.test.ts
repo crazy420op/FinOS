@@ -30,4 +30,39 @@ describe("deepClone", () => {
     const cloned = deepClone({ lines: [{ quantity: 2n }], note: "ok" });
     expect(cloned).toEqual({ lines: [{ quantity: 2n }], note: "ok" });
   });
+
+
+  it("detaches Date, Map and Set contents, including object keys", () => {
+    const date = new Date("2026-04-01T06:00:00.000Z");
+    const mapKey = { id: "key-1" };
+    const mapValue = { amount: Money.fromRupees("10.00") };
+    const setValue = { code: "CGST" };
+    const original = { date, byKey: new Map([[mapKey, mapValue]]), tags: new Set([setValue]) };
+
+    const cloned = deepClone(original);
+
+    expect(cloned.date).toBeInstanceOf(Date);
+    expect(cloned.date).not.toBe(date);
+    expect(cloned.byKey).toBeInstanceOf(Map);
+    expect(cloned.byKey).not.toBe(original.byKey);
+    expect(cloned.tags).toBeInstanceOf(Set);
+    expect(cloned.tags).not.toBe(original.tags);
+    expect([...cloned.tags][0]).not.toBe(setValue);
+
+    const [clonedKey, clonedValue] = [...cloned.byKey.entries()][0]!;
+    expect(clonedKey).not.toBe(mapKey);
+    expect(clonedKey).toEqual(mapKey);
+    expect(clonedValue).not.toBe(mapValue);
+    expect(clonedValue!.amount).not.toBe(mapValue.amount);
+    expect(clonedValue!.amount).toBeInstanceOf(Money);
+
+    date.setUTCFullYear(2030);
+    mapKey.id = "key-2";
+    mapValue.amount = Money.fromRupees("999.00");
+    setValue.code = "IGST";
+    expect(cloned.date.toISOString()).toBe("2026-04-01T06:00:00.000Z");
+    expect([...cloned.byKey.keys()][0]).toEqual({ id: "key-1" });
+    expect(clonedValue!.amount.toString()).toBe("10.00");
+    expect([...cloned.tags][0]).toEqual({ code: "CGST" });
+  });
 });

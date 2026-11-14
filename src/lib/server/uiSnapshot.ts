@@ -8,13 +8,71 @@ const iso = (value: string | undefined): string => value?.slice(0, 10) ?? "";
 export function buildUiSnapshot(workspace: Workspace, business: BusinessView): PersistedPayload {
   const state = workspace.store.snapshot();
   const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
   const fyStart = business.financialYearStartMonth ?? 4;
   const fyYear = today.getUTCFullYear() - (today.getUTCMonth() + 1 < fyStart ? 1 : 0);
   const partyById = new Map(state.parties.map((p) => [p.id, p]));
-  const taxRateFor = (categoryId: string): number => {
-    const rule = state.taxRules.filter((entry) => entry.taxCategoryId === categoryId && entry.supplyType === "INTRASTATE" && entry.effectiveFrom <= new Date().toISOString().slice(0, 10) && (!entry.effectiveTo || entry.effectiveTo >= new Date().toISOString().slice(0, 10))).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
-    return rule ? rule.components.reduce((sum, component) => sum + Number(component.rate.toString()) * 100, 0) : 0;
-  };
+
+  // 1. Pre-index active intrastate tax rules per category (preserving effective dates and stable tie)
+  const activeTaxRateByCategory = new Map<string, number>();
+  const bestTaxRuleByCategory = new Map<string, { effectiveFrom: string; components: typeof state.taxRules[0]["components"] }>();
+  for (const entry of state.taxRules) {
+    if (entry.supplyType !== "INTRASTATE") continue;
+    if (entry.effectiveFrom > todayIso) continue;
+    if (entry.effectiveTo && entry.effectiveTo < todayIso) continue;
+
+    const current = bestTaxRuleByCategory.get(entry.taxCategoryId);
+    if (!current) {
+      bestTaxRuleByCategory.set(entry.taxCategoryId, {
+        effectiveFrom: entry.effectiveFrom,
+        components: entry.components,
+      });
+    } else if (entry.effectiveFrom.localeCompare(current.effectiveFrom) > 0) {
+      // Strictly greater: updates only on later date. On equal date (tie), earlier array entry is preserved.
+      bestTaxRuleByCategory.set(entry.taxCategoryId, {
+        effectiveFrom: entry.effectiveFrom,
+        components: entry.components,
+      });
+    }
+  }
+  for (const [catId, rule] of bestTaxRuleByCategory) {
+    const rate = rule.components.reduce((sum, component) => sum + Number(component.rate.toString()) * 100, 0);
+    activeTaxRateByCategory.set(catId, rate);
+  }
+  const taxRateFor = (categoryId: string): number => activeTaxRateByCategory.get(categoryId) ?? 0;
+
+  // 2. Pre-index last POSTED sale line and last purchase line by array/line order
+  const lastSaleLineByItem = new Map<string, (typeof state.invoices)[0]["lines"][0]>();
+  for (const invoice of state.invoices) {
+    if (invoice.status !== "POSTED") continue;
+    for (const line of invoice.lines) {
+      if (line.itemId) lastSaleLineByItem.set(line.itemId, line);
+    }
+  }
+
+  const lastPurchaseLineByItem = new Map<string, (typeof state.bills)[0]["lines"][0]>();
+  for (const bill of state.bills) {
+    for (const line of bill.lines) {
+      if (line.itemId) lastPurchaseLineByItem.set(line.itemId, line);
+    }
+  }
+
+  // 3. Pre-index opening movements by item
+  const openingByItem = new Map<string, { qty: number; value: number }>();
+  for (const move of state.movements) {
+    if (move.source.kind === "OPENING_STOCK") {
+      const cur = openingByItem.get(move.itemId);
+      const qty = Number(move.quantity.toString());
+      const val = paise(move.value);
+      if (!cur) {
+        openingByItem.set(move.itemId, { qty, value: val });
+      } else {
+        cur.qty += qty;
+        cur.value += val;
+      }
+    }
+  }
+
   const movementBalances = new Map<string, { qty: number; value: number }>();
   // Return movements carry the return/credit-note id as their source. The UI's
   // reference column resolves bill/invoice ids, so map back to the originating
@@ -57,13 +115,31 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     return { id: m.id, itemId: m.itemId, date: iso(m.businessDate), type, qty, rate: qty ? Math.abs(value / qty) : 0,
       value, refType, refId, runningQty: next.qty, runningValue: next.value };
   });
+
+  // 4 & 5. Pre-index allocations (by receipt, invoice, and active invoice IDs per receipt)
   const allocationsByReceipt = new Map<string, bigint>();
   const allocationsByInvoice = new Map<string, bigint>();
+  const invoiceIdsByReceipt = new Map<string, string[]>();
   for (const allocation of state.allocations) {
     if (allocation.reversedByAllocationId) continue;
     allocationsByReceipt.set(allocation.receiptId, (allocationsByReceipt.get(allocation.receiptId) ?? BigInt(0)) + allocation.amount.paise);
-    if (allocation.targetType === "INVOICE" && allocation.targetId) allocationsByInvoice.set(allocation.targetId, (allocationsByInvoice.get(allocation.targetId) ?? BigInt(0)) + allocation.amount.paise);
+    if (allocation.targetType === "INVOICE" && allocation.targetId) {
+      allocationsByInvoice.set(allocation.targetId, (allocationsByInvoice.get(allocation.targetId) ?? BigInt(0)) + allocation.amount.paise);
+      const list = invoiceIdsByReceipt.get(allocation.receiptId);
+      if (!list) {
+        invoiceIdsByReceipt.set(allocation.receiptId, [allocation.targetId]);
+      } else {
+        list.push(allocation.targetId);
+      }
+    }
   }
+
+  // 4. Pre-index bill payment sums
+  const paymentsByBill = new Map<string, bigint>();
+  for (const p of state.billPayments) {
+    paymentsByBill.set(p.billId, (paymentsByBill.get(p.billId) ?? BigInt(0)) + p.amount.paise);
+  }
+
   const returnsByBill = new Map<string, number>();
   for (const r of state.purchaseReturns) returnsByBill.set(r.billId, (returnsByBill.get(r.billId) ?? 0) + paise(r.total));
   const creditsByInvoice = new Map<string, number>();
@@ -81,14 +157,14 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     accounts: state.accounts.map((a) => ({ code: a.code, name: a.name, type: a.type.toLowerCase() as "asset" | "liability" | "equity" | "income" | "expense", isControl: Boolean(a.control), openingBalance: 0 })),
     parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, phone: p.phone, email: p.email, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: p.creditDays, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
     items: state.items.map((i) => {
-      const saleLine = state.invoices.filter((invoice) => invoice.status === "POSTED").flatMap((invoice) => invoice.lines).reverse().find((line) => line.itemId === i.id);
-      const purchaseLine = state.bills.flatMap((bill) => bill.lines).reverse().find((line) => line.itemId === i.id);
-      const opening = state.movements.filter((move) => move.itemId === i.id && move.source.kind === "OPENING_STOCK");
+      const saleLine = lastSaleLineByItem.get(i.id);
+      const purchaseLine = lastPurchaseLineByItem.get(i.id);
+      const opening = openingByItem.get(i.id);
       return { id: i.id, sku: i.sku, name: i.name, hsn: i.hsn, unit: i.baseUnit, taxRate: taxRateFor(i.taxCategoryId),
         salePrice: saleLine ? Number(saleLine.unitPrice.toPaise().unscaled) : 0,
         purchasePrice: purchaseLine ? Number(purchaseLine.unitPrice.toPaise().unscaled) : 0,
-        openingQty: opening.reduce((sum, move) => sum + Number(move.quantity.toString()), 0),
-        openingValue: opening.reduce((sum, move) => sum + paise(move.value), 0), reorderLevel: i.reorderLevel };
+        openingQty: opening ? opening.qty : 0,
+        openingValue: opening ? opening.value : 0, reorderLevel: i.reorderLevel };
     }),
     locations: state.locations.map((location) => ({
       id: location.id,
@@ -131,11 +207,11 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
       sgst: b.lines.reduce((sum, l) => sum + paise(l.taxLines.find((t) => t.component === "SGST")?.amount), 0),
       igst: b.lines.reduce((sum, l) => sum + paise(l.taxLines.find((t) => t.component === "IGST")?.amount), 0),
       total: paise(b.totals.total),
-      allocated: Number(state.billPayments.filter((p) => p.billId === b.id).reduce((sum, p) => sum + p.amount.paise, BigInt(0))),
+      allocated: Number(paymentsByBill.get(b.id) ?? BigInt(0)),
       returned: returnsByBill.get(b.id) ?? 0,
       createdAt: b.createdAt,
     })),
-    receipts: state.receipts.map((r) => ({ id: r.id, number: r.id.slice(0, 8), partyId: r.partyId ?? "", invoiceIds: state.allocations.filter((a) => a.receiptId === r.id && a.targetType === "INVOICE" && !a.reversedByAllocationId).map((a) => a.targetId!).filter(Boolean), date: iso(r.businessDate), amount: paise(r.amount), method: r.method === "UPI" ? "upi" as const : r.method === "CASH" ? "cash" as const : "bank" as const, providerRef: r.providerPaymentId, status: r.status === "CONFIRMED" ? "verified" as const : r.status === "PENDING" ? "pending" as const : "failed" as const, allocated: Number(allocationsByReceipt.get(r.id) ?? BigInt(0)), createdAt: r.receivedAt })),
+    receipts: state.receipts.map((r) => ({ id: r.id, number: r.id.slice(0, 8), partyId: r.partyId ?? "", invoiceIds: invoiceIdsByReceipt.get(r.id) ?? [], date: iso(r.businessDate), amount: paise(r.amount), method: r.method === "UPI" ? "upi" as const : r.method === "CASH" ? "cash" as const : "bank" as const, providerRef: r.providerPaymentId, status: r.status === "CONFIRMED" ? "verified" as const : r.status === "PENDING" ? "pending" as const : "failed" as const, allocated: Number(allocationsByReceipt.get(r.id) ?? BigInt(0)), createdAt: r.receivedAt })),
     payments: state.billPayments.map((p) => ({ id: p.id, number: p.id.slice(0, 8), partyId: p.supplierPartyId, billIds: [p.billId], date: iso(p.businessDate), amount: paise(p.amount), method: p.method === "UPI" ? "upi" as const : p.method === "CASH" ? "cash" as const : "rtgs" as const, status: "verified" as const, allocated: paise(p.amount), createdAt: p.createdAt })),
     journals: state.journals.map((j) => ({ id: j.id, number: j.id.slice(0, 8), date: iso(j.effectiveDate), source: `${j.source.kind}.${j.source.action}`, refId: j.source.id, description: j.description, lines: j.lines.map((l) => ({ accountCode: l.account, debit: paise(l.debit), credit: paise(l.credit), partyId: l.partyId })), reversalOf: j.reversalOf, postedAt: j.createdAt })),
     purchaseReturns,
