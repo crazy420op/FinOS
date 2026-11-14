@@ -1,0 +1,44 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "party_balance_implementation_boundary",
+        "choice": "indexed_selector",
+        "probabilities": [
+          {
+            "value": "indexed_selector",
+            "probability": 0.9990858325066794
+          },
+          {
+            "value": "inline_memo",
+            "probability": 0.00041680095517301815
+          },
+          {
+            "value": "state_weakmap",
+            "probability": 0.00030486888765137577
+          },
+          {
+            "value": "keep_linear",
+            "probability": 0.0001924976504962824
+          }
+        ],
+        "confidence": 0.9990858325066794
+      }
+    ],
+    "tokens": {
+      "input": 1201,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 1201,
+          "output_tokens": 0
+        },
+        "responseId": "decision-2eU3cCHw3rKfypUrfzcZ6klO54BoO5wbicL7RoC2"
+      }
+    }
+  }
+}

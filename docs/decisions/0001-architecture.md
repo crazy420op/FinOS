@@ -60,3 +60,26 @@ excess). Owner is never guessed.
 
 **Consequences.** Ambiguous receipts stay visible in the unallocated balance and
 in the reconciliation exception report.
+
+## ADR-0005: Shallow transaction generations for MemoryStore
+
+**Status:** accepted (prototype)
+
+**Context.** `MemoryStore.begin()` deep-cloned every nested record to stage a
+transaction. A realistic synthetic state of about 71,000 records took about
+280 ms per begin/commit. Store accessors and writers also retained mutable
+object aliases, which prevented safe structural sharing.
+
+**Decision.** Clone records at hydrate and write boundaries, clone records at
+read and changelog-drain boundaries, and treat store-owned records as immutable.
+`begin()` copies each collection shell plus the mutable outbox sequence and
+opening-balance set; transaction writes continue to append or replace records in
+the staged collection. `snapshot()` remains a fully detached deep clone.
+Deep cloning preserves Money and Decimal across bundles and recursively
+detaches Date, Map and Set content.
+
+**Consequences.** Transaction begin/commit no longer recursively copies every
+record. Snapshot and hydrate remain proportional to the data size because they
+must return or accept detached full states. The correctness contract is
+protected by domain tests and the opt-in synthetic benchmark in
+`packages/domain/bench/`.

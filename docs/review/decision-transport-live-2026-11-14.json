@@ -1,0 +1,36 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "decision_transport_smoke",
+        "choice": "blue",
+        "probabilities": [
+          {
+            "value": "blue",
+            "probability": 0.9999578957700711
+          },
+          {
+            "value": "green",
+            "probability": 4.2104229928930186e-05
+          }
+        ],
+        "confidence": 0.9999578957700711
+      }
+    ],
+    "tokens": {
+      "input": 163,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 163,
+          "output_tokens": 0
+        },
+        "responseId": "decision-dru6Z2msn1SmvtzUGElSCwMvsfebPQiJUvjC1Yly"
+      }
+    }
+  }
+}

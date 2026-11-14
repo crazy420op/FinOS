@@ -1,0 +1,36 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "uisnapshot_opening_arithmetic",
+        "choice": "maintain_baseline_number",
+        "probabilities": [
+          {
+            "value": "maintain_baseline_number",
+            "probability": 0.9851886892205861
+          },
+          {
+            "value": "convert_to_bigint",
+            "probability": 0.014811310779413963
+          }
+        ],
+        "confidence": 0.9851886892205861
+      }
+    ],
+    "tokens": {
+      "input": 225,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 225,
+          "output_tokens": 0
+        },
+        "responseId": "decision-r3tYNMjzfr67GEe55ZIkOsyNfzXrdRlbIBmaOICO"
+      }
+    }
+  }
+}
