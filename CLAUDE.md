@@ -16,7 +16,7 @@ Read AGENTS.md for the full provider-neutral agent guide, including the installe
 
 ## Decisions that must survive sessions
 
-- Build on the original compact, fully labeled FinOS interface. The Bahi/dock/paper redesign was rejected; old design artifacts are historical. See REDESIGN-RESET.md and PALETTE-DECISION.md when changing presentation.
+- Build on the original compact, fully labeled FinOS interface. The Bahi/dock/paper redesign was rejected; old design artifacts are historical. See docs/history/REDESIGN-RESET.md and docs/history/PALETTE-DECISION.md when changing presentation.
 - Preserve existing uncommitted work. Commit, push, deploy, and real financial mutations require authorization from the current user request/session.
 - JEV's supplied local engine is a deterministic mock. Its scores are not evidence of model capability, visual quality, or safety.
 - Prefer bounded independent review tasks, with one writer per file. Delegate model selection follows the user's provider preferences; do not substitute providers silently.
