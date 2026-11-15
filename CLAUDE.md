@@ -1,6 +1,6 @@
 # FinOS working agreement
 
-Read AGENTS.md for the installed Next.js documentation requirement. Work from this package directory, not its parent workspace.
+Read AGENTS.md for the full provider-neutral agent guide, including the installed Next.js documentation requirement. Work from this package directory, not its parent workspace.
 
 ## Commands
 
@@ -23,4 +23,4 @@ Read AGENTS.md for the installed Next.js documentation requirement. Work from th
 - Reproduce bugs before fixing them. Report exact checks and limits, not unverified claims of completion. A reviewer score is an opinion, never a substitute for tests.
 - Keep task handoffs short: accepted scope, changed files, check outcomes, remaining work. Load only the relevant source and current decision records.
 
-For repeatable verification and handoff steps, use `.claude/skills/finos-verify/SKILL.md`. Setup details and hook limitations: `docs/agent-workflow.md`.
+For repeatable verification and handoff steps, use `docs/agent-workflow.md` and the portable `npm run verify` command. This checkout does not include the historical `.claude/skills/finos-verify/SKILL.md` package.
