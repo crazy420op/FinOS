@@ -267,6 +267,11 @@ done, walk this list and say which entries applied.
 
 ## Dev servers and local setup
 
+Copy `.env.example` to `.env` and set `DATABASE_URL`. Set
+`FINOS_OWNER_EMAIL` / `FINOS_OWNER_PASSWORD` before `auth:seed` outside a local
+demo. Optional `COPILOT_*` values enable remote intent routing; without them
+the copilot stays entirely local.
+
 Install and run from this package root:
 
 ```sh
@@ -276,11 +281,6 @@ npm run db:seed        # disposable database only
 npm run auth:seed
 npm run dev            # builds workspace packages, then Next.js on :3000
 ```
-
-Copy `.env.example` to `.env` and set `DATABASE_URL`. Set
-`FINOS_OWNER_EMAIL` / `FINOS_OWNER_PASSWORD` before `auth:seed` outside a local
-demo. Optional `COPILOT_*` values enable remote intent routing; without them
-the copilot stays entirely local.
 
 - Port 3000 is the app. `db:smoke` targets `http://localhost:3011` by default;
   set `FINOS_BASE_URL` if you run it elsewhere.
