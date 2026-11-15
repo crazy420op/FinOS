@@ -224,8 +224,8 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
                   {session?.user.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() ?? "U"}
                 </AvatarFallback>
               </Avatar>
-              <div className="hidden text-left sm:block">
-                <p className="text-xs font-semibold leading-tight text-foreground">{session?.user.name ?? "Account"}</p>
+              <div className="hidden min-w-0 text-left sm:block">
+                <p className="max-w-40 truncate text-xs font-semibold leading-tight text-foreground">{session?.user.name ?? "Account"}</p>
                 <p className="text-[10px] text-muted-foreground leading-tight font-medium">{session?.role ?? "Member"}</p>
               </div>
             </button>

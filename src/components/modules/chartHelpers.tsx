@@ -28,7 +28,11 @@ function chartNumber(value: unknown): number | null {
 export function formatChartAxisINR(value: number | string): string {
   const num = chartNumber(value);
   if (num === null) return "₹0";
-  return formatINRShort(Math.round(num * 100));
+  // Axis ticks may be smaller than one paise; retain useful precision.
+  if (num !== 0 && Math.abs(num) < 1) {
+    return `${num < 0 ? "-" : ""}₹${Math.abs(num).toLocaleString("en-IN", { maximumSignificantDigits: 3 })}`;
+  }
+  return formatINRShort(num * 100);
 }
 
 /** Full tooltip/table values. Chart data is in rupees, including paise; formatINR takes paise. */

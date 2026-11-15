@@ -5,7 +5,7 @@ import { BUSINESS, SEED } from "../src/lib/seed";
 // deterministic API boundaries (isolated fixtures, no financial writes) and
 // fail on a server/client mismatch instead of merely letting React recover by
 // re-rendering the tree.
-const HYDRATION_SIGNAL = /hydrat|did not match|server rendered|script tag while rendering|text content does not match/i;
+const HYDRATION_SIGNAL = /hydrat|did not match|server rendered|script tag while rendering|text content does not match|minified react error #418/i;
 
 function collectProblems(page: Page): string[] {
   const problems: string[] = [];
