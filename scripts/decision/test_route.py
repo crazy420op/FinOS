@@ -1,4 +1,11 @@
+from pathlib import Path
+import sys
 import unittest
+
+_decision_dir = str(Path(__file__).resolve().parent)
+if _decision_dir not in sys.path:
+    sys.path.insert(0, _decision_dir)
+
 from route import LocalRouter, adjudicate, exclusion_reason, screen_candidates, validate
 
 

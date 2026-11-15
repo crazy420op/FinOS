@@ -1,0 +1,40 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "memorystore_transaction_copy_design",
+        "choice": "shallow_generation_copy",
+        "probabilities": [
+          {
+            "value": "shallow_generation_copy",
+            "probability": 0.6705658901628199
+          },
+          {
+            "value": "retain_deep_clone",
+            "probability": 0.3260415983710793
+          },
+          {
+            "value": "persistent_map_rewrite",
+            "probability": 0.003392511466100721
+          }
+        ],
+        "confidence": 0.6705658901628199
+      }
+    ],
+    "tokens": {
+      "input": 454,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 454,
+          "output_tokens": 0
+        },
+        "responseId": "decision-GI9KqCRXvxXZfbH1zupEGmTfxWI0nDxuo9K48J7W"
+      }
+    }
+  }
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useStore, partyReceivable, partyPayable } from "@/lib/store";
+import { useMemo, useState } from "react";
+import { useStore } from "@/lib/store";
+import { buildPartyBalanceIndex, type PartyBalanceIndex } from "@/lib/partyBalances";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, daysBetween, addDays } from "@/lib/money";
@@ -30,6 +31,17 @@ export function Parties() {
     state.copilotFilter?.kind === "parties" && state.copilotFilter.partyType === "customer";
   const activeTab = aiCustomerFilter ? "customers" : tab;
 
+  const balances = useMemo(
+    () =>
+      buildPartyBalanceIndex({
+        parties: state.parties,
+        invoices: state.invoices,
+        bills: state.bills,
+        receipts: state.receipts,
+      }),
+    [state.parties, state.invoices, state.bills, state.receipts],
+  );
+
   // Selecting a tab by hand replaces the assistant filter instead of leaving
   // a hidden party-type filter active behind the visible tab.
   function handleTabChange(value: string) {
@@ -40,8 +52,8 @@ export function Parties() {
   const customers = state.parties.filter((p) => p.type === "customer" || p.type === "both");
   const suppliers = state.parties.filter((p) => p.type === "supplier" || p.type === "both");
 
-  const totalReceivable = state.parties.reduce((s, p) => s + Math.max(0, partyReceivable(p.id, state)), 0);
-  const totalPayable = state.parties.reduce((s, p) => s + Math.max(0, partyPayable(p.id, state)), 0);
+  const totalReceivable = balances.totalReceivable;
+  const totalPayable = balances.totalPayable;
 
   return (
     <div className="space-y-4">
@@ -149,8 +161,9 @@ export function Parties() {
                         );
                       })
                       .map((p) => {
-                        const rec = Math.max(0, partyReceivable(p.id, state));
-                        const pay = Math.max(0, partyPayable(p.id, state));
+                        const balance = balances.byPartyId.get(p.id);
+                        const rec = Math.max(0, balance?.receivable ?? 0);
+                        const pay = Math.max(0, balance?.payable ?? 0);
                         return (
                           <TableRow
                             key={p.id}
@@ -184,23 +197,26 @@ export function Parties() {
         ))}
       </Tabs>
 
-      {view && <PartyDetailDrawer partyId={view} onClose={() => setView(null)} />}
+      {view && <PartyDetailDrawer partyId={view} balances={balances} onClose={() => setView(null)} />}
     </div>
   );
 }
 
 function PartyDetailDrawer({
   partyId,
+  balances,
   onClose,
 }: {
   partyId: string;
+  balances: PartyBalanceIndex;
   onClose: () => void;
 }) {
   const state = useStore();
   const party = state.parties.find((p) => p.id === partyId);
   if (!party) return null;
-  const rec = Math.max(0, partyReceivable(party.id, state));
-  const pay = Math.max(0, partyPayable(party.id, state));
+  const balance = balances.byPartyId.get(party.id);
+  const rec = Math.max(0, balance?.receivable ?? 0);
+  const pay = Math.max(0, balance?.payable ?? 0);
   const invoices = state.invoices.filter((i) => i.partyId === party.id);
   const bills = state.bills.filter((b) => b.partyId === party.id);
   const receipts = state.receipts.filter((r) => r.partyId === party.id);

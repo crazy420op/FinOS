@@ -1,0 +1,44 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "decision_transport_design",
+        "choice": "loopback_http_basic",
+        "probabilities": [
+          {
+            "value": "loopback_http_basic",
+            "probability": 0.9975192394118025
+          },
+          {
+            "value": "sdk_stdin_helper",
+            "probability": 0.00022014710443242518
+          },
+          {
+            "value": "keep_cli_data_flag",
+            "probability": 0.00010438419256282687
+          },
+          {
+            "value": "defer_transport",
+            "probability": 0.0021562292912022485
+          }
+        ],
+        "confidence": 0.9975192394118025
+      }
+    ],
+    "tokens": {
+      "input": 670,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 670,
+          "output_tokens": 0
+        },
+        "responseId": "decision-kfYXH5luhInxV8YbWvye8U8oCWKwOKoE0cspZj1c"
+      }
+    }
+  }
+}

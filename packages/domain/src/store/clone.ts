@@ -2,55 +2,83 @@ import { Decimal } from "../money/decimal.js";
 import { Money } from "../money/money.js";
 
 /**
- * Deep clone that preserves Money/Decimal/Date instances. Used by the
- * in-memory store to snapshot transaction state for rollback. Only handles
- * JSON-ish data plus those three classes.
+ * Deep clone that preserves Money/Decimal/Date instances, and Map/Set
+ * containers. Used by the in-memory store to detach snapshots and transaction
+ * state from every retained input and output alias.
+ *
+ * Money/Decimal shape checks remain as a fallback for values created by
+ * another bundle copy of the classes: Next.js can evaluate this module in
+ * more than one server bundle, and `instanceof` alone would silently strip
+ * their prototypes and later arithmetic would fail.
  */
 export function deepClone<T>(value: T): T {
-  if (value === null || value === undefined) return value;
-  if (typeof value === "bigint") return value;
-  if (typeof value !== "object") return value;
+  return cloneValue(value) as T;
+}
 
-  if (isMoneyLike(value)) return Money.fromPaise(value.paise) as unknown as T;
-  if (isDecimalLike(value)) {
-    return Decimal.of(value.unscaled, value.scale) as unknown as T;
-  }
-  if (value instanceof Date) return new Date(value.getTime()) as unknown as T;
+function cloneValue(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(cloneValue);
 
-  if (Array.isArray(value)) {
-    return value.map((item) => deepClone(item)) as unknown as T;
+  const constructor = (value as { constructor?: unknown }).constructor;
+
+  if (constructor === Money) {
+    return Money.fromPaise((value as Money).paise);
+  }
+  if (constructor === Decimal) {
+    const decimal = value as Decimal;
+    return Decimal.of(decimal.unscaled, decimal.scale);
+  }
+  if (constructor === Date) {
+    return new Date((value as Date).getTime());
+  }
+  if (constructor === Map) {
+    return cloneMap(value as Map<unknown, unknown>);
+  }
+  if (constructor === Set) {
+    return cloneSet(value as Set<unknown>);
   }
 
-  if (value instanceof Map) {
-    const out = new Map<string, unknown>();
-    for (const [k, v] of value.entries()) out.set(k, deepClone(v));
-    return out as unknown as T;
-  }
+  const structural = cloneStructuralValue(value);
+  if (structural !== undefined) return structural;
 
-  if (value instanceof Set) {
-    const out = new Set<unknown>();
-    for (const v of value.values()) out.add(deepClone(v));
-    return out as unknown as T;
-  }
-
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) {
-    out[key] = deepClone((value as Record<string, unknown>)[key]);
-  }
-  return out as T;
+  return clonePlain(value);
 }
 
 /**
- * Structural checks, not `instanceof`: Next.js can evaluate this module in more
- * than one server bundle, so a Money created by one route may reach a store
- * running a different copy of the class. `instanceof` would then silently strip
- * its prototype and later arithmetic would fail.
+ * Cross-bundle fallback. A foreign Money/Decimal is still a plain object in
+ * shape terms, so it clones into the local class. Only the two exact shapes
+ * are recognised; ordinary one- or two-field records fall through untouched.
  */
-function isMoneyLike(value: object): value is Money {
-  return "paise" in value && typeof (value as { paise?: unknown }).paise === "bigint";
+function cloneStructuralValue(value: object): object | undefined {
+  const paise = (value as { paise?: unknown }).paise;
+  if (typeof paise === "bigint") return Money.fromPaise(paise);
+
+  const candidate = value as { unscaled?: unknown; scale?: unknown };
+  if (typeof candidate.unscaled === "bigint" && typeof candidate.scale === "number") {
+    return Decimal.of(candidate.unscaled, candidate.scale);
+  }
+
+  return undefined;
 }
 
-function isDecimalLike(value: object): value is Decimal {
-  const candidate = value as { unscaled?: unknown; scale?: unknown };
-  return typeof candidate.unscaled === "bigint" && typeof candidate.scale === "number";
+function clonePlain(value: object): object {
+  const out: Record<string, unknown> = {};
+  const keys = Object.keys(value);
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
+    out[key] = cloneValue((value as Record<string, unknown>)[key]);
+  }
+  return out;
+}
+
+function cloneMap(value: Map<unknown, unknown>): Map<unknown, unknown> {
+  const out = new Map<unknown, unknown>();
+  for (const [key, item] of value) out.set(cloneValue(key), cloneValue(item));
+  return out;
+}
+
+function cloneSet(value: Set<unknown>): Set<unknown> {
+  const out = new Set<unknown>();
+  for (const item of value) out.add(cloneValue(item));
+  return out;
 }
