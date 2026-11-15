@@ -21,7 +21,16 @@ Indexed to [safe-ai-assistance-plan.md](safe-ai-assistance-plan.md). This checkl
 - [ ] **Task 2: Prominence budget and copy deck** (`docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`)
   - Acceptance: 360 px; WCAG 2.2 AA; English and Hindi; every state; CA approval block.
   - Verify: copy lint; axe on static fixtures; founder review.
-- [ ] **Checkpoint 0:** boundary approved; copy approved; no ambiguity about what ships.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4550f0785c059af1c229af9841fcef50e9b6e2b510227322091782be42f3d1fb -->
+
+- [ ] **Task 2a: Release controls and rollback** (before any release, including cohort 0)
+  - Acceptance: server-enforced business and deployment switches for briefing, evidence cards and review; either scope disables within 5 minutes without migration; core screens remain usable; incident owner and runbook named.
+  - Verify: flag matrix, business isolation and timed rollback drill; extend controls and repeat the drill before releasing later capabilities.
+- [ ] **Checkpoint 0:** boundary approved; copy approved; Task 2a controls and drill complete; no ambiguity about what ships.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Phase 1 - Deterministic prominence
 
@@ -50,12 +59,18 @@ Indexed to [safe-ai-assistance-plan.md](safe-ai-assistance-plan.md). This checkl
 
 - [ ] **Task 8: Consent, settings and endpoint gate** (`src/app/api/v1/settings/ai/route.ts`)
   - Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; endpoint returns 403 or 404 when off; consent changes audited; app fully usable locally.
-  - Verify: four-role authorization tests; consent toggle; outbound capture before and after withdrawal; bundle scan; endpoint gate; audit assertion.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2b3fb0d8781e71b45b35af04dd3e375c803e1060258e6a15dad1bce0649ee572 -->
+
+  - Verify: four-role authorization tests; consent toggle; outbound capture before and after withdrawal asserts no customer names or spaced phone numbers in provider requests and zero calls after withdrawal; bundle scan; endpoint gate; audit assertion. Before enabling, handle names and spaced phones via allowlisted structured intent fields; exclude raw questions and customer text, keeping uncertain input local.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - [ ] **Task 9: Bounded narrative adapter** (`src/lib/server/copilot/narrative.ts`)
-  - Acceptance: no amounts, names, IDs, notes or rows to the model; schema validated; banned-verb and digit checks; 2.5 s timeout; no retry on timeout; invalid output falls back to the template; no model value reaches a form field; model and version pinned.
-  - Verify: captured payload; injection corpus; malformed JSON; unknown fields; hallucinated digit; banned verb; timeout, outage and 500; cost cap; narration-off equals template.
+  - Acceptance: no amounts, names, IDs, notes or rows to the model; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:d79c01933aa35f0fc3ce9d99c91adb86d47744efb94e5d076e19a1ffb4ae3e92 -->schema permits only CA-approved wording variant keys whose state, polarity and fact-key predicates match server facts; no free-form prose; deterministic template is source of truth and fallback; banned-verb and digit checks;<!-- /coderabbit-ai-generated:v1 --> 2.5 s timeout; no retry on timeout; invalid output falls back to the template; no model value reaches a form field; model and version pinned.
+  - Verify: captured payload; injection corpus; malformed JSON; unknown fields; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:e7eddcd3a7d10742c9522a637b34292b22963dc45bf6b56efb2ed493eda4f9a3 -->hallucinated digit; banned verb; zero-overdue variant for an overdue signal, mismatched fact keys, contradictory polarity and arbitrary prose rejected; timeout,<!-- /coderabbit-ai-generated:v1 --> outage and 500; cost cap; narration-off equals template.
 - [ ] **Task 10: Eval corpus, telemetry and kill switch** (`src/lib/ai/eval/*`, `docs/runbooks/ai-incident.md`)
-  - Acceptance: 25-case corpus; aggregate counters only; no prompts, PII, IDs, amounts or names; kill switch under 5 minutes with no migration.
+  - Acceptance: 25-case corpus; aggregate counters only; no prompts, PII, IDs, amounts or names; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:99f9aa28c7191e11e862d4ab803b8f9a5a9ae4e4a1dc0e0da1f10c943012b562 -->extend Task 2a controls to narration before release; kill switch under 5 minutes with no migration.<!-- /coderabbit-ai-generated:v1 -->
   - Verify: eval run; telemetry and payload schema inspection; kill-switch drill; runbook rehearsal.
 - [ ] **Checkpoint 2:** local-only suite passes with `COPILOT_*` absent; injection and mutation prompts make zero provider requests; outage, malformed output and denial produce a safe local or blocked response; CA signs the wording.
 
