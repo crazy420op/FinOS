@@ -36,6 +36,13 @@ import {
 import type { ModuleKey } from "@/lib/types";
 import { capture } from "@/lib/client/capture";
 import { Button } from "@/components/ui/button";
+import {
+  chartTooltipContentStyle,
+  formatChartAxisINR,
+  formatChartCurrency,
+  renderMutedLegend,
+  AccessibleChartTable,
+} from "./chartHelpers";
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
@@ -83,8 +90,8 @@ export function Dashboard() {
       .reduce((s, r) => s + r.amount, 0);
     return {
       date: day.toString(),
-      sales: Math.round(daySales / 100),
-      receipts: Math.round(dayReceipts / 100),
+      sales: (daySales / 100),
+      receipts: (dayReceipts / 100),
     };
   });
 
@@ -97,15 +104,15 @@ export function Dashboard() {
   const topItems = Object.entries(itemSales)
     .map(([id, value]) => ({
       name: state.items.find((i) => i.id === id)?.name ?? id,
-      value: Math.round(value / 100),
+      value: (value / 100),
     }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 5);
 
   const taxData = [
-    { name: "Output CGST", value: Math.round(monthInvoices.reduce((s, i) => s + i.cgst, 0) / 100) },
-    { name: "Output SGST", value: Math.round(monthInvoices.reduce((s, i) => s + i.sgst, 0) / 100) },
-    { name: "Output IGST", value: Math.round(monthInvoices.reduce((s, i) => s + i.igst, 0) / 100) },
+    { name: "Output CGST", value: (monthInvoices.reduce((s, i) => s + i.cgst, 0) / 100) },
+    { name: "Output SGST", value: (monthInvoices.reduce((s, i) => s + i.sgst, 0) / 100) },
+    { name: "Output IGST", value: (monthInvoices.reduce((s, i) => s + i.igst, 0) / 100) },
   ].filter((d) => d.value > 0);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -126,11 +133,11 @@ export function Dashboard() {
     else agingBuckets["90+"] += due;
   }
   const agingData = [
-    { bucket: "Current", value: Math.round(agingBuckets.current / 100), tone: CHART_COLORS[0] },
-    { bucket: "1-30", value: Math.round(agingBuckets["1-30"] / 100), tone: CHART_COLORS[1] },
-    { bucket: "31-60", value: Math.round(agingBuckets["31-60"] / 100), tone: "var(--chart-4)" },
-    { bucket: "61-90", value: Math.round(agingBuckets["61-90"] / 100), tone: "var(--warning)" },
-    { bucket: "90+", value: Math.round(agingBuckets["90+"] / 100), tone: "var(--destructive)" },
+    { bucket: "Current", value: (agingBuckets.current / 100), tone: CHART_COLORS[0] },
+    { bucket: "1-30", value: (agingBuckets["1-30"] / 100), tone: CHART_COLORS[1] },
+    { bucket: "31-60", value: (agingBuckets["31-60"] / 100), tone: "var(--chart-4)" },
+    { bucket: "61-90", value: (agingBuckets["61-90"] / 100), tone: "var(--warning)" },
+    { bucket: "90+", value: (agingBuckets["90+"] / 100), tone: "var(--destructive)" },
   ];
 
   const recentJournals = [...journals]
@@ -240,93 +247,183 @@ export function Dashboard() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
         <SectionCard
           title="Sales vs collections"
-          description={`Daily for ${periodLabel} (₹)`}
-          className="lg:col-span-2"
-          bodyClassName="p-2"
+          description={`Daily for ${periodLabel} (₹) · solid sales, dashed collections`}
+          className="min-w-0 lg:col-span-2"
+          bodyClassName="min-w-0 p-2"
         >
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={trend} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-              <defs>
-                <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient id="rctGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip
-                contentStyle={{
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
+          {trend.every((d) => d.sales === 0 && d.receipts === 0) ? (
+            <div className="flex h-[260px] items-center justify-center">
+              <EmptyState
+                icon={TrendingUp}
+                title="No activity this period"
+                description={`No sales or collections recorded for ${periodLabel}.`}
               />
-              <Area
-                type="monotone"
-                dataKey="sales"
-                name="Sales"
-                stroke="var(--chart-1)"
-                fill="url(#salesGrad)"
-                strokeWidth={2}
+            </div>
+          ) : (
+            <div className="w-full min-w-0">
+              <div className="h-[260px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={trend} margin={{ top: 12, right: 12, left: 10, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="rctGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={8}
+                    tickMargin={4}
+                  />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    domain={[0, "auto"]}
+                    tickFormatter={formatChartAxisINR}
+                    width={64}
+                    tickMargin={6}
+                  />
+                  <Tooltip
+                    contentStyle={chartTooltipContentStyle}
+                    isAnimationActive={false}
+                    formatter={(val: unknown, name?: unknown) => [
+                      formatChartCurrency(val),
+                      String(name ?? ""),
+                    ]}
+                    labelFormatter={(day) => `Day ${day}, ${periodMonth}`}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: 12 }}
+                    formatter={renderMutedLegend}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="sales"
+                    name="Sales"
+                    stroke="var(--chart-1)"
+                    fill="url(#salesGrad)"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: "var(--chart-1)" }}
+                    activeDot={{ r: 5 }}
+                    isAnimationActive={false}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="receipts"
+                    name="Collections"
+                    stroke="var(--chart-2)"
+                    strokeDasharray="4 4"
+                    fill="url(#rctGrad)"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: "var(--chart-2)" }}
+                    activeDot={{ r: 5 }}
+                    isAnimationActive={false}
+                  />
+                </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <AccessibleChartTable
+                caption={`Daily sales and collections for ${periodLabel}`}
+                headers={["Day", "Sales", "Collections"]}
+                rows={trend.map((d) => [
+                  `Day ${d.date}`,
+                  formatChartCurrency(d.sales),
+                  formatChartCurrency(d.receipts),
+                ])}
               />
-              <Area
-                type="monotone"
-                dataKey="receipts"
-                name="Collections"
-                stroke="var(--chart-2)"
-                fill="url(#rctGrad)"
-                strokeWidth={2}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-            </AreaChart>
-          </ResponsiveContainer>
+            </div>
+          )}
         </SectionCard>
 
-        <SectionCard title="Tax composition" description="Output tax by component (₹)">
-          <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie
-                data={taxData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius={50}
-                outerRadius={85}
-                paddingAngle={2}
-              >
-                {taxData.map((_, i) => (
-                  <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
+        <SectionCard
+          title="Tax composition"
+          description="Output tax by component (₹)"
+          className="min-w-0"
+          bodyClassName="min-w-0"
+        >
+          {taxData.length === 0 ? (
+            <div className="flex h-[260px] items-center justify-center">
+              <EmptyState
+                icon={ReceiptText}
+                title="No output tax this period"
+                description={`No output tax recorded in ${periodLabel}.`}
               />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-            </PieChart>
-          </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="w-full min-w-0">
+              <div className="h-[210px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                  <Pie
+                    data={taxData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={45}
+                    outerRadius={75}
+                    paddingAngle={3}
+                    isAnimationActive={false}
+                  >
+                    {taxData.map((_, i) => (
+                      <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={chartTooltipContentStyle}
+                    isAnimationActive={false}
+                    formatter={(val: unknown, name?: unknown) => [
+                      formatChartCurrency(val),
+                      String(name ?? ""),
+                    ]}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: 12 }}
+                    formatter={renderMutedLegend}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-1 border-t border-border pt-2 text-center text-xs">
+                {taxData.map((item) => (
+                  <div key={item.name} className="truncate">
+                    <div className="font-mono font-medium text-foreground">
+                      {formatChartCurrency(item.value)}
+                    </div>
+                    <div className="truncate text-muted-foreground">{item.name.replace("Output ", "")}</div>
+                  </div>
+                ))}
+              </div>
+              <AccessibleChartTable
+                caption={`Tax composition for ${periodLabel}`}
+                headers={["Tax Component", "Amount"]}
+                rows={taxData.map((d) => [d.name, formatChartCurrency(d.value)])}
+              />
+            </div>
+          )}
         </SectionCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
         <SectionCard
           title="Receivables aging"
           description="Outstanding by bucket (₹)"
-          className="lg:col-span-2"
+          className="min-w-0 lg:col-span-2"
+          bodyClassName="min-w-0"
           right={
             <button
               onClick={() => setModule("reports")}
@@ -336,30 +433,66 @@ export function Dashboard() {
             </button>
           }
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={agingData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="bucket" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip
-                contentStyle={{
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Outstanding"]}
+          {agingData.every((d) => d.value === 0) ? (
+            <div className="flex h-[220px] items-center justify-center">
+              <EmptyState
+                icon={FileText}
+                title="No outstanding receivables"
+                description="All posted sales invoices are fully settled."
               />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                {agingData.map((d, i) => (
-                  <Cell key={i} fill={d.tone} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="w-full min-w-0">
+              <div className="h-[220px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={agingData} margin={{ top: 12, right: 12, left: 10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="bucket"
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={4}
+                  />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    domain={[0, "auto"]}
+                    tickFormatter={formatChartAxisINR}
+                    width={64}
+                    tickMargin={6}
+                  />
+                  <Tooltip
+                    contentStyle={chartTooltipContentStyle}
+                    isAnimationActive={false}
+                    formatter={(v: unknown) => [formatChartCurrency(v), "Outstanding"]}
+                  />
+                  <Bar dataKey="value" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                    {agingData.map((d, i) => (
+                      <Cell key={i} fill={d.tone} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+              </div>
+              <AccessibleChartTable
+                caption="Receivables aging by bucket"
+                headers={["Bucket", "Outstanding Amount"]}
+                rows={agingData.map((d) => [d.bucket, formatChartCurrency(d.value)])}
+              />
+            </div>
+          )}
         </SectionCard>
 
-        <SectionCard title="Top items by sales" description={`Taxable value, ${periodLabel}`}>
+        <SectionCard
+          title="Top items by sales"
+          description={`Taxable value, ${periodLabel}`}
+          className="min-w-0"
+          bodyClassName="min-w-0"
+        >
           <div className="space-y-3">
             {topItems.length === 0 ? (
               <EmptyState icon={Package} title="No sales yet" />
@@ -393,11 +526,11 @@ export function Dashboard() {
         </SectionCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
         <SectionCard
           title="Recent activity"
           description="Latest journal entries"
-          className="lg:col-span-2"
+          className="min-w-0 lg:col-span-2"
           right={
             <button
               onClick={() => setModule("accounting" as ModuleKey)}
@@ -406,9 +539,18 @@ export function Dashboard() {
               View ledger →
             </button>
           }
-          bodyClassName="p-0"
+          bodyClassName="min-w-0 p-0"
         >
-          <div className="divide-y divide-border">
+          {recentJournals.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={FileText}
+                title="No recent activity"
+                description={`No journals recorded for ${periodLabel}.`}
+              />
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
             {recentJournals.map((j) => {
               const dr = j.lines.reduce((s, l) => s + l.debit, 0);
               const isReceipt = j.source === "RECEIPT.record";
@@ -445,9 +587,15 @@ export function Dashboard() {
               );
             })}
           </div>
+          )}
         </SectionCard>
 
-        <SectionCard title="Action items" description="Things that need attention">
+        <SectionCard
+          title="Action items"
+          description="Things that need attention"
+          className="min-w-0"
+          bodyClassName="min-w-0"
+        >
           <div className="space-y-3">
             {overdueInvoices.length > 0 && (
               <ActionItem

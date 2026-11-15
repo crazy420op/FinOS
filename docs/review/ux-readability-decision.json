@@ -1,0 +1,40 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "ux_readability_strategy",
+        "choice": "restrained_hierarchy_contrast",
+        "probabilities": [
+          {
+            "value": "restrained_hierarchy_contrast",
+            "probability": 0.9996783045855909
+          },
+          {
+            "value": "unconstrained_redesign",
+            "probability": 0.00010664286003671779
+          },
+          {
+            "value": "minimal_tokens_only",
+            "probability": 0.0002150525543723734
+          }
+        ],
+        "confidence": 0.9996783045855909
+      }
+    ],
+    "tokens": {
+      "input": 548,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 548,
+          "output_tokens": 0
+        },
+        "responseId": "decision-9FEivfPMYYsjtyBqc7fjJJIMr4V8tDQGDPAmbxXs"
+      }
+    }
+  }
+}

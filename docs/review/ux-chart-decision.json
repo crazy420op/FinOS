@@ -1,0 +1,40 @@
+{
+  "data": {
+    "answers": [
+      {
+        "type": "choice",
+        "name": "chart_ux_enhancement_strategy",
+        "choice": "accessible_truthful_compact",
+        "probabilities": [
+          {
+            "value": "accessible_truthful_compact",
+            "probability": 0.9991204851240182
+          },
+          {
+            "value": "color_only_minimal",
+            "probability": 0.0006248912384912
+          },
+          {
+            "value": "external_heavy_dataviz",
+            "probability": 0.0002546236374906
+          }
+        ],
+        "confidence": 0.9991204851240182
+      }
+    ],
+    "tokens": {
+      "input": 742,
+      "output": 0
+    },
+    "native": {
+      "openai-compatible": {
+        "model": "d3",
+        "usage": {
+          "input_tokens": 742,
+          "output_tokens": 0
+        },
+        "responseId": "decision-ux-chart-enhancement-20261115"
+      }
+    }
+  }
+}
