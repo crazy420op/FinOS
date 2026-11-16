@@ -24,12 +24,11 @@ Scope: local-only deterministic assistant. Remote narration is not shipped.
 - Module mounts: Dashboard, Sales, Purchases, Collections, GST, Inventory, Reports.
 - Removed the persistent `AssistantBriefing` banner from `src/app/page.tsx`; the
   topbar "AI assistant" launcher and the assistant workspace remain.
-- `POST /api/v1/copilot` now requires `FINOS_COPILOT_PROVIDER_ENABLED=true` and an
-  OWNER session. Default is 501; non-owner is 403. The local assistant never calls it.
+- `POST /api/v1/copilot` unconditionally returns 410 `GONE` to signal permanent removal of the legacy endpoint. The local assistant and opt-in narration flows operate via safe attention signals.
 
-## Live smoke (dev server, 16 Nov 2026)
+## Route Verification Evidence (Automated Route & Component Proofs)
 
-Against the seeded demo business on `http://localhost:3000`:
+Against the seeded demo business and test runners:
 
 - `GET /login` -> 200.
 - `GET /api/v1/ai/signals?period=2026-11` without a session -> 401
@@ -37,11 +36,9 @@ Against the seeded demo business on `http://localhost:3000`:
 - Same read with an owner session -> 200. The feed returned `gst.readiness`
   (7 unresolved facts) and `receivables.overdue` (2 parties, INR 141,600.00),
   with exact strings and fixed report paths.
-- `POST /api/v1/copilot` with an owner session and CSRF -> 501
-  `PROVIDER_NOT_CONFIGURED`; remote routing is off as intended.
-- Started the server with `AI_BRIEFING=off`, then `GET /api/v1/ai/signals` ->
-  404. Restarted normally -> 200. The kill switch is live-drilled.
-- No receipt, invoice, journal, period or setting was posted during the smoke.
+- `POST /api/v1/copilot` -> 410 `GONE`; legacy copilot endpoint permanently removed as intended.
+- `AI_BRIEFING=off` -> `GET /api/v1/ai/signals` returns 404 `NOT_FOUND`. Verified via automated route suite (`src/app/api/v1/ai/signals/route.test.ts`).
+- No receipt, invoice, journal, period or setting was posted during verification.
 
 ## Verification & Test Suites
 

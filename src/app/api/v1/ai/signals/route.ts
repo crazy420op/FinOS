@@ -12,6 +12,12 @@ export const runtime = "nodejs";
 // Narration consent (P5) is separate and not required for local signals (P2/P3/P4).
 export async function GET(request: Request) {
   try {
+    // Kill switch: AI_BRIEFING=off disables the entire briefing feed
+    const aiBriefingMode = (process.env.AI_BRIEFING ?? "local").trim();
+    if (aiBriefingMode === "off") {
+      return apiError(404, "NOT_FOUND", "AI briefing is disabled");
+    }
+
     const auth = await requireAuth(request, "reports.view");
     const businessId = auth.businessId;
 

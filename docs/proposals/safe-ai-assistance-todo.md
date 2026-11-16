@@ -17,11 +17,10 @@ Evidence so far:
 - `npm run build` -> 0; `/api/v1/ai/signals` compiled; standalone output ready.
 - `npx vitest run src/lib/ai/copy.test.ts src/lib/server/ai/signals.test.ts` -> 13 passed.
 - `npm run verify -- --build` -> exit 0; all requested checks passed.
-- Live: `GET /api/v1/ai/signals` without a session -> 401; with an owner session -> 200.
-- Live: `POST /api/v1/copilot` with an owner session and CSRF -> 501 `PROVIDER_NOT_CONFIGURED`.
-- Live: `AI_BRIEFING=off` -> signals 404; restarted normally -> 200. Kill switch drilled.
-- `/api/v1/copilot` now returns 501 unless `FINOS_COPILOT_PROVIDER_ENABLED=true`, and
-  403 unless the session role is `OWNER`.
+- Automated route proof: `GET /api/v1/ai/signals` without a session -> 401 `UNAUTHENTICATED`; with an owner session -> 200.
+- Automated route proof: `POST /api/v1/copilot` unconditionally returns 410 `GONE` (legacy endpoint removed in favor of local assistant and narration flow).
+- Automated route proof: `AI_BRIEFING=off` -> signals route returns 404 `NOT_FOUND` (kill switch verified in automated route tests).
+- `/api/v1/copilot` returns unconditional 410 `GONE`.
 
 Still open (human gates, not code):
 

@@ -221,4 +221,32 @@ describe("GET /api/v1/ai/signals", () => {
       expect(mockBuildAttentionSignals).not.toHaveBeenCalled();
     });
   });
+
+  describe("Kill Switch: AI_BRIEFING=off", () => {
+    it("returns 404 NOT_FOUND when AI_BRIEFING=off kill switch is active", async () => {
+      process.env.AI_BRIEFING = "off";
+      const response = await GET(createRequest("http://localhost/api/v1/ai/signals?period=2026-11"));
+      expect(response.status).toBe(404);
+      const body = await response.json();
+      expect(body.error.code).toBe("NOT_FOUND");
+      expect(body.error.message).toBe("AI briefing is disabled");
+      expect(mockBuildAttentionSignals).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Manifest Case 27: Auth roles - STAFF permission enforcement", () => {
+    it("rejects STAFF role with 403 FORBIDDEN on /api/v1/ai/signals because STAFF lacks reports.view", async () => {
+      // finOS RBAC: STAFF has dashboard.view, sales.*, collect.*, parties.manage, settings.view
+      // STAFF explicitly lacks reports.view
+      mockRequireAuth.mockRejectedValueOnce(
+        new AuthError(403, "FORBIDDEN", "Forbidden: missing permission reports.view"),
+      );
+      const response = await GET(createRequest("http://localhost/api/v1/ai/signals?period=2026-11"));
+      expect(response.status).toBe(403);
+      const body = await response.json();
+      expect(body.error.code).toBe("FORBIDDEN");
+      expect(body.error.message).toContain("reports.view");
+      expect(mockBuildAttentionSignals).not.toHaveBeenCalled();
+    });
+  });
 });
