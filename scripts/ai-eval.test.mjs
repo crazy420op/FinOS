@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { evaluateManifest, parseVitestJsonOutput } from "./ai-eval.mjs";
+import { evaluateManifest, parseVitestJsonOutput, runAiEval } from "./ai-eval.mjs";
 
 describe("Evaluation Runner: evaluateManifest", () => {
   const mockManifest = [
@@ -167,5 +167,130 @@ describe("Evaluation Runner: parseVitestJsonOutput", () => {
     assert.equal(parsed[0].file, "C:/Users/harsh/repo/src/foo.test.ts");
     assert.equal(parsed[0].status, "passed");
     assert.equal(parsed[1].status, "failed");
+  });
+});
+
+describe("Evaluation Runner: runAiEval subprocess handling", () => {
+  const passingVitestJson = JSON.stringify({
+    testResults: [
+      {
+        name: "C:/test/sample.test.ts",
+        assertionResults: [
+          { title: "leaf test title", fullName: "leaf test title", status: "passed" },
+        ],
+      },
+    ],
+  });
+
+  const testManifest = [
+    {
+      id: 1,
+      title: "Mapped case",
+      expected: "pass",
+      suite: "server",
+      file: "C:/test/sample.test.ts",
+      leaf: "leaf test title",
+      status: "VERIFIED",
+    },
+  ];
+
+  it("exits 0 when child processes exit cleanly and mapped tests pass", () => {
+    const logs = [];
+    const logger = {
+      log: (msg) => logs.push(msg),
+      warn: (msg) => logs.push(msg),
+      error: (msg) => logs.push(msg),
+    };
+
+    const mockSpawnSync = () => ({
+      status: 0,
+      stdout: passingVitestJson,
+      stderr: "",
+    });
+
+    const exitCode = runAiEval([], {
+      spawnSync: mockSpawnSync,
+      manifest: testManifest,
+      currentCommit: "abc1234",
+      browser: { tests: [], error: null, commitSha: "abc1234" },
+      logger,
+    });
+
+    assert.equal(exitCode, 0);
+  });
+
+  it("exits non-zero and preserves stderr when a child process exits with non-zero status (unmapped failure / crash)", () => {
+    const errors = [];
+    const logs = [];
+    const logger = {
+      log: (msg) => logs.push(msg),
+      warn: (msg) => logs.push(msg),
+      error: (msg) => errors.push(msg),
+    };
+
+    const mockSpawnSync = (bin, args) => {
+      // Simulate server suite having an unmapped test crash or failure
+      if (args.includes("src/lib/server/ai/")) {
+        return {
+          status: 1,
+          stdout: passingVitestJson,
+          stderr: "Vitest error: Uncaught TypeError in unmapped helper file",
+        };
+      }
+      return {
+        status: 0,
+        stdout: passingVitestJson,
+        stderr: "",
+      };
+    };
+
+    const exitCode = runAiEval([], {
+      spawnSync: mockSpawnSync,
+      manifest: testManifest,
+      currentCommit: "abc1234",
+      browser: { tests: [], error: null, commitSha: "abc1234" },
+      logger,
+    });
+
+    // Even though the mapped test passed, the runner MUST exit non-zero
+    assert.equal(exitCode, 1);
+    assert.ok(
+      errors.some((e) => e.includes("Uncaught TypeError in unmapped helper file")),
+      "Preserved child process stderr",
+    );
+    assert.ok(
+      errors.some((e) => e.includes("Server test runner failed with exit code 1")),
+      "Logged runner failure code",
+    );
+  });
+
+  it("exits non-zero when child process encounters spawn error", () => {
+    const errors = [];
+    const logger = {
+      log: () => {},
+      warn: () => {},
+      error: (msg) => errors.push(msg),
+    };
+
+    const mockSpawnSync = () => ({
+      error: new Error("spawn ENOENT: vitest not found"),
+      status: null,
+      stdout: "",
+      stderr: "Process killed: spawn ENOENT",
+    });
+
+    const exitCode = runAiEval([], {
+      spawnSync: mockSpawnSync,
+      manifest: testManifest,
+      currentCommit: "abc1234",
+      browser: { tests: [], error: null, commitSha: "abc1234" },
+      logger,
+    });
+
+    assert.equal(exitCode, 1);
+    assert.ok(
+      errors.some((e) => e.includes("spawn ENOENT")),
+      "Captured spawn error message",
+    );
   });
 });

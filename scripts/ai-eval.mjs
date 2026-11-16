@@ -242,23 +242,27 @@ export function evaluateManifest(manifest, { assertions = [], browser = { tests:
   };
 }
 
-export function runAiEval(args = process.argv.slice(2)) {
+export function runAiEval(args = process.argv.slice(2), options = {}) {
   const requireComplete = args.includes("--require-complete");
   const requireDb = args.includes("--require-db");
+  const spawnSyncFn = options.spawnSync ?? spawnSync;
+  const manifest = options.manifest ?? loadManifest();
+  const rootDir = options.root ?? root;
+  const currentCommit = options.currentCommit ?? getCurrentCommitSha(rootDir);
+  const logger = options.logger ?? console;
 
-  console.log("=== FINOS AI Safety & Correctness Evaluation Runner (Appendix C) ===\n");
+  logger.log("=== FINOS AI Safety & Correctness Evaluation Runner (Appendix C) ===\n");
+  logger.log(`[eval] Git HEAD: ${currentCommit || "unknown"}`);
+  logger.log(`[eval] Manifest loaded: ${manifest.length} cases\n`);
 
-  const manifest = loadManifest();
-  const currentCommit = getCurrentCommitSha(root);
-  console.log(`[eval] Git HEAD: ${currentCommit || "unknown"}`);
-  console.log(`[eval] Manifest loaded: ${manifest.length} cases\n`);
+  const childFailures = [];
 
   // Step 1: Execute Vitest on root server/client test suites
-  console.log("[eval] Executing server & client test suites with Vitest JSON reporter...");
-  const serverResult = spawnSync(
+  logger.log("[eval] Executing server & client test suites with Vitest JSON reporter...");
+  const serverResult = spawnSyncFn(
     process.execPath,
     [
-      resolve(root, "node_modules/vitest/vitest.mjs"),
+      resolve(rootDir, "node_modules/vitest/vitest.mjs"),
       "run",
       "src/lib/server/ai/",
       "src/app/api/v1/ai/",
@@ -268,19 +272,31 @@ export function runAiEval(args = process.argv.slice(2)) {
       "src/lib/copilot/",
       "--reporter=json",
     ],
-    { cwd: root, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 },
+    { cwd: rootDir, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 },
   );
 
-  const assertions = parseVitestJsonOutput(serverResult.stdout);
-  console.log(`[eval] Collected ${assertions.length} server test assertions.`);
+  if (serverResult?.error) {
+    logger.error(`[eval] Server test runner process error: ${serverResult.error.message}`);
+    childFailures.push({ suite: "server", error: serverResult.error, stderr: serverResult.stderr });
+  }
+  if (serverResult?.stderr && serverResult.stderr.trim().length > 0) {
+    logger.error(`[eval] Server test runner stderr:\n${serverResult.stderr}`);
+  }
+  if (serverResult?.status !== 0) {
+    logger.error(`[eval] Server test runner failed with exit code ${serverResult?.status ?? "unknown"}`);
+    childFailures.push({ suite: "server", status: serverResult?.status, stderr: serverResult?.stderr });
+  }
+
+  const assertions = parseVitestJsonOutput(serverResult?.stdout);
+  logger.log(`[eval] Collected ${assertions.length} server test assertions.`);
 
   // Step 2: Execute Vitest on domain test suites (packages/domain)
-  console.log("[eval] Executing domain test suites with Vitest JSON reporter...");
-  const domainDir = resolve(root, "packages/domain");
-  const domainResult = spawnSync(
+  logger.log("[eval] Executing domain test suites with Vitest JSON reporter...");
+  const domainDir = resolve(rootDir, "packages/domain");
+  const domainResult = spawnSyncFn(
     process.execPath,
     [
-      resolve(root, "node_modules/vitest/vitest.mjs"),
+      resolve(rootDir, "node_modules/vitest/vitest.mjs"),
       "run",
       "test/arAging.test.ts",
       "--reporter=json",
@@ -288,36 +304,61 @@ export function runAiEval(args = process.argv.slice(2)) {
     { cwd: domainDir, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 },
   );
 
-  const domainAssertions = parseVitestJsonOutput(domainResult.stdout);
+  if (domainResult?.error) {
+    logger.error(`[eval] Domain test runner process error: ${domainResult.error.message}`);
+    childFailures.push({ suite: "domain", error: domainResult.error, stderr: domainResult.stderr });
+  }
+  if (domainResult?.stderr && domainResult.stderr.trim().length > 0) {
+    logger.error(`[eval] Domain test runner stderr:\n${domainResult.stderr}`);
+  }
+  if (domainResult?.status !== 0) {
+    logger.error(`[eval] Domain test runner failed with exit code ${domainResult?.status ?? "unknown"}`);
+    childFailures.push({ suite: "domain", status: domainResult?.status, stderr: domainResult?.stderr });
+  }
+
+  const domainAssertions = parseVitestJsonOutput(domainResult?.stdout);
   assertions.push(...domainAssertions);
-  console.log(`[eval] Collected ${domainAssertions.length} domain test assertions.`);
+  logger.log(`[eval] Collected ${domainAssertions.length} domain test assertions.`);
 
   // Step 3: Database test suites (if --require-db is set)
   if (requireDb) {
-    console.log("[eval] Executing database test suites with Vitest JSON reporter...");
-    const dbDir = resolve(root, "packages/database");
-    const dbResult = spawnSync(
+    logger.log("[eval] Executing database test suites with Vitest JSON reporter...");
+    const dbDir = resolve(rootDir, "packages/database");
+    const dbResult = spawnSyncFn(
       process.execPath,
       [
-        resolve(root, "node_modules/vitest/vitest.mjs"),
+        resolve(rootDir, "node_modules/vitest/vitest.mjs"),
         "run",
         "test/aiConsent.integration.test.ts",
         "--reporter=json",
       ],
       { cwd: dbDir, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 },
     );
-    const dbAssertions = parseVitestJsonOutput(dbResult.stdout);
+
+    if (dbResult?.error) {
+      logger.error(`[eval] Database test runner process error: ${dbResult.error.message}`);
+      childFailures.push({ suite: "database", error: dbResult.error, stderr: dbResult.stderr });
+    }
+    if (dbResult?.stderr && dbResult.stderr.trim().length > 0) {
+      logger.error(`[eval] Database test runner stderr:\n${dbResult.stderr}`);
+    }
+    if (dbResult?.status !== 0) {
+      logger.error(`[eval] Database test runner failed with exit code ${dbResult?.status ?? "unknown"}`);
+      childFailures.push({ suite: "database", status: dbResult?.status, stderr: dbResult?.stderr });
+    }
+
+    const dbAssertions = parseVitestJsonOutput(dbResult?.stdout);
     assertions.push(...dbAssertions);
-    console.log(`[eval] Collected ${dbAssertions.length} database test assertions.`);
+    logger.log(`[eval] Collected ${dbAssertions.length} database test assertions.`);
   }
 
   // Step 4: Browser test results via current-commit provenance report
-  console.log("[eval] Checking browser execution report provenance...");
-  const browser = loadBrowserReport(root, currentCommit);
+  logger.log("[eval] Checking browser execution report provenance...");
+  const browser = options.browser ?? loadBrowserReport(rootDir, currentCommit);
   if (browser.error) {
-    console.warn(`[eval] Browser notice: ${browser.error}`);
+    logger.warn(`[eval] Browser notice: ${browser.error}`);
   } else {
-    console.log(`[eval] Verified browser report provenance (${browser.commitSha}) with ${browser.tests.length} tests.`);
+    logger.log(`[eval] Verified browser report provenance (${browser.commitSha}) with ${browser.tests.length} tests.`);
   }
 
   // Step 5: Evaluate manifest against actual results
@@ -352,19 +393,26 @@ export function runAiEval(args = process.argv.slice(2)) {
     );
   }
 
-  console.log("---------------------------------------------------------------------------------------------------------\n");
-  console.log(
+  logger.log("---------------------------------------------------------------------------------------------------------\n");
+  logger.log(
     `Summary: ${result.summary.passed} passed, ${result.summary.unverified} unverified/partial, ${result.summary.failed} failed out of ${result.summary.total} total cases.`,
   );
 
+  if (childFailures.length > 0) {
+    logger.error(
+      `\n[eval] FAILED: ${childFailures.length} test runner subprocesses failed, crashed, or exited non-zero.`,
+    );
+    result.exitCode = 1;
+  }
+
   if (result.summary.failed > 0) {
-    console.error(`\n[eval] FAILED: ${result.summary.failed} cases failed verification.`);
+    logger.error(`\n[eval] FAILED: ${result.summary.failed} cases failed verification.`);
   } else if (requireComplete && result.summary.unverified > 0) {
-    console.error(
+    logger.error(
       `\n[eval] FAILED: --require-complete specified but ${result.summary.unverified} cases remain unverified.`,
     );
-  } else {
-    console.log("\n[eval] Evaluation completed successfully.");
+  } else if (childFailures.length === 0) {
+    logger.log("\n[eval] Evaluation completed successfully.");
   }
 
   return result.exitCode;
