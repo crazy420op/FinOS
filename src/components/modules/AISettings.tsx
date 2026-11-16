@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Check, Shield, X } from "lucide-react";
 import { readApiResponse } from "@/lib/client/apiResponse";
+import { csrfToken } from "@/lib/client/csrf";
 
 interface SessionData {
   user?: { name: string; email: string; id: string };
@@ -99,10 +100,15 @@ export function AISettings() {
   const save = async () => {
     if (!businessId) return;
     setSaving(true);
+    const token = csrfToken();
     try {
       const response = await fetch(`/api/v1/settings/ai`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-business-id": businessId },
+        headers: {
+          "Content-Type": "application/json",
+          "x-business-id": businessId,
+          ...(token ? { "x-csrf-token": token } : {}),
+        },
         body: JSON.stringify({
           narrationEnabled,
           providerEnabled,
@@ -127,10 +133,14 @@ export function AISettings() {
     if (!businessId) return;
     if (!confirm("Revoke all AI consent? The assistant will stop showing narration and provider access will be disabled. This cannot be undone without re-enabling in Settings.")) return;
     setRevoking(true);
+    const token = csrfToken();
     try {
       const response = await fetch(`/api/v1/settings/ai`, {
         method: "DELETE",
-        headers: { "x-business-id": businessId },
+        headers: {
+          "x-business-id": businessId,
+          ...(token ? { "x-csrf-token": token } : {}),
+        },
       });
       if (!response.ok) throw new Error(`Revoke failed: ${response.status}`);
       const newConsent = await response.json();
