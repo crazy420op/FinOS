@@ -12,20 +12,20 @@ export function StatusBadge({
   className?: string;
 }) {
   const map: Record<string, { label: string; cls: string }> = {
-    draft: { label: "Draft", cls: "bg-muted text-muted-foreground border-border" },
-    validated: { label: "Validated", cls: "bg-info/10 text-info border-info/20" },
-    posted: { label: "Posted", cls: "bg-success/10 text-success border-success/20" },
-    verified: { label: "Verified", cls: "bg-success/10 text-success border-success/20" },
-    pending: { label: "Pending", cls: "bg-warning/15 text-warning border-warning/30" },
-    failed: { label: "Failed", cls: "bg-destructive/10 text-destructive border-destructive/20" },
-    unpaid: { label: "Unpaid", cls: "bg-muted text-muted-foreground border-border" },
-    partial: { label: "Partial", cls: "bg-warning/15 text-warning border-warning/30" },
-    paid: { label: "Paid", cls: "bg-success/10 text-success border-success/20" },
-    overdue: { label: "Overdue", cls: "bg-destructive/10 text-destructive border-destructive/20" },
+    draft: { label: "Draft", cls: "bg-muted text-foreground/80 border-border font-medium" },
+    validated: { label: "Validated", cls: "bg-info/15 text-info border-info/30 font-semibold" },
+    posted: { label: "Posted", cls: "bg-success/15 text-success border-success/30 font-semibold" },
+    verified: { label: "Verified", cls: "bg-success/15 text-success border-success/30 font-semibold" },
+    pending: { label: "Pending", cls: "bg-warning/20 text-warning border-warning/40 font-semibold" },
+    failed: { label: "Failed", cls: "bg-destructive/15 text-destructive border-destructive/30 font-semibold" },
+    unpaid: { label: "Unpaid", cls: "bg-muted text-foreground/80 border-border font-medium" },
+    partial: { label: "Partial", cls: "bg-warning/20 text-warning border-warning/40 font-semibold" },
+    paid: { label: "Paid", cls: "bg-success/15 text-success border-success/30 font-semibold" },
+    overdue: { label: "Overdue", cls: "bg-destructive/15 text-destructive border-destructive/30 font-semibold" },
   };
-  const cfg = map[status] ?? { label: status, cls: "bg-muted text-muted-foreground border-border" };
+  const cfg = map[status] ?? { label: status, cls: "bg-muted text-foreground/80 border-border font-medium" };
   return (
-    <Badge variant="outline" className={cn(cfg.cls, className)}>
+    <Badge variant="outline" className={cn("text-xs tracking-tight", cfg.cls, className)}>
       {cfg.label}
     </Badge>
   );
@@ -41,16 +41,16 @@ export function Pill({
   className?: string;
 }) {
   const tones: Record<string, string> = {
-    neutral: "bg-muted text-muted-foreground",
-    success: "bg-success/10 text-success",
-    warning: "bg-warning/15 text-warning",
-    info: "bg-info/10 text-info",
-    danger: "bg-destructive/10 text-destructive",
+    neutral: "bg-muted/80 text-foreground/90 border-border",
+    success: "bg-success/15 text-success border-success/30",
+    warning: "bg-warning/20 text-warning border-warning/40",
+    info: "bg-info/15 text-info border-info/30",
+    danger: "bg-destructive/15 text-destructive border-destructive/30",
   };
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tnum",
         tones[tone],
         className,
       )}
@@ -72,17 +72,17 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/70 py-12 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-muted/70 text-muted-foreground">
-        <Icon className="h-6 w-6" />
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-12 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground shadow-2xs">
+        <Icon className="h-5 w-5" />
       </div>
-      <div>
-        <p className="font-medium text-foreground">{title}</p>
+      <div className="space-y-1">
+        <p className="font-semibold text-foreground text-sm tracking-tight">{title}</p>
         {description && (
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground leading-normal">{description}</p>
         )}
       </div>
-      {action}
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 }
@@ -109,18 +109,18 @@ export function KpiCard({
     danger: "text-destructive",
   };
   return (
-    <div className="min-w-0 rounded-lg border border-border/70 bg-card p-3 shadow-sm">
-      <div className="flex items-start justify-between">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <div className="min-w-0 rounded-lg border border-border bg-card p-3.5 shadow-2xs">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {label}
           </p>
-          <p className="break-words text-lg font-semibold tracking-tight text-foreground tnum leading-tight sm:text-2xl">{value}</p>
+          <p className="break-words text-xl font-bold tracking-tight text-foreground tnum leading-tight sm:text-2xl">{value}</p>
           {delta && (
-            <p className={cn("text-xs font-medium", toneCls[deltaTone])}>{delta}</p>
+            <p className={cn("text-xs font-semibold tnum", toneCls[deltaTone])}>{delta}</p>
           )}
           {hint && !delta && (
-            <p className="text-xs text-muted-foreground">{hint}</p>
+            <p className="text-xs text-muted-foreground leading-normal">{hint}</p>
           )}
         </div>
         <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
@@ -147,17 +147,17 @@ export function SectionCard({
   bodyClassName?: string;
 }) {
   return (
-    <div className={cn("min-w-0 rounded-lg border border-border/70 bg-card shadow-sm", className)}>
+    <div className={cn("min-w-0 rounded-lg border border-border bg-card shadow-2xs", className)}>
       {(title || right) && (
-        <div className="flex flex-col items-stretch justify-between gap-3 border-b border-border/70 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="min-w-0">
-            {title && <h3 className="text-sm font-semibold text-foreground">{title}</h3>}
-            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        <div className="flex flex-col items-stretch justify-between gap-2.5 border-b border-border px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="min-w-0 flex-1">
+            {title && <h3 className="text-sm font-semibold tracking-tight text-foreground">{title}</h3>}
+            {description && <p className="mt-0.5 text-xs text-muted-foreground leading-normal">{description}</p>}
           </div>
           {right && <div className="min-w-0 max-w-full [&>div]:flex-wrap [&_input]:max-w-full">{right}</div>}
         </div>
       )}
-      <div className={bodyClassName ?? "p-3"}>{children}</div>
+      <div className={cn("min-w-0 p-3", bodyClassName)}>{children}</div>
     </div>
   );
 }

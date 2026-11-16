@@ -69,26 +69,38 @@ export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: {
 
   return (
     <aside className="flex h-full w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+      <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-4">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-2xs">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-lg font-bold tracking-tight">{t("app.name")}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-base font-bold tracking-tight text-sidebar-foreground">{t("app.name")}</p>
+          <p className="text-xs text-muted-foreground leading-tight">
             {t("app.tagline")}
           </p>
         </div>
       </div>
 
-      <nav aria-label="Main navigation" className="scroll-slim flex-1 space-y-5 overflow-y-auto px-3 py-5">
-        {onOpenAssistant && <button type="button" aria-current={assistantActive ? "page" : undefined} onClick={() => { onClose?.(); onOpenAssistant(); }}
-          className={cn("flex min-h-11 w-full items-center gap-3 rounded-lg border border-sidebar-primary/25 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-sidebar-ring", assistantActive ? "bg-sidebar-accent" : "hover:bg-sidebar-accent")}>
-          <Sparkles className="h-4 w-4 shrink-0 text-primary" />{t("ai.workspace")}
-        </button>}
+      <nav aria-label="Main navigation" className="scroll-slim flex-1 space-y-4 overflow-y-auto px-3 py-4">
+        {onOpenAssistant && (
+          <button
+            type="button"
+            aria-current={assistantActive ? "page" : undefined}
+            onClick={() => { onClose?.(); onOpenAssistant(); }}
+            className={cn(
+              "flex min-h-10 w-full items-center gap-3 rounded-lg border border-sidebar-primary/30 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+              assistantActive
+                ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-[inset_3px_0_0_var(--sidebar-primary)]"
+                : "text-sidebar-foreground/90 hover:bg-sidebar-accent/80 hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <Sparkles className={cn("h-4 w-4 shrink-0", assistantActive ? "text-sidebar-primary" : "text-primary")} />
+            <span>{t("ai.workspace")}</span>
+          </button>
+        )}
         {NAV.map((section) => (
           <div key={section.group}>
-            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t(`nav.${section.group}`)}
             </p>
             <div className="space-y-0.5">
@@ -105,14 +117,14 @@ export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: {
                       onClose?.();
                     }}
                     className={cn(
-                      "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
+                      "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
                       isActive
                         ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-[inset_3px_0_0_var(--sidebar-primary)]"
-                        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                        : "text-sidebar-foreground/90 hover:bg-sidebar-accent/80 hover:text-sidebar-accent-foreground",
                     )}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {t(item.labelKey)}
+                    <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-sidebar-primary" : "text-muted-foreground")} />
+                    <span className="truncate">{t(item.labelKey)}</span>
                   </button>
                 );
               })}
@@ -126,7 +138,7 @@ export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: {
           href="/api/docs"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
         >
           <Code2 className="h-3.5 w-3.5" />
           Developer API
@@ -134,9 +146,9 @@ export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: {
             v1
           </span>
         </a>
-        <div className="mt-3 rounded-lg border border-sidebar-border bg-background/60 p-3 text-xs">
-          <p className="truncate font-medium text-sidebar-foreground">{business.name}</p>
-          <p className="mt-1 text-muted-foreground">Selected period: {periodLabel(selectedPeriod)}</p>
+        <div className="mt-3 rounded-lg border border-sidebar-border bg-background/70 p-3 text-xs">
+          <p className="truncate font-semibold text-sidebar-foreground">{business.name}</p>
+          <p className="mt-1 text-muted-foreground">Selected period: <span className="font-medium text-foreground">{periodLabel(selectedPeriod)}</span></p>
         </div>
       </div>
     </aside>

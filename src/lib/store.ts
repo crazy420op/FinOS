@@ -154,6 +154,7 @@ interface AppState {
   supplierAdjustments: SupplierAdjustmentRecord[];
   activeModule: ModuleKey;
   selectedPeriod: string; // YYYY-MM
+  hasSelectedPeriod: boolean;
   workspaceRefreshError: string;
   setWorkspaceRefreshError: (message: string) => void;
   copilotFilter?: CopilotFilter;
@@ -204,6 +205,15 @@ interface AppState {
 
 const seedBusiness = { ...BUSINESS, name: "Workspace", legalName: "Workspace" };
 
+// The store is created during SSR and again during hydration, so any value
+// derived from the current clock would differ between the two renders (the
+// server month and the browser month are not the same). Start from the
+// deterministic demo period instead; the workspace snapshot replaces it with
+// the tenant's accounting period once /api/v1/state has loaded.
+const DEFAULT_PERIOD = BUSINESS.period;
+
+const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export const useStore = create<AppState>((set) => ({
   business: seedBusiness,
   accounts: [],
@@ -220,7 +230,8 @@ export const useStore = create<AppState>((set) => ({
   creditNotes: [],
   supplierAdjustments: [],
   activeModule: "dashboard",
-  selectedPeriod: new Date().toISOString().slice(0, 7),
+  selectedPeriod: DEFAULT_PERIOD,
+  hasSelectedPeriod: false,
   workspaceRefreshError: "",
   setWorkspaceRefreshError: (message) => set({ workspaceRefreshError: message }),
   copilotFilter: undefined,
@@ -270,7 +281,7 @@ export const useStore = create<AppState>((set) => ({
   },
 
   setModule: (m) => set({ activeModule: m }),
-  setPeriod: (p) => set({ selectedPeriod: p }),
+  setPeriod: (p) => set({ selectedPeriod: p, hasSelectedPeriod: true }),
   setCopilotFilter: (copilotFilter) => set({ copilotFilter }),
   bumpTrigger: (key) => set((s) => ({ triggers: { ...s.triggers, [key]: s.triggers[key] + 1 } })),
 
@@ -334,6 +345,13 @@ export const useStore = create<AppState>((set) => ({
 
   replaceState: (payload, { preserveLocalSettings = false } = {}) => {
     const defaults = useStore.getInitialState();
+    // The server-rendered shell starts on DEFAULT_PERIOD. Follow the loaded
+    // tenant period unless the user already picked one while it was loading.
+    const businessPeriod = payload.business.period;
+    const adoptBusinessPeriod =
+      PERIOD_PATTERN.test(businessPeriod) &&
+      !useStore.getState().hasSelectedPeriod &&
+      useStore.getState().business === seedBusiness;
     set((s) => ({
       business: preserveLocalSettings ? s.business : payload.business,
       accounts: payload.accounts,
@@ -356,7 +374,8 @@ export const useStore = create<AppState>((set) => ({
       invoiceTemplate: preserveLocalSettings ? s.invoiceTemplate : { ...defaults.invoiceTemplate, ...payload.appState?.invoiceTemplate },
       customFields: preserveLocalSettings ? s.customFields : payload.appState?.customFields ?? defaults.customFields,
       settings: preserveLocalSettings ? s.settings : { ...defaults.settings, ...payload.appState?.settings },
-      // activeModule / selectedPeriod / triggers are UI state — untouched.
+      selectedPeriod: adoptBusinessPeriod ? businessPeriod : s.selectedPeriod,
+      // activeModule / triggers are UI state — untouched.
     }));
   },
 

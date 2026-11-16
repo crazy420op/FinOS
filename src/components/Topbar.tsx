@@ -71,11 +71,11 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
     // hydrates, which triggers a false-positive hydration mismatch warning.
     <header
       suppressHydrationWarning
-      className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-4"
+      className="sticky top-0 z-20 flex min-h-14 max-w-full min-w-0 flex-wrap items-center gap-1.5 border-b border-border bg-background/95 px-2.5 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:gap-3 sm:px-4"
     >
       <button
         onClick={onMenuClick}
-        className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+        className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
         aria-label="Toggle menu"
       >
         <Menu className="h-5 w-5" />
@@ -84,7 +84,7 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
       {/* Fast capture: opens the module, then bumps its create-dialog trigger */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1 px-2 sm:gap-1.5" aria-label="New record">
+          <Button variant="outline" size="sm" className="h-9 shrink-0 gap-1 px-2 font-medium sm:gap-1.5 sm:px-2.5" aria-label="New record">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">New</span>
           </Button>
@@ -100,12 +100,12 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="h-9 shrink-0 gap-2 px-2 font-medium" aria-label={`Workspace: ${business.name}`}>
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-2xs">
               <Building2 className="h-4 w-4" />
             </div>
             <div className="hidden min-w-0 text-left sm:block">
-              <p className="max-w-40 truncate text-sm leading-tight">{business.name}</p>
-              <p className="text-[10px] text-muted-foreground leading-tight">
+              <p className="max-w-40 truncate text-sm font-semibold leading-tight text-foreground">{business.name}</p>
+              <p className="text-[10px] text-muted-foreground leading-tight font-medium">
                 GSTIN {business.gstin}
               </p>
             </div>
@@ -123,7 +123,7 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
               <p className="text-sm font-medium">{business.name}</p>
               <p className="text-xs text-muted-foreground">Active</p>
             </div>
-            <Badge variant="outline" className="bg-success/10 text-success border-success/20">
+            <Badge variant="outline" className="bg-success/15 text-success border-success/30 font-semibold">
               {session?.role ?? "Member"}
             </Badge>
           </DropdownMenuItem>
@@ -147,7 +147,7 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
         className="relative ml-auto hidden min-w-28 max-w-xs flex-1 xl:block"
       >
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <div className="flex h-9 items-center rounded-md border border-input bg-background pl-8 pr-2 text-sm text-muted-foreground hover:bg-muted/40">
+        <div className="flex h-9 items-center rounded-md border border-input bg-background pl-8 pr-2 text-sm text-muted-foreground hover:bg-muted/40 transition-colors">
           <span className="min-w-0 flex-1 truncate text-left">Search or run a command…</span>
           <kbd className="ml-2 hidden items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground sm:flex">
             <CommandIcon className="h-2.5 w-2.5" />K
@@ -155,91 +155,96 @@ export function Topbar({ onMenuClick, onOpenPalette, onOpenCopilot }: { onMenuCl
         </div>
       </button>
 
-      {/* Language switcher */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="ml-auto h-9 w-9 shrink-0" aria-label="Switch language">
-            <Globe className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuLabel>Language · भाषा</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {LOCALES.map((l) => (
-            <DropdownMenuItem
-              key={l.code}
-              onClick={() => setLocale(l.code as Locale)}
-              className={locale === l.code ? "bg-muted font-medium" : ""}
-            >
-              <span className="flex-1">{l.native}</span>
-              <span className="text-[10px] uppercase text-muted-foreground">{l.code}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <ThemeToggle />
-
-      {onOpenCopilot && <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenCopilot} aria-label="AI assistant" data-assistant-launcher>
-        <Sparkles className="h-4 w-4 text-primary" />
-        <span className="hidden sm:inline">{t("ai.assistant")}</span>
-      </Button>}
-
-      {/* Period selector — options from GET /api/v1/periods */}
-      <div className="relative shrink-0">
-        <Select value={selectedPeriod} onValueChange={setPeriod}>
-          <SelectTrigger
-            className={`h-9 w-[104px] text-sm sm:w-[150px] xl:w-[190px] ${periodError ? "border-destructive/50" : ""}`}
-            title={periodError ?? undefined}
-            aria-label="Accounting period"
-            aria-describedby={periodError ? "period-load-error" : undefined}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {periodOptions.map((option) => (
-              <SelectItem key={option.periodKey} value={option.periodKey}>
-                {periodOptionLabel(option)}
-              </SelectItem>
+      {/* Actions & utilities cluster */}
+      <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Language switcher */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Switch language">
+              <Globe className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Language · भाषा</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {LOCALES.map((l) => (
+              <DropdownMenuItem
+                key={l.code}
+                onClick={() => setLocale(l.code as Locale)}
+                className={locale === l.code ? "bg-muted font-medium" : ""}
+              >
+                <span className="flex-1">{l.native}</span>
+                <span className="text-[10px] uppercase text-muted-foreground font-semibold">{l.code}</span>
+              </DropdownMenuItem>
             ))}
-          </SelectContent>
-        </Select>
-        {periodError && (
-          <>
-            <span id="period-load-error" role="status" className="sr-only">Period list unavailable: {periodError}. The selected period is still available.</span>
-          </>
-        )}
-      </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-      {/* User */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button aria-label="Account menu" className="flex shrink-0 items-center gap-2 rounded-md p-1 hover:bg-muted">
-            <Avatar className="h-8 w-8">
-              <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                {session?.user.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() ?? "U"}
-              </AvatarFallback>
-            </Avatar>
-            <div className="hidden text-left sm:block">
-              <p className="text-xs font-medium leading-tight">{session?.user.name ?? "Account"}</p>
-              <p className="text-[10px] text-muted-foreground leading-tight">{session?.role ?? "Member"}</p>
-            </div>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel>
-            <div>
-              <p className="text-sm font-medium">{session?.user.name ?? "Account"}</p>
-              <p className="text-xs text-muted-foreground">{session?.user.email ?? ""}</p>
-            </div>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setModule("settings")}>Workspace settings</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setModule("operations")}>Audit log</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive" onClick={signOut}>Sign out</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        <ThemeToggle />
+
+        {onOpenCopilot && (
+          <Button variant="outline" size="sm" className="h-9 gap-1.5 font-medium" onClick={onOpenCopilot} aria-label="AI assistant" data-assistant-launcher>
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="hidden sm:inline">{t("ai.assistant")}</span>
+          </Button>
+        )}
+
+        {/* Period selector — options from GET /api/v1/periods */}
+        <div className="relative shrink-0">
+          <Select value={selectedPeriod} onValueChange={setPeriod}>
+            <SelectTrigger
+              className={`h-9 w-[120px] text-xs font-medium sm:w-[150px] sm:text-sm xl:w-[190px] px-2 sm:px-3 ${periodError ? "border-destructive/50" : ""}`}
+              title={periodError ?? undefined}
+              aria-label="Accounting period"
+              aria-describedby={periodError ? "period-load-error" : undefined}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {periodOptions.map((option) => (
+                <SelectItem key={option.periodKey} value={option.periodKey}>
+                  {periodOptionLabel(option)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {periodError && (
+            <>
+              <span id="period-load-error" role="status" className="sr-only">Period list unavailable: {periodError}. The selected period is still available.</span>
+            </>
+          )}
+        </div>
+
+        {/* User */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button aria-label="Account menu" className="flex shrink-0 items-center gap-2 rounded-md p-1 hover:bg-muted transition-colors">
+              <Avatar className="h-8 w-8">
+                <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                  {session?.user.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase() ?? "U"}
+                </AvatarFallback>
+              </Avatar>
+              <div className="hidden min-w-0 text-left sm:block">
+                <p className="max-w-40 truncate text-xs font-semibold leading-tight text-foreground">{session?.user.name ?? "Account"}</p>
+                <p className="text-[10px] text-muted-foreground leading-tight font-medium">{session?.role ?? "Member"}</p>
+              </div>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel>
+              <div>
+                <p className="text-sm font-medium">{session?.user.name ?? "Account"}</p>
+                <p className="text-xs text-muted-foreground">{session?.user.email ?? ""}</p>
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setModule("settings")}>Workspace settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setModule("operations")}>Audit log</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive" onClick={signOut}>Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </header>
   );
 }
@@ -267,8 +272,8 @@ function BalanceChip({
     danger: "text-destructive",
   };
   return (
-    <div className="flex items-baseline gap-1 rounded-md border border-border bg-card px-2.5 py-1">
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+    <div className="flex items-baseline gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 shadow-2xs">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
       <span className={`text-xs font-semibold tnum ${toneCls[tone]}`}>
         {formatINRShort(value)}
       </span>

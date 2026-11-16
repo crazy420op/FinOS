@@ -127,6 +127,17 @@ test("Accounting tabs stay inside the mobile document and remain keyboard reacha
 });
 
 test("chart and attention colors exclude yellow and stay readable in both themes", async ({ page }) => {
+  // A populated series is required: empty dashboards now show an empty state.
+  await page.route("**/api/v1/state", route => route.fulfill({ json: { data: {
+    ...SEED, business: BUSINESS, locations: [], receipts: [{
+      id: "palette-receipt", number: "UI-COLOR-001", partyId: "palette-party",
+      invoiceIds: [], date: `${BUSINESS.period}-08`, amount: 10000,
+      method: "bank", status: "verified", allocated: 0,
+      createdAt: `${BUSINESS.period}-08T12:00:00Z`,
+    }],
+  }, meta: { version: "1" } } }));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: BUSINESS.name, exact: true })).toBeVisible();
   for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Change color theme" }).click();
     await page.getByRole("menuitem", { name: theme === "light" ? "Light" : "Dark", exact: true }).click();
