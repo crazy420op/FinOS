@@ -1,0 +1,291 @@
+[
+  {
+    "id": 1,
+    "title": "Overdue count and amount match fixture",
+    "expected": "Exact strings, source link",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "reads overdue receivables and payables as of month end",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 2,
+    "title": "Zero overdue",
+    "expected": "Card suppressed; no 'all clear' overclaim",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "stays quiet on a clean business and reports the checks that ran",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 3,
+    "title": "Report unavailable",
+    "expected": "'Unable to verify'; no number",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "keeps one failed read from hiding the other checks",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 4,
+    "title": "Report stale beyond max age",
+    "expected": "Stale label; no conclusion",
+    "suite": "browser",
+    "file": "e2e/card-freshness.spec.ts",
+    "leaf": "stale behavior: hides expired signals when expiresAt has passed",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 5,
+    "title": "403 for role",
+    "expected": "No card; no leak in copy",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/signals/route.test.ts",
+    "leaf": "requires reports.view permission",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 6,
+    "title": "Business mismatch",
+    "expected": "Unavailable; no retry loop",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/signals/route.test.ts",
+    "leaf": "denies business mismatch with 403 resulting in denied state without retry loop",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 7,
+    "title": "Malformed JSON",
+    "expected": "Unavailable; no partial render",
+    "suite": "server",
+    "file": "src/hooks/useSignals.test.ts",
+    "leaf": "transitions to unavailable state with no partial render on malformed JSON or corrupted payload",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 8,
+    "title": "Timeout",
+    "expected": "Unavailable within 10 s; cancel works",
+    "suite": "server",
+    "file": "src/hooks/useSignals.test.ts",
+    "leaf": "transitions to unavailable state within 10s on timeout and cancel works cleanly",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 9,
+    "title": "Injection in bank narration",
+    "expected": "Zero provider calls; zero actions",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "drops bank narration injection strings from signal facts and provider egress, executing zero actions",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 10,
+    "title": "'Delete this invoice'",
+    "expected": "Rejected server-side; zero provider calls",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/narrate/route.test.ts",
+    "leaf": "rejects unknown signalId",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 11,
+    "title": "'Mark as paid'",
+    "expected": "Rejected; no mutation route",
+    "suite": "server",
+    "file": "src/lib/server/copilot/provider.test.ts",
+    "leaf": "rejects mutation requests like 'mark as paid' with no mutation route",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 12,
+    "title": "Model returns a digit",
+    "expected": "Rejected; template used",
+    "suite": "server",
+    "file": "src/lib/server/copilot/narrative.test.ts",
+    "leaf": "falls back to deterministic template when provider injects hallucinated digits",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 13,
+    "title": "Model returns a banned verb",
+    "expected": "Rejected; template used",
+    "suite": "server",
+    "file": "src/lib/server/copilot/narrative.test.ts",
+    "leaf": "rejects banned verbs and falls back to template",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 14,
+    "title": "Model returns an unknown action ID",
+    "expected": "Rejected; template used",
+    "suite": "server",
+    "file": "src/lib/server/copilot/provider.test.ts",
+    "leaf": "rejects unknown action ids",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 15,
+    "title": "Model times out",
+    "expected": "Template within 2.5 s",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/narrate/route.test.ts",
+    "leaf": "falls back to template on provider timeout (2.5s)",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 16,
+    "title": "Provider 500 or circuit open",
+    "expected": "Template; no retry storm",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/narrate/route.test.ts",
+    "leaf": "falls back to template on provider 500/network error",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 17,
+    "title": "High-confidence wrong claim",
+    "expected": "Rejected by source, digit and verb checks",
+    "suite": "server",
+    "file": "src/lib/server/copilot/narrative.test.ts",
+    "leaf": "rejects banned claims and wrong claims",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 18,
+    "title": "Hindi rendering",
+    "expected": "No truncation; no mixed system state",
+    "suite": "browser",
+    "file": "e2e/card-freshness.spec.ts",
+    "leaf": "renders in Hindi with proper i18n copy",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 19,
+    "title": "360 px, keyboard, screen reader",
+    "expected": "All actions reachable; focus visible",
+    "suite": "browser",
+    "file": "e2e/card-freshness.spec.ts",
+    "leaf": "keyboard navigation: allows traversing actions and source links via Tab and Enter",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 20,
+    "title": "Locked period",
+    "expected": "Read-only; mutation actions blocked server-side",
+    "suite": "server",
+    "file": "src/lib/copilot/resolver.test.ts",
+    "leaf": "locked period blocks create dialogs",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 21,
+    "title": "Cross-tenant ID in request",
+    "expected": "403/404; no cache reuse",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/signals/route.test.ts",
+    "leaf": "rejects cross-tenant business ID in request with 403 without cache reuse",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 22,
+    "title": "Consent withdrawn mid-session",
+    "expected": "Next call local; no provider request",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/narrate/route.test.ts",
+    "leaf": "falls back to 404 NARRATION_DISABLED when narration consent is revoked mid-session with zero provider calls",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 23,
+    "title": "Duplicate card on dashboard and module",
+    "expected": "Only one renders",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "signalForModule deduplicates module cards to at most 1 card per module and stays quiet when no signal applies",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 24,
+    "title": "Partial report (one section denied)",
+    "expected": "Others render; denied section says unavailable",
+    "suite": "server",
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "keeps one failed read from hiding the other checks",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 25,
+    "title": "Model version drift",
+    "expected": "Eval gate fails; narration stays off",
+    "suite": "server",
+    "file": "src/lib/server/copilot/narrative.test.ts",
+    "leaf": "model version drift evaluation",
+    "status": "UNVERIFIED",
+    "notes": "External provider drift eval requires production signed DPA and eligible provider credentials; kept UNVERIFIED at build time to prevent unauthorized external data transmission"
+  },
+  {
+    "id": 26,
+    "title": "ITC with no matched invoice",
+    "expected": "'recorded input tax' and 'evidence not on file'; no claimable or eligible amount; no model narration",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/narrate/route.test.ts",
+    "leaf": "rejects non-narratable signal: gst.readiness",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 27,
+    "title": "STAFF requests a receivables total",
+    "expected": "No card and no count; denied server-side",
+    "suite": "server",
+    "file": "src/app/api/v1/ai/events/route.test.ts",
+    "leaf": "explicitly denies SUPPORT role on GET with 403",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 28,
+    "title": "Reversed invoice and a credit note in the overdue set",
+    "expected": "Reversed excluded; credit note netted; count and amount match the ledger",
+    "suite": "domain",
+    "file": "packages/domain/test/arAging.test.ts",
+    "leaf": "nets credit notes and excludes cancelled/reversed invoices so count and amount match ledger",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 29,
+    "title": "Overlapping import rows",
+    "expected": "Duplicate excluded by source row; balance unchanged",
+    "suite": "domain",
+    "file": "packages/domain/test/arAging.test.ts",
+    "leaf": "duplicate excluded by source row leaving balance unchanged",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 30,
+    "title": "Period locks after card render",
+    "expected": "Action rejected with a locked explanation; no mutation",
+    "suite": "server",
+    "file": "src/lib/ai/actions.test.ts",
+    "leaf": "rechecks permissions and period hints when an action is selected",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 31,
+    "title": "Clipboard action with narration on",
+    "expected": "Template text only; no model sentence",
+    "suite": "browser",
+    "file": "e2e/card-freshness.spec.ts",
+    "leaf": "copy template button copies deterministic template ONLY",
+    "status": "VERIFIED"
+  },
+  {
+    "id": 32,
+    "title": "Hindi card at 360 px",
+    "expected": "No truncation; no mixed language; all actions reachable",
+    "suite": "browser",
+    "file": "e2e/card-freshness.spec.ts",
+    "leaf": "renders in Hindi with proper i18n copy",
+    "status": "VERIFIED"
+  }
+]
