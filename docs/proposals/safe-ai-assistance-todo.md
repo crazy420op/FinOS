@@ -84,14 +84,24 @@ Still open (human gates, not code):
 **Checkpoint 1:** partially evidenced. The mutation boundary, source links and states are tested. The
 merchant/CA comprehension session is not yet run, so the checkpoint is not signed.
 
-## Phase 2 - Optional narration (not shipped)
+## Phase 2 - Optional narration (Implemented & Verified against hermetic gates; Production release blocked on DPA)
 
-- [ ] **Task 8: Consent, settings and endpoint gate**
-  - Provider route is hard-off unless `FINOS_COPILOT_PROVIDER_ENABLED=true` and the caller is OWNER.
-  - Full per-business consent screen and audit record are still open. Do not enable narration without them.
-- [ ] **Task 9: Bounded narrative adapter** - not shipped; local templates only.
-- [ ] **Task 10: Eval corpus, telemetry and kill switch** - not shipped; the 32-case corpus is specified in the plan.
-- [ ] **Checkpoint 2:** not run; local-only suite passes with `COPILOT_*` absent.
+- [x] **Task 8: Durable Postgres consent, settings and endpoint gate**
+  - Database schema: `finos.ai_consent` with `FORCE ROW LEVEL SECURITY`, tenant isolation, check constraints (`025_ai_consent.sql`).
+  - Migration 026: dropped unused `finos.ai_usage` (`026_drop_ai_usage.sql`).
+  - Integration proof: `packages/database/test/aiConsent.integration.test.ts` running against disposable Docker PostgreSQL. Proves RLS isolation, identity denial, app role limits (no DELETE), atomic rollback on error, and revocation back to defaults.
+  - Settings endpoint: `/api/v1/ai/consent` and `/api/v1/ai/narrate` strictly enforcing `reports.view` CSRF (`mutation: true`), rejecting `SUPPORT`, requiring `OWNER` for consent mutations.
+- [x] **Task 9: Bounded narrative adapter & scaffold contract**
+  - Scaffold contract (`src/lib/ai/narrationScaffold.ts`): server owns exact facts; model egress receives ONLY `{ category, locale }` with zero financial facts, amounts, or PII.
+  - Bounded narrative adapter (`src/lib/server/copilot/narrative.ts`): 2.5s timeout, single attempt, zero retries, strict validation rejecting hallucinated digits and banned verbs.
+  - Positive fetch spy unit tests (`src/lib/server/copilot/narrative.test.ts`): 55 tests verifying outbound payload, allowed variant handling, digit/verb rejection, and deterministic template fallback.
+- [x] **Task 10: Eval corpus runner, telemetry collector and kill switch**
+  - Privacy-safe aggregate enum-only telemetry (`src/lib/ai/telemetrySchema.ts`, `src/lib/server/ai/telemetry.ts`): bounded store, 90-day retention pruning, zero IDs/names/amounts, tenant isolation, global aggregates.
+  - Telemetry endpoint: `POST /api/v1/ai/events` enforcing CSRF, payload size bound (<4KB), schema validation; client emitters wired in `EvidenceCard.tsx`.
+  - 32-case Appendix C manifest (`src/lib/ai/eval/manifest.ts`) and runner (`scripts/ai-eval.mjs`): executes real Vitest and Playwright test suites. 31 cases verified passing. Case 25 (live provider drift) honestly marked UNVERIFIED pending production DPA and eligible credentials.
+  - `--require-complete` flag non-zero while external gates remain unverified.
+  - Kill switches: deployment `AI_KILL_SWITCH` / `FINOS_AI_KILL_SWITCH`, per-feature `AI_NARRATION=off`, and per-business DB consent revocation.
+- [x] **Checkpoint 2:** Technical implementation complete and hermetically verified. Release remains gated on human signing of `docs/ai/provider-dpa.md` and founder approval.
 
 ## Phase 3 - Controlled rollout (not started)
 

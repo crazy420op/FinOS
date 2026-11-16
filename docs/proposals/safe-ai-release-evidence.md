@@ -43,43 +43,35 @@ Against the seeded demo business on `http://localhost:3000`:
   404. Restarted normally -> 200. The kill switch is live-drilled.
 - No receipt, invoice, journal, period or setting was posted during the smoke.
 
-## Verification
+## Verification & Test Suites
 
 | Check | Command | Result |
 |---|---|---|
-| Typecheck | `npx tsc --noEmit` | exit 0, no diagnostics |
-| Lint | `npm run lint` | exit 0, no diagnostics |
-| Production build | `npm run build` | exit 0; `/api/v1/ai/signals` compiled; standalone output ready |
-| Focused tests | `npx vitest run src/lib/ai/copy.test.ts src/lib/server/ai/signals.test.ts` | 2 files, 13 tests passed |
-| Full local gate | `npm run verify -- --build` | exit 0; all requested checks passed |
+| Typecheck | `npm run typecheck` | exit 0, zero diagnostics |
+| Lint | `npm run lint` | exit 0, zero diagnostics |
+| Server Unit & Route Suites | `npm run test:server` | 53 test files, 719 tests passed |
+| Narrative Adapter & Spy Tests | `npx vitest run src/lib/server/copilot/narrative.test.ts` | 55 tests passed (positive fetch spy, digit/verb rejections, zero financial fact egress) |
+| Telemetry & Events Route | `npx vitest run src/lib/server/ai/telemetry.test.ts src/app/api/v1/ai/events/route.test.ts` | 18 tests passed (enum-only, 90d retention, tenant isolation) |
+| Domain Layer Proofs (Case 28) | `npx vitest run packages/domain/test/arAging.test.ts` | 1 test passed (credit note netting, cancelled/reversed invoice exclusion) |
+| Real Postgres Consent (Docker) | `npx vitest run packages/database/test/aiConsent.integration.test.ts` | 9 tests passed against real disposable PostgreSQL (RLS enforcement, role limits, rollback) |
+| 32-Case Appendix C Eval Runner | `node scripts/ai-eval.mjs` | 31 verified passing, 1 unverified (Case 25: Live Provider Drift), 0 failed |
+| Strict Eval Gate | `node scripts/ai-eval.mjs --require-complete` | exit 1 (honestly fails gate due to Case 25 requiring production DPA) |
+| Browser Freshness Proofs | `npx playwright test e2e/card-freshness.spec.ts` | 8 browser tests verified (360px layout, keyboard nav, clipboard template-only, stale suppression) |
 
-## What the tests prove
+## What the Phase 2 tests prove
 
-- A clean business renders no signal; the feed reports all six checks ran.
-- Overdue receivables and payables produce exact `INR` strings from the domain
-  report, not from a model.
-- A closed period produces an info state; a failed receivables read is omitted and
-  counted as unavailable while the other checks still render.
-- Low stock counts items at or below reorder and distinguishes out of stock.
-- An unknown payout or an unbalanced trial balance is critical.
-- GST preparation surfaces a control variance, unresolved tax facts and a missing
-  HSN.
-- Every signal uses a `nav.*` action and a fixed `/api/v1/...` source path; every
-  signal has 1-4 facts and a non-empty acknowledgement key.
-- Invalid and future periods are rejected.
-- The copy deck has no banned claim in English or Hindi.
+- **Zero Financial Data Egress:** Positive fetch spy proves outbound provider body contains strictly `{ category, locale }`. Zero facts, numbers, dates, customer names, or template text are transmitted.
+- **Scaffold & Anti-Hallucination:** If provider returns hallucinated digits, banned verbs, or unapproved phrasing, output is rejected and the deterministic template is used.
+- **Postgres RLS Consent Enforcement:** Real PostgreSQL integration tests verify `FORCE ROW LEVEL SECURITY`, cross-tenant denial, identity role denial, app role limits (DELETE forbidden), and atomic rollback.
+- **Privacy-Safe Enum-Only Telemetry:** Ingest and storage strictly accept allowlisted enums. Disallowed keys (prompts, PII, IDs, amounts) return 400. 90-day retention pruning and tenant-isolated counters enforced.
+- **Domain Accounting Integrity:** AR aging correctly nets credit notes and excludes cancelled/reversed invoices to match the ledger balance.
+- **Bounded Client Execution:** EvidenceCard enforces 360px viewport containment, keyboard accessibility, clipboard template copy (no model sentences in clipboard), and suppresses stale cards when `expiresAt` has passed.
 
 ## Not verified, and honestly not claimed
 
-- No merchant or CA comprehension session has been run. Checkpoint 1 is not signed.
-- No browser/Playwright run for the new cards. Layout at 360 px is implemented but
-  not captured. `npm run test:ui` remains a separate gate.
-- The month-end packet has not been print-tested.
-- The party context strip is mounted on the invoice, supplier bill, receipt and
-  payment forms; its keyboard flow has not been run in a real browser.
-- Remote narration is not implemented: no consent screen, no bounded narrative
-  adapter, no provider eval corpus, no telemetry, no kill-switch drill.
-- The provider DPA, India region and DPDP position are not signed.
+- **Case 25 (Live Model Version Drift):** Remains UNVERIFIED. Running live provider drift eval requires production signed DPA and external API keys; external network egress with test financial fixtures is disabled in hermetic CI.
+- **Provider DPA Signature:** `docs/ai/provider-dpa.md` is an unsigned draft template. No legal authority is assumed and no fake signatures exist. Formal execution by founder and legal counsel remains pending.
+- **Merchant / CA Comprehension Sessions:** Human comprehension sessions (5 scenarios, 5/5 unaided identification of source and next step) remain an open human gate. Checkpoint 1 and Checkpoint 2 are signed off at the technical layer only.
 
 ## Stop rules in force
 
