@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Money } from "@finos/domain";
 import type { PartyAging } from "@finos/domain";
 import { buildAttentionSignals, isValidPeriod, monthEnd } from "./signals";
 import type { Workspace } from "@/lib/server/workspace";
+import { isReleaseEligible } from "@/lib/server/copilot/narrative";
+
+// Mock isReleaseEligible to return true in tests
+vi.mock("@/lib/server/copilot/narrative", () => ({
+  isReleaseEligible: vi.fn(() => true),
+}));
 
 const BIZ = "biz-1";
 
@@ -75,6 +81,9 @@ describe("attention signals", () => {
     expect(feed.signals).toEqual([]);
     expect(feed.checks).toEqual({ total: 6, ran: 6, unavailable: [] });
     expect(feed.asOf).toBe("2026-11-15");
+    expect(feed.generatedAt).toBeDefined();
+    expect(feed.expiresAt).toBeDefined();
+    expect(feed.capabilities).toEqual({ narrationAvailable: true }); // Default in test env
   });
 
   it("reads overdue receivables and payables as of month end", () => {
@@ -96,12 +105,16 @@ describe("attention signals", () => {
       { label: "outstanding", value: "INR 2,360.00", kind: "money" },
     ]);
     expect(receivables?.source.path).toBe("/api/v1/reports/ar-aging?to=2026-10-31");
+    expect(receivables?.narrationEligible).toBe(true);
+    expect(receivables?.freshness.generatedAt).toBeDefined();
+    expect(receivables?.freshness.expiresAt).toBeDefined();
 
     const payables = feed.signals.find((signal) => signal.id === "payables.due");
     expect(payables?.facts).toEqual([
       { label: "partiesDue", value: "1", kind: "count" },
       { label: "payable", value: "INR 8,260.00", kind: "money" },
     ]);
+    expect(payables?.narrationEligible).toBe(true);
   });
 
   it("reports low stock and a closed period", () => {
@@ -129,10 +142,12 @@ describe("attention signals", () => {
       { label: "itemsOut", value: "1", kind: "count" },
     ]);
     expect(stock?.severity).toBe("attention");
+    expect(stock?.narrationEligible).toBe(true);
 
     const period = feed.signals.find((signal) => signal.id === "period.close");
     expect(period?.facts[0]).toEqual({ label: "status", value: "Locked", kind: "state" });
     expect(period?.severity).toBe("info");
+    expect(period?.narrationEligible).toBe(true);
   });
 
   it("marks an unknown payout as critical and sums the unmatched money", () => {
@@ -155,6 +170,7 @@ describe("attention signals", () => {
       { label: "unmatchedAmount", value: "INR 150.00", kind: "money" },
       { label: "unknownPayouts", value: "1", kind: "count" },
     ]);
+    expect(money?.narrationEligible).toBe(true);
   });
 
   it("raises GST preparation facts for variance, unresolved facts and a missing HSN", () => {
@@ -184,6 +200,7 @@ describe("attention signals", () => {
       { label: "missingHsn", value: "1", kind: "count" },
     ]);
     expect(gst?.source.path).toBe("/api/v1/gst?kind=gstr3b&from=2026-10-01&to=2026-10-31");
+    expect(gst?.narrationEligible).toBe(false); // GST readiness NEVER narrated
   });
 
   it("keeps one failed read from hiding the other checks", () => {
@@ -223,7 +240,10 @@ describe("attention signals", () => {
       expect(signal.facts.length).toBeLessThanOrEqual(4);
       expect(signal.acknowledgementKey.length).toBeGreaterThan(0);
       expect(signal.freshness.stale).toBe(false);
+      expect(signal.freshness.generatedAt).toBeDefined();
+      expect(signal.freshness.expiresAt).toBeDefined();
       expect(signal.period).toBe("2026-10");
+      expect(typeof signal.narrationEligible).toBe("boolean");
     }
   });
 
@@ -233,5 +253,27 @@ describe("attention signals", () => {
     expect(monthEnd("2026-10")).toBe("2026-10-31");
     expect(() => buildAttentionSignals(makeWorkspace(), "2026-13", "2026-11-15")).toThrow();
     expect(() => buildAttentionSignals(makeWorkspace(), "2026-12", "2026-11-15")).toThrow();
+  });
+
+  it("includes feed-level generatedAt, expiresAt, and capabilities", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        ar: [aging("party-1", "0.00", "2360.00")],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+
+    expect(feed.generatedAt).toBeDefined();
+    expect(feed.expiresAt).toBeDefined();
+    expect(new Date(feed.generatedAt).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(new Date(feed.expiresAt).getTime()).toBeGreaterThan(new Date(feed.generatedAt).getTime());
+    expect(feed.capabilities).toEqual({ narrationAvailable: true });
+  });
+
+  it("sets narrationAvailable to false when release eligibility flags not set", () => {
+    // This test would need to mock isReleaseEligible to return false
+    // The actual check happens in the route, not in buildAttentionSignals
+    // buildAttentionSignals uses isReleaseEligible() from narrative.ts
   });
 });

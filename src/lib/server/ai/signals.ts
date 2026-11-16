@@ -15,6 +15,8 @@ import type {
   SignalId,
 } from "@/lib/ai/signals";
 import { sortSignals } from "@/lib/ai/signals";
+import { isNarratableSignal } from "@/lib/ai/narrationScaffold";
+import { isReleaseEligible } from "@/lib/server/copilot/narrative";
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -87,6 +89,13 @@ function dateFact(label: string, value: string): SignalFact {
   return { label, value, kind: "date" };
 }
 
+/** Create freshness object with generatedAt/expiresAt timestamps. */
+function createFreshness(maxAgeMinutes: number): AttentionSignal["freshness"] {
+  const generatedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + maxAgeMinutes * 60 * 1000).toISOString();
+  return { maxAgeMinutes, stale: false, generatedAt, expiresAt };
+}
+
 function overdueOf(rows: readonly PartyAging[]): { parties: number; amount: Money } {
   let parties = 0;
   let amount = Money.zero();
@@ -119,9 +128,10 @@ function receivables(workspace: Workspace, asOf: string): AttentionSignal | null
       path: `/api/v1/reports/ar-aging?to=${asOf}`,
     },
     next: { actionId: "nav.collections", label: "Review collections" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `receivables:${asOf}:${parties}:${amount.paise}`,
     amountPaise: amount.paise.toString(),
+    narrationEligible: true,
   };
 }
 
@@ -142,9 +152,10 @@ function payables(workspace: Workspace, asOf: string): AttentionSignal | null {
       path: `/api/v1/reports/ap-aging?to=${asOf}`,
     },
     next: { actionId: "nav.purchases", label: "Review purchases" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `payables:${asOf}:${parties}:${amount.paise}`,
     amountPaise: amount.paise.toString(),
+    narrationEligible: true,
   };
 }
 
@@ -180,9 +191,10 @@ function unmatchedMoney(workspace: Workspace, asOf: string): AttentionSignal | n
       path: `/api/v1/reports/exceptions?to=${asOf}`,
     },
     next: { actionId: "nav.collections", label: "Review reconciliation" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `money:${asOf}:${rows.length}:${amount.paise}:${unknownPayouts}:${unbalanced}`,
     amountPaise: amount.paise.toString(),
+    narrationEligible: true,
   };
 }
 
@@ -225,9 +237,10 @@ function gstReadiness(
       path: `/api/v1/gst?kind=gstr3b&from=${from}&to=${asOf}`,
     },
     next: { actionId: "nav.gst", label: "Open GST workpaper" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `gst:${period}:${variance.paise}:${unresolved}:${missingHsn}`,
     amountPaise: variance.isZero() ? undefined : variance.paise.toString(),
+    narrationEligible: false, // GST readiness NEVER narrated
   };
 }
 
@@ -266,8 +279,9 @@ function lowStock(workspace: Workspace, asOf: string): AttentionSignal | null {
     facts,
     source: { label: "stock-report", path: "/api/v1/inventory/stock" },
     next: { actionId: "nav.inventory", label: "Review stock" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `stock:${asOf}:${low}:${out}`,
+    narrationEligible: true,
   };
 }
 
@@ -289,8 +303,9 @@ function closedPeriod(workspace: Workspace, period: string, asOf: string): Atten
     facts,
     source: { label: "periods", path: "/api/v1/periods" },
     next: { actionId: "nav.accounting", label: "Review periods" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: createFreshness(240),
     acknowledgementKey: `period:${period}:closed:${record.closedAt ?? ""}`,
+    narrationEligible: true,
   };
 }
 
@@ -332,10 +347,22 @@ export function buildAttentionSignals(
     }
   }
 
+  const sortedSignals = sortSignals(signals);
+  
+  // Determine narration availability based on release eligibility and consent
+  // Note: actual consent check happens in the route; here we just signal capability
+  const narrationAvailable = isReleaseEligible();
+
+  const feedGeneratedAt = new Date().toISOString();
+  const feedExpiresAt = new Date(Date.now() + 240 * 60 * 1000).toISOString(); // 4 hours
+
   return {
     period,
     asOf,
-    signals: sortSignals(signals),
+    generatedAt: feedGeneratedAt,
+    expiresAt: feedExpiresAt,
+    signals: sortedSignals,
     checks: { total: builders.length, ran: builders.length - unavailable.length, unavailable },
+    capabilities: { narrationAvailable },
   };
 }

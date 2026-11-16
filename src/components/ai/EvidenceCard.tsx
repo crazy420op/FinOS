@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, ArrowUpRight } from "lucide-react";
+import { Sparkles, ArrowUpRight, Wand2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { useLocale } from "@/lib/useLocale";
@@ -8,6 +8,9 @@ import { useSignals } from "@/hooks/useSignals";
 import { signalCopy } from "@/lib/ai/copy";
 import { moduleForAction, signalForModule, type AttentionSignal } from "@/lib/ai/signals";
 import type { ModuleKey } from "@/lib/types";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { csrfToken } from "@/lib/client/csrf";
+import { renderDeterministicNarration } from "@/lib/ai/narrationScaffold";
 
 const TONE: Record<AttentionSignal["severity"], string> = {
   critical: "border-destructive/40 text-destructive",
@@ -26,6 +29,130 @@ function formatAsOf(value: string): string {
   });
 }
 
+/** Hook for AI narration (rephrase) with abort/reset on business/period/locale/signal/asOf changes. */
+function useNarration(signal: AttentionSignal | null, locale: string, capabilities: { narrationAvailable: boolean }) {
+  const [narrationState, setNarrationState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [narrationText, setNarrationText] = useState<string>("");
+  const [narrationSource, setNarrationSource] = useState<"template" | "provider">("template");
+  const abortRef = useRef<AbortController | null>(null);
+  const lastRequestKeyRef = useRef<string>("");
+
+  // Build request key that changes when business/period/locale/signal/asOf changes
+  const businessId = useStore((state) => state.business.id);
+  const period = useStore((state) => state.selectedPeriod);
+  const requestKey = `${businessId}:${period}:${signal?.id}:${locale}:${signal?.asOf}:${signal?.acknowledgementKey}`;
+
+  // Abort and reset when request key changes (business/period/locale/signal/asOf changed)
+  useEffect(() => {
+    if (lastRequestKeyRef.current && requestKey !== lastRequestKeyRef.current) {
+      abortRef.current?.abort();
+      setNarrationState("idle");
+      setNarrationText("");
+      setNarrationSource("template");
+    }
+    lastRequestKeyRef.current = requestKey;
+  }, [requestKey]);
+
+  // Reset when signal becomes null
+  useEffect(() => {
+    if (!signal) {
+      abortRef.current?.abort();
+      setNarrationState("idle");
+      setNarrationText("");
+      setNarrationSource("template");
+    }
+  }, [signal]);
+
+  const rephrase = useCallback(async () => {
+    if (!signal || !capabilities.narrationAvailable) return;
+    
+    // Get CSRF token from cookie
+    const csrfTokenValue = csrfToken();
+    if (!csrfTokenValue) {
+      setNarrationState("error");
+      return;
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setNarrationState("loading");
+
+    try {
+      const response = await fetch("/api/v1/ai/narrate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-business-id": businessId,
+          "x-csrf-token": csrfTokenValue, // CSRF header for same-origin business header
+        },
+        credentials: "same-origin",
+        redirect: "error",
+        signal: controller.signal,
+        body: JSON.stringify({
+          signalId: signal.id,
+          period: signal.period,
+          locale: locale === "hi" ? "hi" : "en",
+        }),
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        if (response.status === 404 && error.error?.code === "NARRATION_DISABLED") {
+          // Server says narration not available - stay on deterministic template
+          setNarrationState("success");
+          setNarrationSource("template");
+          return;
+        }
+        throw new Error(error.error?.message || "Narration failed");
+      }
+
+      const data = await response.json();
+      if (data.data) {
+        const res = data.data;
+        const expectedLocale = locale === "hi" ? "hi" : "en";
+        // Validate assisted result identity: signalId, period, locale, asOf must strictly match
+        if (
+          res.signalId === signal.id &&
+          res.period === signal.period &&
+          res.locale === expectedLocale &&
+          res.asOf === signal.asOf
+        ) {
+          setNarrationText(res.narration);
+          setNarrationSource(res.source);
+          setNarrationState("success");
+        } else {
+          // Result identity mismatch (e.g. stale response from changed signal/period/locale/asOf)
+          setNarrationState("idle");
+          setNarrationText("");
+          setNarrationSource("template");
+        }
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      // On error, fall back to deterministic template
+      setNarrationState("success");
+      setNarrationSource("template");
+    }
+  }, [signal, locale, capabilities.narrationAvailable, businessId]);
+
+  const copyToClipboard = useCallback(async () => {
+    if (!signal) return;
+    // Clipboard copies deterministic template ONLY, never unverified provider text
+    const deterministic = renderDeterministicNarration(signal, locale === "hi" ? "hi" : "en");
+    try {
+      await navigator.clipboard.writeText(deterministic.text);
+    } catch {
+      // Clipboard API failed - silent fail per compact UI
+    }
+  }, [signal, locale]);
+
+  return { narrationState, narrationText, narrationSource, rephrase, copyToClipboard };
+}
+
 /**
  * One conditional card for the module that owns the signal. It renders nothing
  * when the signal is normal, when the role cannot read it, or when the read
@@ -35,15 +162,24 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
   const setModule = useStore((state) => state.setModule);
   const { locale } = useLocale();
   const copy = signalCopy(locale);
-  const { state, visible, acknowledge } = useSignals();
+  const { state, visible, acknowledge, capabilities } = useSignals();
+
+  // Get signal early for hook (hook handles null signal)
+  const signal = state === "ready" ? (signalForModule(visible, module) ?? null) : null;
+
+  // AI narration hook - called unconditionally to satisfy React hooks rules
+  const { narrationState, narrationText, narrationSource, rephrase, copyToClipboard } = useNarration(signal, locale, capabilities);
 
   if (state !== "ready") return null;
-  const signal = signalForModule(visible, module);
   if (!signal) return null;
 
   const target = moduleForAction(signal.next.actionId);
   const money = signal.facts.find((fact) => fact.kind === "money");
   const others = signal.facts.filter((fact) => fact.kind !== "money");
+
+  // Show either AI narration or deterministic template
+  const displayText = narrationState === "success" && narrationText ? narrationText : null;
+  const isUsingProvider = narrationSource === "provider";
 
   return (
     <section
@@ -76,7 +212,19 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
               </span>
             ))}
             <span>{copy.asOf(formatAsOf(signal.asOf))}</span>
+            {isUsingProvider && (
+              <span className="ml-2 inline-flex items-center rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                AI assisted
+              </span>
+            )}
           </p>
+
+          {/* AI Narration display */}
+          {displayText && (
+            <p className="mt-2 text-sm text-foreground" data-narration-source={narrationSource}>
+              {displayText}
+            </p>
+          )}
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button
@@ -89,6 +237,45 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
               {copy.ctas[signal.id]}
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </Button>
+            
+            {/* Rephrase with AI button - only when narration eligible and capability available */}
+            {signal.narrationEligible && capabilities.narrationAvailable && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={rephrase}
+                disabled={narrationState === "loading"}
+                aria-label="Rephrase with AI"
+              >
+                {narrationState === "loading" ? (
+                  <>
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                    <span>Rephrasing…</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="h-3 w-3" aria-hidden="true" />
+                    <span>Rephrase with AI</span>
+                  </>
+                )}
+              </Button>
+            )}
+
+            {/* Copy template button - always available, copies deterministic template */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={copyToClipboard}
+              aria-label="Copy template"
+            >
+              <Copy className="h-3 w-3" aria-hidden="true" />
+              <span>Copy template</span>
+            </Button>
+
             <Button
               type="button"
               variant="ghost"

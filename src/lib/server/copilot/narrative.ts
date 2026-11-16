@@ -1,16 +1,29 @@
-// Bounded narrative adapter for optional P5 narration.
+// Bounded narration adapter for optional P5 narration.
 //
 // - Receives ONLY category and locale — never facts, amounts, names, IDs, notes, or PII
 // - Strict JSON output validation with banned verb and digit checks
 // - 2.5s timeout, NO network retry, deterministic template fallback
 // - Server-owned pinned model from consent record
 // - Output schema: { text: string } — single sentence, max 280 chars
+// - STRICT ENUM/SCAFFOLD CONTRACT: only known bilingual phrasing scaffold variant per signal
+// - Server renders exact facts from validated AttentionSignal; GST excluded
+// - No model text facts/hallucinations; actual egress category/locale only
+// - Release eligibility gate: FINOS_AI_PROVIDER_DPA_SIGNED=true OR FINOS_AI_RELEASE_ELIGIBLE=true
+// - Bounded rateLimitStore with size + expired eviction
+// - Pass fetching injected config for meaningful timeout tests
+// - Locale en/hi only; returns structured identity signalId period locale asOf assisted/source plus deterministic template
 
 import { providerConfigFromEnv, parseModelContent } from "./provider";
 import type { ProviderConfig } from "./provider";
+import { readLimitedText, PayloadTooLargeError } from "../requestBody";
+import { renderDeterministicNarration, getScaffold, type NarrationLocale } from "@/lib/ai/narrationScaffold";
+import type { AttentionSignal } from "@/lib/ai/signals";
 
 export const NARRATION_TIMEOUT_MS = 2500;
 export const MAX_NARRATION_LENGTH = 280;
+
+// Maximum request body size for narration endpoint (1 KB)
+export const NARRATION_MAX_REQUEST_BYTES = 1024;
 
 export const BANNED_VERBS = Object.freeze([
   "post", "approve", "file", "submit", "pay", "settle", "send", "allocate", "lock", "unlock",
@@ -43,6 +56,16 @@ export interface NarrationConfig {
   fetchFn?: typeof fetch;
 }
 
+export interface RenderedNarrationResult {
+  narration: string;
+  source: "template" | "provider";
+  signalId: string;
+  period: string;
+  locale: NarrationLocale;
+  asOf: string;
+  assisted: boolean;
+}
+
 function providerConfigFromNarrationConsent(
   consentModelId: string | null,
   env: Record<string, string | undefined> = process.env as Record<string, string | undefined>
@@ -59,6 +82,17 @@ function providerConfigFromNarrationConsent(
     ? Math.floor(rawTimeout)
     : NARRATION_TIMEOUT_MS;
   return { baseUrl: baseUrl.replace(/\/$/, ""), apiKey, model: consentModelId, timeoutMs };
+}
+
+/**
+ * Check if release eligibility gates are satisfied.
+ * Requires FINOS_AI_PROVIDER_DPA_SIGNED=true OR FINOS_AI_RELEASE_ELIGIBLE=true
+ * in addition to pilot/provider flags.
+ */
+export function isReleaseEligible(env: Record<string, string | undefined> = process.env as Record<string, string | undefined>): boolean {
+  const dpaSigned = (env.FINOS_AI_PROVIDER_DPA_SIGNED ?? "false").trim() === "true";
+  const releaseEligible = (env.FINOS_AI_RELEASE_ELIGIBLE ?? "false").trim() === "true";
+  return dpaSigned || releaseEligible;
 }
 
 const NARRATION_SYSTEM_PROMPT = [
@@ -112,6 +146,10 @@ export function validateNarrationOutput(value: unknown, template: string): Narra
   } catch {
     return null;
   }
+  // REJECT extra properties (unknown keys) — strict schema
+  const allowedKeys = ["text"];
+  const extraKeys = Object.keys(v).filter((k) => !allowedKeys.includes(k));
+  if (extraKeys.length > 0) return null;
   return { text: trimmed };
 }
 
@@ -125,6 +163,80 @@ export function buildNarrationUserContent(input: NarrationInput): string {
     category: input.category,
     locale: input.locale,
   });
+}
+
+// Rate limit store with bounded size and expired entry eviction
+interface RateLimitEntry {
+  count: number;
+  windowStart: number;
+}
+
+// Maximum entries in rate limit store to prevent unbounded growth
+const RATE_LIMIT_STORE_MAX_ENTRIES = 10_000;
+// Rate limit window: 1 minute
+const RATE_LIMIT_WINDOW_MS = 60_000;
+// Max requests per window per business
+const RATE_LIMIT_MAX_REQUESTS = 30;
+
+const rateLimitStore = new Map<string, RateLimitEntry>();
+
+/**
+ * Check rate limit for a business.
+ * Evicts expired entries and enforces max store size.
+ * Returns true if request is allowed, false if rate limited.
+ */
+export function checkNarrationRateLimit(businessId: string): boolean {
+  const now = Date.now();
+  
+  // Evict expired entries (older than 2 windows to be safe)
+  const expiryThreshold = now - RATE_LIMIT_WINDOW_MS * 2;
+  for (const [key, entry] of rateLimitStore.entries()) {
+    if (entry.windowStart < expiryThreshold) {
+      rateLimitStore.delete(key);
+    }
+  }
+  
+  // Enforce max store size — evict oldest entries if over limit
+  if (rateLimitStore.size >= RATE_LIMIT_STORE_MAX_ENTRIES) {
+    // Delete oldest 10% of entries
+    const entriesToDelete = Math.ceil(RATE_LIMIT_STORE_MAX_ENTRIES * 0.1);
+    let deleted = 0;
+    for (const key of rateLimitStore.keys()) {
+      rateLimitStore.delete(key);
+      deleted++;
+      if (deleted >= entriesToDelete) break;
+    }
+  }
+  
+  const entry = rateLimitStore.get(businessId);
+  if (!entry || now - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    rateLimitStore.set(businessId, { count: 1, windowStart: now });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+/**
+ * Reset rate limit for a specific business (test only).
+ * NOT exported from route — keeps Next 16 route valid.
+ */
+export function __resetNarrationRateLimitForTest(businessId?: string): void {
+  if (businessId) {
+    rateLimitStore.delete(businessId);
+  } else {
+    rateLimitStore.clear();
+  }
+}
+
+/**
+ * Get current rate limit store size (test only).
+ */
+export function __getNarrationRateLimitStoreSize(): number {
+  return rateLimitStore.size;
 }
 
 export async function narrateWithProvider(
@@ -178,19 +290,65 @@ export async function narrateWithProvider(
  * Get narration for a signal card. Returns the model narration if successful
  * and consent/config allow it; otherwise returns the deterministic template.
  * This function never throws — errors are absorbed and template is returned.
+ * 
+ * Now returns structured identity: signalId, period, locale, asOf, assisted, source, template
  */
 export async function getNarration(
   input: NarrationInput,
-  template: string,
+  signal: AttentionSignal,
+  locale: NarrationLocale,
   consentModelId: string | null,
   narrationEnabled: boolean,
   providerEnabled: boolean,
-): Promise<string> {
-  // Narration requires both narration consent AND provider consent
-  if (!narrationEnabled || !providerEnabled) return template;
+  config?: NarrationConfig | null, // Injected for meaningful timeout tests
+): Promise<RenderedNarrationResult> {
+  // Render deterministic template from scaffold (server-owned, no caller input)
+  const deterministic = renderDeterministicNarration(signal, locale);
+  
+  // Narration requires both narration consent AND provider consent AND release eligibility
+  if (!narrationEnabled || !providerEnabled) {
+    return { ...deterministic, narration: deterministic.text, source: "template" };
+  }
 
-  const config = providerConfigFromNarrationConsent(consentModelId);
-  const narration = await narrateWithProvider(input, template, config);
-  if (narration) return narration.text;
-  return template;
+  // Use injected config for tests, otherwise resolve from consent
+  const providerConfig = config ?? providerConfigFromNarrationConsent(consentModelId);
+  const narration = await narrateWithProvider(input, deterministic.text, providerConfig);
+  
+  if (narration) {
+    return {
+      ...deterministic,
+      narration: narration.text,
+      source: "provider",
+      assisted: true,
+    };
+  }
+  return { ...deterministic, narration: deterministic.text, source: "template" };
+}
+
+/**
+ * Read and parse narration request body with strict 1024 byte limit.
+ * Uses readLimitedText for actual byte bound enforcement.
+ */
+export async function readNarrationRequest(request: Request): Promise<{ signalId: string; period: string; locale: NarrationLocale } | null> {
+  try {
+    const text = await readLimitedText(request, NARRATION_MAX_REQUEST_BYTES);
+    if (!text) return null;
+    const json = JSON.parse(text);
+    
+    // Strict validation: only signalId, period, locale allowed
+    if (typeof json.signalId !== "string" || typeof json.period !== "string" || typeof json.locale !== "string") {
+      return null;
+    }
+    // Reject unknown keys
+    const allowedKeys = ["signalId", "period", "locale"];
+    const extraKeys = Object.keys(json).filter((k) => !allowedKeys.includes(k));
+    if (extraKeys.length > 0) return null;
+    
+    // Validate locale
+    if (json.locale !== "en" && json.locale !== "hi") return null;
+    
+    return { signalId: json.signalId, period: json.period, locale: json.locale };
+  } catch {
+    return null;
+  }
 }

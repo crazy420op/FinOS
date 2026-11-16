@@ -1,7 +1,8 @@
-import { apiError, apiOk, handleApiError, requireAuth, setCors } from "../../_lib";
+import { apiError, apiOk, handleApiError, requireAuth } from "../../_lib";
 import { buildAttentionSignals, isValidPeriod, kolkataToday } from "@/lib/server/ai/signals";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { getAiConsent } from "@/lib/server/ai/consent";
+import { isReleaseEligible } from "@/lib/server/copilot/narrative";
 
 export const runtime = "nodejs";
 
@@ -32,8 +33,30 @@ export async function GET(request: Request) {
     }
 
     try {
-      const signals = buildAttentionSignals(workspace, period);
-      return apiOk(signals);
+      const feed = buildAttentionSignals(workspace, period);
+
+      // Capability flags computed from consent + deployment environment
+      const aiNarrationMode = (process.env.AI_NARRATION ?? "off").trim();
+      const providerEnabledFlag = (process.env.FINOS_COPILOT_PROVIDER_ENABLED ?? "false").trim() === "true";
+      const aiBriefingMode = (process.env.AI_BRIEFING ?? "local").trim();
+      const configuredModel = (process.env.COPILOT_MODEL ?? "").trim();
+      const releaseEligible = isReleaseEligible();
+
+      const narrationAvailable =
+        Boolean(consent.narrationEnabled) &&
+        Boolean(consent.providerEnabled) &&
+        Boolean(consent.modelId) &&
+        Boolean(configuredModel) &&
+        consent.modelId === configuredModel &&
+        aiNarrationMode === "pilot" &&
+        providerEnabledFlag &&
+        aiBriefingMode !== "off" &&
+        releaseEligible;
+
+      return apiOk({
+        ...feed,
+        capabilities: { narrationAvailable },
+      });
     } catch (e) {
       console.error("Signal generation failed", e);
       return apiError(500, "INTERNAL_ERROR", "Signal generation failed");

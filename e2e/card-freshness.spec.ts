@@ -1,0 +1,262 @@
+import { expect, test, type Page } from "@playwright/test";
+import { BUSINESS, SEED } from "../src/lib/seed";
+
+const permissions = [
+  "dashboard.view",
+  "sales.view",
+  "sales.draft",
+  "reports.view",
+  "gst.view",
+  "audit.view",
+  "journals.manage",
+  "collect.view",
+];
+
+const mockFeed = {
+  period: BUSINESS.period,
+  asOf: `${BUSINESS.period}-16`,
+  generatedAt: "2026-10-15T12:00:00.000Z",
+  expiresAt: "2026-10-15T16:00:00.000Z",
+  signals: [
+    {
+      id: "receivables.overdue",
+      severity: "critical",
+      cadence: "chronic",
+      period: BUSINESS.period,
+      asOf: `${BUSINESS.period}-16`,
+      facts: [
+        { label: "partiesOverdue", kind: "count", value: "3" },
+        { label: "outstanding", kind: "money", value: "₹45,000" },
+      ],
+      source: { label: "receivables-aging", path: "/api/v1/sales/invoices" },
+      next: { actionId: "nav.collections", label: "Review collections" },
+      freshness: {
+        maxAgeMinutes: 240,
+        stale: false,
+        generatedAt: "2026-10-15T12:00:00.000Z",
+        expiresAt: "2026-10-15T16:00:00.000Z",
+      },
+      acknowledgementKey: "rec:16:3",
+      narrationEligible: true,
+    },
+  ],
+  checks: { total: 6, ran: 6, unavailable: [] },
+  capabilities: { narrationAvailable: true },
+};
+
+async function setupFreshness(page: Page, baseURL: string, options: {
+  access?: string[];
+  feed?: unknown;
+  feedDelayMs?: number;
+  feedStatus?: number;
+  locale?: "en" | "hi";
+} = {}) {
+  const {
+    access = permissions,
+    feed = mockFeed,
+    feedDelayMs = 0,
+    feedStatus = 200,
+    locale = "en",
+  } = options;
+
+  await page.clock.setFixedTime(new Date("2026-10-15T12:00:00Z"));
+  await page.context().addCookies([{ name: "finos_session", value: "assistant-fixture", url: baseURL }]);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  if (locale === "hi") {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("finos.locale", "hi");
+    });
+  } else {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("finos.locale", "en");
+    });
+  }
+
+  const forbidden: string[] = [];
+
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(baseURL).origin) {
+      if (["fetch", "xhr", "ping"].includes(route.request().resourceType())) forbidden.push(url.origin);
+      return route.abort();
+    }
+    if (!url.pathname.startsWith("/api/")) return route.continue();
+
+    if (url.pathname === "/api/v1/state") {
+      return route.fulfill({ json: { data: { ...SEED, business: BUSINESS, locations: [] }, meta: { version: "1" } } });
+    }
+    if (url.pathname === "/api/auth/session") {
+      return route.fulfill({ json: { data: { business: BUSINESS, user: { name: "Fixture user" }, role: "ACCOUNTANT", permissions: access }, meta: { version: "1" } } });
+    }
+    if (url.pathname === "/api/v1/periods") {
+      return route.fulfill({ json: { data: [{ periodKey: BUSINESS.period, status: "OPEN" }], meta: { version: "1" } } });
+    }
+    if (url.pathname === "/api/v1/ai/signals") {
+      if (feedDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, feedDelayMs));
+      }
+      if (feedStatus !== 200) {
+        return route.fulfill({ status: feedStatus, json: { error: { code: "FORBIDDEN", message: "Access denied" } } });
+      }
+      return route.fulfill({ json: { data: feed, meta: { version: "1" } } });
+    }
+
+    if (url.pathname === "/api/v1/ai/narrate") {
+      if (route.request().method() !== "POST") {
+        forbidden.push(url.pathname);
+        return route.abort();
+      }
+      return route.fulfill({
+        json: {
+          data: {
+            signalId: "receivables.overdue",
+            period: BUSINESS.period,
+            locale,
+            asOf: `${BUSINESS.period}-16`,
+            narration: locale === "hi" ? "? ???? ?????? ????" : "3 accounts are overdue for payment.",
+            source: "provider",
+          },
+          meta: { version: "1" },
+        },
+      });
+    }
+
+    return route.fulfill({ json: { data: [], meta: { version: "1" } } });
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: BUSINESS.name, exact: true })).toBeVisible();
+  return { forbidden };
+}
+
+test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+  });
+
+  test("renders deterministic card on 360px mobile without horizontal overflow", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!);
+
+    // DailyBriefing on dashboard
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toBeVisible();
+
+    // Verify viewport containment
+    const overflows = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(overflows).toBe(true);
+
+    // Verify authoritative numbers
+    await expect(briefing).toContainText("3");
+    await expect(briefing).toContainText("\u20b945,000");
+  });
+
+  test("keyboard navigation: allows traversing actions and source links via Tab and Enter", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!);
+
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toBeVisible();
+
+    // Find the review collections button inside briefing and trigger via keyboard
+    const ctaButton = briefing.getByRole("button", { name: "Review collections" });
+    await ctaButton.focus();
+    await expect(ctaButton).toBeFocused();
+
+    // Tab to next button (Got it)
+    await page.keyboard.press("Tab");
+    const ackButton = briefing.getByRole("button", { name: "Got it" });
+    await expect(ackButton).toBeFocused();
+
+    // Tab to source link
+    await page.keyboard.press("Tab");
+    const sourceLink = briefing.getByRole("link", { name: /View source/i });
+    await expect(sourceLink).toBeFocused();
+    expect(await sourceLink.getAttribute("href")).toBe("/api/v1/sales/invoices");
+  });
+
+  test("copy template button copies deterministic template ONLY", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!);
+
+    // Open mobile sidebar drawer and navigate to Sales where receivables.overdue EvidenceCard lives
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "Sales" }).click();
+
+    const card = page.locator('[data-assistant-card="deterministic"]');
+    await expect(card).toBeVisible();
+
+    // Click Copy template button
+    const copyBtn = card.getByLabel("Copy template");
+    await expect(copyBtn).toBeVisible();
+    await copyBtn.click();
+
+    // Verify clipboard content contains the deterministic text
+    const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboardText).toContain("3 parties overdue");
+    expect(clipboardText).toContain("₹45,000 outstanding");
+    expect(clipboardText).toContain("Review collections");
+  });
+
+  test("renders in Hindi with proper i18n copy", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!, { locale: "hi" });
+
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toBeVisible();
+
+    // Hindi text checks using unicode escape sequences
+    await expect(briefing).toContainText("\u0906\u091c");
+    await expect(briefing).toContainText("\u092c\u0915\u093e\u092f\u093e \u0935\u0938\u0942\u0932\u0940");
+  });
+
+  test("loading state renders accessible busy indicator", async ({ page, baseURL }) => {
+    // Delay feed by 2000ms
+    await setupFreshness(page, baseURL!, { feedDelayMs: 2000 });
+
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toHaveAttribute("aria-busy", "true");
+  });
+
+  test("empty state renders 'No verified items in the checks that ran.' when feed has 0 signals", async ({ page, baseURL }) => {
+    const emptyFeed = { ...mockFeed, signals: [] };
+    await setupFreshness(page, baseURL!, { feed: emptyFeed });
+
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toBeVisible();
+    await expect(briefing).toContainText("No verified items in the checks that ran.");
+  });
+
+  test("denied state renders nothing when user lacks reports.view permission", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!, { access: ["dashboard.view"], feedStatus: 403 });
+
+    // Briefing and evidence card must not be present
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toHaveCount(0);
+
+    const card = page.locator('[data-assistant-card="deterministic"]');
+    await expect(card).toHaveCount(0);
+  });
+
+  test("stale behavior: hides expired signals when expiresAt has passed", async ({ page, baseURL }) => {
+    // Current test time is 12:00:00Z. Set expiresAt to 11:00:00Z (already expired!)
+    const expiredFeed = {
+      ...mockFeed,
+      expiresAt: "2026-10-15T11:00:00.000Z",
+      signals: [
+        {
+          ...mockFeed.signals[0],
+          freshness: {
+            ...mockFeed.signals[0].freshness,
+            expiresAt: "2026-10-15T11:00:00.000Z",
+          },
+        },
+      ],
+    };
+
+    await setupFreshness(page, baseURL!, { feed: expiredFeed });
+
+    // Since the only signal is expired, visible signals list is empty!
+    const briefing = page.locator('[data-assistant-briefing="deterministic"]');
+    await expect(briefing).toBeVisible();
+    await expect(briefing).toContainText("All verified items are acknowledged for this session.");
+    await expect(briefing.locator("text=Overdue receivables")).toHaveCount(0);
+  });
+});

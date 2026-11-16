@@ -1,16 +1,16 @@
 import { apiError, apiOk, handleApiError, requireAuth } from "../../_lib";
 import { getAiConsent } from "@/lib/server/ai/consent";
-import { getNarration, type NarrationInput, NARRATION_TIMEOUT_MS } from "@/lib/server/copilot/narrative";
+import { 
+  getNarration, 
+  type NarrationInput, 
+  NARRATION_TIMEOUT_MS,
+  checkNarrationRateLimit,
+  isReleaseEligible,
+  readNarrationRequest,
+} from "@/lib/server/copilot/narrative";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildAttentionSignals, isValidPeriod } from "@/lib/server/ai/signals";
-import { z } from "zod";
-
-// Strict request schema: ONLY signalId, period, locale. No template, no facts, no asOf, no unknown keys.
-const narrateRequestSchema = z.object({
-  signalId: z.string(),
-  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
-  locale: z.enum(["en", "hi"]), // actual contract: en/hi only
-}).strict();
+import { kolkataToday } from "@/lib/server/ai/signals";
 
 // Valid signal IDs that can be narrated (GST readiness is explicitly excluded from provider calls)
 const NARRABLE_SIGNAL_IDS = Object.freeze([
@@ -22,46 +22,18 @@ const NARRABLE_SIGNAL_IDS = Object.freeze([
   // "gst.readiness" is intentionally excluded — GST readiness NEVER calls provider
 ]);
 
-// Per-business rate limit: max 30 narration requests per minute per business
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 30;
-const rateLimitStore = new Map<string, { count: number; windowStart: number }>();
-
-// Test-only reset function
-export function __resetRateLimitForTest(): void {
-  rateLimitStore.clear();
-}
-
-function checkRateLimit(businessId: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitStore.get(businessId);
-  if (!entry || now - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
-    rateLimitStore.set(businessId, { count: 1, windowStart: now });
-    return true;
-  }
-  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
-}
-
-// Build deterministic template from signal facts (server-owned, no caller input)
-function buildTemplateFromSignal(signal: { id: string; facts: Array<{ label: string; value: string }>; next: { label: string } }): string {
-  const factStrings = signal.facts.map((f) => `${f.label}: ${f.value}`).join("; ");
-  return `${signal.id} — ${factStrings}. ${signal.next.label}.`;
-}
-
 export const runtime = "nodejs";
 
 // Optional narration endpoint (P5). Requires:
 // - reports.view permission with mutation:true (CSRF enforced for session auth)
 // - AI_NARRATION=pilot deployment flag
 // - FINOS_COPILOT_PROVIDER_ENABLED=true
+// - FINOS_AI_PROVIDER_DPA_SIGNED=true OR FINOS_AI_RELEASE_ELIGIBLE=true (release eligibility gate)
 // - Owner consent for narration (narrationEnabled) and provider (providerEnabled) with pinned model
 // - Signal must exist and be narratable (GST readiness excluded)
-// - Per-business rate limit enforced
+// - Per-business rate limit enforced (bounded store with expired eviction)
 // - Consent pinned model must equal configured server model
+// - Request body strictly limited to 1024 bytes, only signalId/period/locale accepted
 // Returns the deterministic template if narration is unavailable, fails, or disabled.
 export async function POST(request: Request) {
   try {
@@ -81,57 +53,56 @@ export async function POST(request: Request) {
       return apiError(404, "NARRATION_DISABLED", "Narration not available");
     }
 
-    // 4. Check AI_BRIEFING flag - if off, narration also off
+    // 4. Check release eligibility gate: FINOS_AI_PROVIDER_DPA_SIGNED=true OR FINOS_AI_RELEASE_ELIGIBLE=true
+    if (!isReleaseEligible()) {
+      return apiError(404, "NARRATION_DISABLED", "Narration not available: release eligibility not met");
+    }
+
+    // 5. Check AI_BRIEFING flag - if off, narration also off
     const aiBriefingMode = (process.env.AI_BRIEFING ?? "local").trim();
     if (aiBriefingMode === "off") {
       return apiError(404, "NARRATION_DISABLED", "Narration not available");
     }
 
-    // 5. Get consent
+    // 6. Get consent
     const consent = await getAiConsent(businessId);
     if (!consent.narrationEnabled || !consent.providerEnabled || !consent.modelId) {
       return apiError(404, "NARRATION_DISABLED", "Narration not enabled for this business");
     }
 
-    // 6. Enforce consent pinned model equals configured server model
+    // 7. Enforce consent pinned model equals configured server model
     const configuredModel = (process.env.COPILOT_MODEL ?? "").trim();
     if (!configuredModel || consent.modelId !== configuredModel) {
       return apiError(404, "NARRATION_DISABLED", "Narration not available: model mismatch");
     }
 
-    // 7. Per-business rate limit
-    if (!checkRateLimit(businessId)) {
+    // 8. Per-business rate limit (bounded store with expired eviction)
+    if (!checkNarrationRateLimit(businessId)) {
       return apiError(429, "RATE_LIMITED", "Too many narration requests. Try again later.");
     }
 
-    // 8. Strict request validation with Zod (rejects unknown keys, wrong types, missing fields)
-    let json: unknown;
-    try {
-      json = await request.json();
-    } catch {
-      return apiError(400, "BAD_REQUEST", "Malformed JSON body");
+    // 9. Read request body with strict 1024 byte limit and strict schema validation
+    const body = await readNarrationRequest(request);
+    if (!body) {
+      return apiError(400, "BAD_REQUEST", "Invalid request: malformed JSON, unknown keys, or missing fields");
     }
-    const parseResult = narrateRequestSchema.safeParse(json);
-    if (!parseResult.success) {
-      return apiError(400, "BAD_REQUEST", "Invalid request: " + parseResult.error.issues.map(e => e.message).join("; "));
-    }
-    const { signalId, period, locale } = parseResult.data;
+    const { signalId, period, locale } = body;
 
-    // 9. Validate signalId is narratable (excludes gst.readiness)
+    // 10. Validate signalId is narratable (excludes gst.readiness)
     if (!NARRABLE_SIGNAL_IDS.includes(signalId)) {
       return apiError(400, "BAD_REQUEST", "Invalid or non-narratable signalId");
     }
 
-    // 10. Validate period is not in future
+    // 11. Validate period is not in future
     if (!isValidPeriod(period)) {
       return apiError(400, "BAD_REQUEST", "Invalid period format");
     }
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date());
+    const today = kolkataToday();
     if (period > today.slice(0, 7)) {
       return apiError(400, "BAD_REQUEST", "Period cannot be in the future");
     }
 
-    // 11. Recompute signal from loadWorkspace + buildAttentionSignals — NEVER accept caller facts
+    // 12. Recompute signal from loadWorkspace + buildAttentionSignals — NEVER accept caller facts
     const workspace = await loadWorkspace(businessId);
     if (!workspace) {
       return apiError(400, "BAD_REQUEST", "Workspace not found");
@@ -142,25 +113,25 @@ export async function POST(request: Request) {
       return apiError(404, "NOT_FOUND", "Signal not found or not active for this period");
     }
 
-    // 12. Build deterministic template server-side from signal facts
-    const template = buildTemplateFromSignal(signal);
-
-    // 13. Prepare narration input (category + locale ONLY — no template sent to provider)
-    const narrationInput: NarrationInput = {
-      category: signalId,
+    // 13. Get narration with structured identity (template always rendered server-side from scaffold)
+    const result = await getNarration(
+      { category: signalId, locale },
+      signal,
       locale,
-    };
-
-    // 14. Get narration (with 2.5s timeout, no retries, fallback to template)
-    const narration = await getNarration(
-      narrationInput,
-      template,
       consent.modelId,
       consent.narrationEnabled,
       consent.providerEnabled,
     );
 
-    return apiOk({ narration, source: narration === template ? "template" : "provider" });
+    return apiOk({
+      narration: result.narration,
+      source: result.source,
+      signalId: result.signalId,
+      period: result.period,
+      locale: result.locale,
+      asOf: result.asOf,
+      assisted: result.assisted,
+    });
   } catch (error) {
     return handleApiError(error);
   }

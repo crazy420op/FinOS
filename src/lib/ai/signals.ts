@@ -47,21 +47,39 @@ export interface AttentionSignal {
   facts: SignalFact[];
   source: { label: SignalSourceKey; path: string };
   next: { actionId: CatalogActionId; label: string };
-  freshness: { maxAgeMinutes: number; stale: boolean };
+  /** Freshness info: maxAgeMinutes for staleness, stale boolean, and retrieval timestamps. */
+  freshness: {
+    maxAgeMinutes: number;
+    stale: boolean;
+    /** ISO timestamp when the signal facts were retrieved/generated. */
+    generatedAt: string;
+    /** ISO timestamp when the signal facts expire and should be refetched. */
+    expiresAt: string;
+  };
   /** Stable until the amount, count or state changes. */
   acknowledgementKey: string;
   /** Display string, for ordering only. Never parsed for money math. */
   amountPaise?: string;
+  /** Whether this signal is eligible for AI narration (provider-assisted rephrase). */
+  narrationEligible?: boolean;
 }
 
 export interface SignalFeed {
   period: string;
   asOf: string;
+  /** ISO timestamp when the feed was generated. */
+  generatedAt: string;
+  /** ISO timestamp when the feed expires and should be refetched. */
+  expiresAt: string;
   signals: AttentionSignal[];
   checks: {
     total: number;
     ran: number;
     unavailable: SignalId[];
+  };
+  /** Server capability flags: whether narration is available for this business. */
+  capabilities: {
+    narrationAvailable: boolean;
   };
 }
 

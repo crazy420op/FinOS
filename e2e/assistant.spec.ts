@@ -34,7 +34,8 @@ async function setup(page: Page, baseURL: string, access = permissions) {
 test("briefing uses authoritative strings and no external AI or financial write", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const requests = await setup(page, baseURL!);
-  await page.getByRole("button", { name: "Prepare briefing", exact: true }).click();
+  await page.getByRole("button", { name: "AI workspace", exact: true }).click();
+  await page.getByRole("button", { name: "Monthly briefing", exact: true }).click();
   const result = page.getByRole("region", { name: "Report explanation" });
   await expect(result).toContainText("12345678901234567.89");
   await expect(result).toContainText("-123.45");
@@ -64,9 +65,10 @@ test("mobile assistant traps focus, fits the viewport and restores its launcher"
 });
 
 test("report access denial makes no report read and keeps the workspace available", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const requests = await setup(page, baseURL!, ["dashboard.view", "sales.view"]);
-  await page.getByRole("button", { name: "Prepare briefing", exact: true }).click();
-  await expect(page.getByRole("region", { name: "AI workspace" }).getByRole("alert")).toContainText("Your role cannot read this report");
+  await page.getByRole("button", { name: "AI workspace", exact: true }).click();
+  await expect(page.getByRole("region", { name: "AI workspace" })).toContainText("Your current role has no access to these report summaries");
   expect(requests.reportReads).toEqual([]);
   await page.getByRole("button", { name: "Close AI workspace" }).click();
   await expect(page.getByRole("heading", { name: BUSINESS.name, exact: true })).toBeVisible();
@@ -74,9 +76,11 @@ test("report access denial makes no report read and keeps the workspace availabl
 });
 
 test("report failure does not prevent opening an existing financial form", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const requests = await setup(page, baseURL!);
   await page.route("**/api/v1/reports/profit-loss?*", route => route.fulfill({ status: 503, json: { error: { message: "private provider details" } } }));
-  await page.getByRole("button", { name: "Prepare briefing", exact: true }).click();
+  await page.getByRole("button", { name: "AI workspace", exact: true }).click();
+  await page.getByRole("button", { name: "Monthly briefing", exact: true }).click();
   await expect(page.getByRole("region", { name: "AI workspace" }).getByRole("alert")).toContainText("The report could not be loaded");
   await expect(page.getByText("private provider details")).toHaveCount(0);
   await page.getByRole("button", { name: "Close AI workspace" }).click();
@@ -123,8 +127,10 @@ test("period changes cancel and discard a slow explanation", async ({ page, base
 });
 
 test("pausing the assistant leaves financial navigation and forms available", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const requests = await setup(page, baseURL!);
-  await page.getByRole("button", { name: "Prepare briefing", exact: true }).click();
+  await page.getByRole("button", { name: "AI workspace", exact: true }).click();
+  await page.getByRole("button", { name: "Monthly briefing", exact: true }).click();
   await expect(page.getByRole("region", { name: "Report explanation" })).toBeVisible();
   await page.getByRole("button", { name: "Pause assistant for this session" }).click();
   await expect(page.getByRole("button", { name: "AI assistant", exact: true })).toHaveCount(0);

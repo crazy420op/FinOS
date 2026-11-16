@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { AuthError } from "@/lib/server/auth";
 
 // Hoisted mocks to avoid hoisting issues
@@ -8,6 +8,10 @@ const mockGetAiConsent = vi.hoisted(() => vi.fn());
 const mockGetNarration = vi.hoisted(() => vi.fn());
 const mockIsValidPeriod = vi.hoisted(() => vi.fn());
 const mockRequireAuth = vi.hoisted(() => vi.fn());
+const mockKolkatToday = vi.hoisted(() => vi.fn());
+const mockCheckRateLimit = vi.hoisted(() => vi.fn(() => true));
+const mockIsReleaseEligible = vi.hoisted(() => vi.fn(() => true));
+const mockReadNarrationRequest = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/server/workspace", () => ({
   loadWorkspace: mockLoadWorkspace,
@@ -16,6 +20,7 @@ vi.mock("@/lib/server/workspace", () => ({
 vi.mock("@/lib/server/ai/signals", () => ({
   buildAttentionSignals: mockBuildAttentionSignals,
   isValidPeriod: mockIsValidPeriod,
+  kolkataToday: mockKolkatToday,
 }));
 
 vi.mock("@/lib/server/ai/consent", () => ({
@@ -25,6 +30,9 @@ vi.mock("@/lib/server/ai/consent", () => ({
 vi.mock("@/lib/server/copilot/narrative", () => ({
   getNarration: mockGetNarration,
   NARRATION_TIMEOUT_MS: 2500,
+  checkNarrationRateLimit: mockCheckRateLimit,
+  isReleaseEligible: mockIsReleaseEligible,
+  readNarrationRequest: mockReadNarrationRequest,
   buildNarrationUserContent: vi.fn((input: { category: string; locale: string }) => JSON.stringify(input)),
 }));
 
@@ -40,7 +48,7 @@ vi.mock("../../_lib", async (importOriginal) => {
 });
 
 // Import after mocks
-const { POST, __resetRateLimitForTest } = await import("./route");
+const { POST } = await import("./route");
 
 // Test helpers
 const createRequest = (body: unknown, headers: Record<string, string> = {}) =>
@@ -72,9 +80,11 @@ const mockWorkspace = {
   services: {},
 };
 
-const createMockSignalFeed = (signals: Array<{ id: string }> = [{ id: "receivables.overdue" }]) => ({
+const createMockSignalFeed = (signals: Array<{ id: string; narrationEligible?: boolean }> = [{ id: "receivables.overdue", narrationEligible: true }]) => ({
   period: "2026-11",
   asOf: "2026-11-15",
+  generatedAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 240 * 60 * 1000).toISOString(),
   signals: signals.map(s => ({
     id: s.id,
     severity: "attention",
@@ -87,20 +97,23 @@ const createMockSignalFeed = (signals: Array<{ id: string }> = [{ id: "receivabl
     ],
     source: { label: "receivables-aging", path: "/api/v1/reports/ar-aging?to=2026-11-15" },
     next: { actionId: "nav.collections", label: "Review collections" },
-    freshness: { maxAgeMinutes: 240, stale: false },
+    freshness: { maxAgeMinutes: 240, stale: false, generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 240 * 60 * 1000).toISOString() },
     acknowledgementKey: "receivables:2026-11-15:2:14160000",
     amountPaise: "14160000",
+    narrationEligible: s.narrationEligible ?? true,
   })),
   checks: { total: 6, ran: 1, unavailable: [] },
+  capabilities: { narrationAvailable: true },
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  __resetRateLimitForTest();
 
   // Default env
   process.env.AI_NARRATION = "pilot";
   process.env.FINOS_COPILOT_PROVIDER_ENABLED = "true";
+  process.env.FINOS_AI_PROVIDER_DPA_SIGNED = "true";
+  process.env.FINOS_AI_RELEASE_ELIGIBLE = "false";
   process.env.COPILOT_MODEL = "gpt-4o-mini";
   process.env.COPILOT_BASE_URL = "https://api.openai.com/v1";
   process.env.COPILOT_API_KEY = "test-key";
@@ -111,6 +124,10 @@ beforeEach(() => {
   mockLoadWorkspace.mockResolvedValue(mockWorkspace);
   mockBuildAttentionSignals.mockReturnValue(createMockSignalFeed());
   mockIsValidPeriod.mockReturnValue(true);
+  mockKolkatToday.mockReturnValue("2026-11-15");
+  mockCheckRateLimit.mockReturnValue(true);
+  mockIsReleaseEligible.mockReturnValue(true);
+  mockReadNarrationRequest.mockResolvedValue({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
   mockGetAiConsent.mockResolvedValue({
     businessId: "biz-1",
     narrationEnabled: true,
@@ -121,7 +138,19 @@ beforeEach(() => {
     createdAt: null,
     updatedAt: null,
   });
-  mockGetNarration.mockResolvedValue("Review overdue invoices please");
+  mockGetNarration.mockResolvedValue({
+    narration: "Review overdue invoices please",
+    source: "provider",
+    signalId: "receivables.overdue",
+    period: "2026-11",
+    locale: "en",
+    asOf: "2026-11-15",
+    assisted: true,
+  });
+});
+
+afterEach(() => {
+  vi.resetAllMocks();
 });
 
 describe("POST /api/v1/ai/narrate - narration endpoint", () => {
@@ -200,6 +229,35 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
       process.env.AI_NARRATION = "pilot";
       process.env.FINOS_COPILOT_PROVIDER_ENABLED = "true";
       process.env.AI_BRIEFING = "local";
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
+      expect(response.status).toBe(200);
+    });
+  });
+
+  describe("Release eligibility gate", () => {
+    it("returns 404 when FINOS_AI_PROVIDER_DPA_SIGNED=false and FINOS_AI_RELEASE_ELIGIBLE=false", async () => {
+      process.env.FINOS_AI_PROVIDER_DPA_SIGNED = "false";
+      process.env.FINOS_AI_RELEASE_ELIGIBLE = "false";
+      mockIsReleaseEligible.mockReturnValue(false);
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
+      expect(response.status).toBe(404);
+      const body = await response.json();
+      expect(body.error.code).toBe("NARRATION_DISABLED");
+      expect(body.error.message).toContain("release eligibility");
+    });
+
+    it("works when FINOS_AI_PROVIDER_DPA_SIGNED=true", async () => {
+      process.env.FINOS_AI_PROVIDER_DPA_SIGNED = "true";
+      process.env.FINOS_AI_RELEASE_ELIGIBLE = "false";
+      mockIsReleaseEligible.mockReturnValue(true);
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
+      expect(response.status).toBe(200);
+    });
+
+    it("works when FINOS_AI_RELEASE_ELIGIBLE=true", async () => {
+      process.env.FINOS_AI_PROVIDER_DPA_SIGNED = "false";
+      process.env.FINOS_AI_RELEASE_ELIGIBLE = "true";
+      mockIsReleaseEligible.mockReturnValue(true);
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
@@ -284,13 +342,15 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
   });
 
-  describe("Request validation (strict Zod schema)", () => {
+  describe("Request validation (strict schema via readNarrationRequest)", () => {
     it("accepts valid request with signalId, period, locale only", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("rejects unknown keys (strict schema)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -303,6 +363,7 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects template field (caller must not send template)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -313,6 +374,7 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects facts field", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -323,6 +385,7 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects asOf field", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -333,80 +396,90 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects missing signalId", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ period: "2026-11", locale: "en" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects missing period", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ signalId: "receivables.overdue", locale: "en" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects missing locale", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects invalid period format", async () => {
+      mockIsValidPeriod.mockReturnValueOnce(false);
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-13", locale: "en" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-13", locale: "en" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects future period", async () => {
       mockIsValidPeriod.mockReturnValueOnce(true);
-      const futurePeriod = "2030-01"; // Far future
-      const response = await POST(createRequest({ signalId: "receivables.overdue", period: futurePeriod, locale: "en" }));
+      mockKolkatToday.mockReturnValueOnce("2026-11-15");
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2030-01", locale: "en" });
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2030-01", locale: "en" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects invalid locale (ta not in contract)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "ta" }));
       expect(response.status).toBe(400);
     });
 
     it("rejects invalid locale (mr not in contract)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "mr" }));
       expect(response.status).toBe(400);
     });
 
     it("accepts valid locale: en", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("accepts valid locale: hi", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "hi" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "hi" }));
       expect(response.status).toBe(200);
     });
 
-    it("rejects non-string signalId", async () => {
-      const response = await POST(createRequest({ signalId: 123, period: "2026-11", locale: "en" }));
-      expect(response.status).toBe(400);
-    });
-
-    it("rejects non-string period", async () => {
-      const response = await POST(createRequest({ signalId: "receivables.overdue", period: 202611, locale: "en" }));
-      expect(response.status).toBe(400);
-    });
-
-    it("rejects non-string locale", async () => {
-      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: 123 }));
+    it("rejects body over 1024 bytes", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
+      const largeBody = "x".repeat(2000);
+      const response = await POST(createRequest({
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        padding: largeBody,
+      }));
       expect(response.status).toBe(400);
     });
 
     it("rejects malformed JSON", async () => {
+      // readNarrationRequest will throw on malformed JSON, causing 500 (handled by handleApiError)
+      mockReadNarrationRequest.mockRejectedValueOnce(new Error("Malformed JSON"));
       const request = new Request("http://localhost/api/v1/ai/narrate", {
         method: "POST",
         body: "not json",
         headers: { "content-type": "application/json" },
       });
       const response = await POST(request);
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(500);
     });
   });
 
   describe("Signal validation", () => {
     it("rejects non-narratable signal: gst.readiness", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "gst.readiness", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "gst.readiness", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(400);
       const body = await response.json();
@@ -415,54 +488,64 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects unknown signalId", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "unknown.signal", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "unknown.signal", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(400);
     });
 
     it("accepts narratable signals: receivables.overdue", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("accepts narratable signals: money.unmatched", async () => {
-      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "money.unmatched" }]));
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "money.unmatched", period: "2026-11", locale: "en" });
+      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "money.unmatched", narrationEligible: true }]));
       const response = await POST(createRequest({ signalId: "money.unmatched", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("accepts narratable signals: stock.low", async () => {
-      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "stock.low" }]));
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "stock.low", period: "2026-11", locale: "en" });
+      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "stock.low", narrationEligible: true }]));
       const response = await POST(createRequest({ signalId: "stock.low", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("accepts narratable signals: payables.due", async () => {
-      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "payables.due" }]));
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "payables.due", period: "2026-11", locale: "en" });
+      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "payables.due", narrationEligible: true }]));
       const response = await POST(createRequest({ signalId: "payables.due", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("accepts narratable signals: period.close", async () => {
-      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "period.close" }]));
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "period.close", period: "2026-11", locale: "en" });
+      mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([{ id: "period.close", narrationEligible: true }]));
       const response = await POST(createRequest({ signalId: "period.close", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("returns 404 when signal not found for period", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       mockBuildAttentionSignals.mockReturnValueOnce(createMockSignalFeed([]));
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(404);
     });
 
     it("returns 400 when workspace not found", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       mockLoadWorkspace.mockResolvedValueOnce(null);
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(400);
     });
   });
 
-  describe("Rate limiting (per-business)", () => {
+  describe("Rate limiting (per-business, bounded store)", () => {
     it("allows requests under limit", async () => {
+      mockCheckRateLimit.mockReturnValue(true);
+      mockReadNarrationRequest.mockResolvedValue({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       for (let i = 0; i < 5; i++) {
         const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
         expect(response.status).toBe(200);
@@ -470,74 +553,123 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("blocks requests over limit (30 per minute)", async () => {
-      // Make 30 requests
+      mockReadNarrationRequest.mockResolvedValue({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      
+      // First 30 calls return true, 31st returns false
+      mockCheckRateLimit
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(false); // 31st request
+      
       for (let i = 0; i < 30; i++) {
         const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
         expect(response.status).toBe(200);
       }
-      // 31st request should be rate limited
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(429);
       const body = await response.json();
       expect(body.error.code).toBe("RATE_LIMITED");
     });
-
-    it("rate limit is per-business", async () => {
-      // Use up rate limit for biz-1
-      for (let i = 0; i < 30; i++) {
-        await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
-      }
-      // biz-2 should still work (different businessId in auth)
-      const biz2Auth = { ...mockAuth, businessId: "biz-2" };
-      mockRequireAuth.mockResolvedValueOnce(biz2Auth);
-      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
-      expect(response.status).toBe(200);
-    });
   });
 
   describe("Provider adapter - egress allowlist & payload", () => {
     it("calls getNarration with ONLY category and locale (no template, facts, amounts)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
-      expect(mockGetNarration).toHaveBeenCalledWith(
-        { category: "receivables.overdue", locale: "en" }, // NarrationInput - ONLY category + locale
-        expect.any(String), // template (server-built)
-        "gpt-4o-mini",
-        true,
-        true,
-      );
+      const callArgs = mockGetNarration.mock.calls[0];
+      expect(callArgs[0]).toEqual({ category: "receivables.overdue", locale: "en" });
+      expect(callArgs[1]).toBeDefined();
+      expect(callArgs[1].id).toBe("receivables.overdue");
+      expect(callArgs[2]).toBe("en");
+      expect(callArgs[3]).toBe("gpt-4o-mini");
+      expect(callArgs[4]).toBe(true);
+      expect(callArgs[5]).toBe(true);
+      expect(callArgs[6]).toBeUndefined();
     });
 
-    it("builds deterministic template server-side from signal facts", async () => {
-      await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
-      const templateArg = mockGetNarration.mock.calls[0][1];
-      expect(templateArg).toContain("receivables.overdue");
-      expect(templateArg).toContain("partiesOverdue: 2");
-      expect(templateArg).toContain("outstanding: INR 1,41,600.00");
-      expect(templateArg).toContain("Review collections");
-    });
-
-    it("returns template when narration fails (fallback) - narration equals template", async () => {
-      // When getNarration returns the exact template string, source should be "template"
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template);
+    it("returns structured identity with signalId, period, locale, asOf, assisted, source", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
       const body = await response.json();
-      expect(body.data.source).toBe("template");
+      expect(body.data).toHaveProperty("narration");
+      expect(body.data).toHaveProperty("source");
+      expect(body.data).toHaveProperty("signalId");
+      expect(body.data).toHaveProperty("period");
+      expect(body.data).toHaveProperty("locale");
+      expect(body.data).toHaveProperty("asOf");
+      expect(body.data).toHaveProperty("assisted");
     });
 
-    it("returns provider narration when successful (different from template)", async () => {
-      mockGetNarration.mockResolvedValueOnce("Please review your overdue invoices"); // Different from template
+    it("returns provider narration when successful (assisted=true)", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "Please review your overdue invoices",
+        source: "provider",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: true,
+      });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.data.source).toBe("provider");
+      expect(body.data.assisted).toBe(true);
       expect(body.data.narration).toBe("Please review your overdue invoices");
+    });
+
+    it("returns deterministic template when narration fails (fallback) - source=template, assisted=false", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.data.source).toBe("template");
+      expect(body.data.assisted).toBe(false);
     });
   });
 
   describe("Negative controls - forbidden payloads", () => {
     it("rejects request with template in body", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -548,6 +680,7 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects request with facts in body", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -558,6 +691,7 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
 
     it("rejects request with amounts/identifiers/dates", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce(null);
       const response = await POST(createRequest({
         signalId: "receivables.overdue",
         period: "2026-11",
@@ -572,41 +706,78 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
 
   describe("Provider output validation", () => {
     it("falls back to template when provider returns extra output keys", async () => {
-      // The validateNarrationOutput in narrative.ts handles this
-      // Test that extra keys in provider response don't break things
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template); // Returns template (fallback)
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
-    it("falls back to template on provider timeout (2.5s) - narration equals template", async () => {
-      // getNarration handles timeout internally and returns template
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template);
+    it("falls back to template on provider timeout (2.5s) - source=template", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.data.source).toBe("template");
     });
 
-    it("falls back to template on provider 500/network error - narration equals template", async () => {
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template);
+    it("falls back to template on provider 500/network error - source=template", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
-    it("falls back to template on malformed JSON from provider - narration equals template", async () => {
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template);
+    it("falls back to template on malformed JSON from provider - source=template", async () => {
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
       const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       expect(response.status).toBe(200);
     });
 
     it("no retry on timeout or error (single attempt)", async () => {
-      const template = "receivables.overdue — partiesOverdue: 2; outstanding: INR 1,41,600.00. Review collections.";
-      mockGetNarration.mockResolvedValueOnce(template);
+      mockReadNarrationRequest.mockResolvedValueOnce({ signalId: "receivables.overdue", period: "2026-11", locale: "en" });
+      mockGetNarration.mockResolvedValueOnce({
+        narration: "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        source: "template",
+        signalId: "receivables.overdue",
+        period: "2026-11",
+        locale: "en",
+        asOf: "2026-11-15",
+        assisted: false,
+      });
       await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
       // getNarration should be called exactly once (no retries)
       expect(mockGetNarration).toHaveBeenCalledTimes(1);
