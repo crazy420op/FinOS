@@ -2,8 +2,10 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 
-const evidenceDir = "C:/Users/harsh/finos-recovery/2026-11-17/final-verification/evidence-correction";
+const defaultEvidenceDir = resolve(process.cwd(), ".eval-cache/evidence");
+const evidenceDir = process.env.EVIDENCE_DIR || process.argv[2] || defaultEvidenceDir;
 mkdirSync(evidenceDir, { recursive: true });
+console.log(`[capture] Target evidence directory: ${evidenceDir}`);
 
 const root = process.cwd();
 const npmCli = process.env.npm_execpath || resolve(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
