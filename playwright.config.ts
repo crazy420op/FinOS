@@ -11,4 +11,10 @@ export default defineConfig({
     viewport: { width: 320, height: 800 },
     reducedMotion: "reduce",
   },
+  webServer: {
+    command: "npm run dev",
+    url: "http://localhost:3000",
+    reuseExistingServer: true,
+    timeout: 120000,
+  },
 });

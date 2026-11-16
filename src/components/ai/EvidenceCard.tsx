@@ -145,9 +145,11 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         if (response.status === 404 && error.error?.code === "NARRATION_DISABLED") {
-          // Server says narration not available - stay on deterministic template
-          setNarrationState("success");
+          // Server says narration not available - explicitly render deterministic template
+          const fallback = renderDeterministicNarration(signal, loc);
+          setNarrationText(fallback.text);
           setNarrationSource("template");
+          setNarrationState("success");
           return;
         }
         throw new Error(error.error?.message || "Narration failed");
@@ -177,16 +179,19 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
           });
         } else {
           // Result identity mismatch (e.g. stale response from changed signal/period/locale/asOf)
-          setNarrationState("idle");
-          setNarrationText("");
+          const fallback = renderDeterministicNarration(signal, loc);
+          setNarrationText(fallback.text);
           setNarrationSource("template");
+          setNarrationState("success");
         }
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      // On error, fall back to deterministic template
-      setNarrationState("success");
+      // On error (404, network error, timeout), explicitly fall back to deterministic template
+      const fallback = renderDeterministicNarration(signal, loc);
+      setNarrationText(fallback.text);
       setNarrationSource("template");
+      setNarrationState("success");
 
       // Telemetry: fallback
       emitClientTelemetry(businessId, {
@@ -291,11 +296,23 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
             )}
           </p>
 
-          {/* AI Narration display */}
+          {/* AI Narration / deterministic template display */}
           {displayText && (
-            <p className="mt-2 text-sm text-foreground" data-narration-source={narrationSource}>
-              {displayText}
-            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <p className="text-sm text-foreground" data-narration-source={narrationSource}>
+                {displayText}
+              </p>
+              <span
+                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                  isUsingProvider
+                    ? "border-primary/30 bg-primary/10 text-primary"
+                    : "border-muted bg-muted/40 text-muted-foreground"
+                }`}
+                data-narration-source-badge={narrationSource}
+              >
+                {isUsingProvider ? "AI assisted" : "Template"}
+              </span>
+            </div>
           )}
 
           <div className="mt-2 flex flex-wrap items-center gap-2">

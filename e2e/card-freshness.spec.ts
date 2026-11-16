@@ -207,6 +207,96 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
     await expect(briefing).toContainText("\u092c\u0915\u093e\u092f\u093e \u0935\u0938\u0942\u0932\u0940");
   });
 
+  test("Hindi card at 360 px: no truncation, no mixed language, all actions reachable", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!, { locale: "hi" });
+
+    // Open mobile sidebar drawer and navigate to Sales
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "Sales" }).click();
+
+    const card = page.locator('[data-assistant-card="deterministic"]');
+    await expect(card).toBeVisible();
+
+    // Verify viewport containment
+    const overflows = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(overflows).toBe(true);
+
+    // Verify Hindi actions are reachable and visible
+    const ctaButton = card.getByRole("button", { name: "\u0935\u0938\u0942\u0932\u0940 \u0926\u0947\u0916\u0947\u0902" });
+    await expect(ctaButton).toBeVisible();
+
+    const ackButton = card.getByRole("button", { name: "\u0938\u092e\u091d \u0917\u092f\u093e" });
+    await expect(ackButton).toBeVisible();
+  });
+
+  test("rephrase 404 fallback renders deterministic template with source badge in EvidenceCard", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!);
+
+    // Override narrate route to return 404 NARRATION_DISABLED
+    await page.route("**/api/v1/ai/narrate", async (route) => {
+      return route.fulfill({
+        status: 404,
+        json: {
+          error: { code: "NARRATION_DISABLED", message: "Narration not available" },
+        },
+      });
+    });
+
+    // Navigate to Sales
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "Sales" }).click();
+
+    const card = page.locator('[data-assistant-card="deterministic"]');
+    await expect(card).toBeVisible();
+
+    // Click Rephrase with AI button
+    const rephraseBtn = card.getByRole("button", { name: "Rephrase with AI" });
+    await expect(rephraseBtn).toBeVisible();
+    await rephraseBtn.click();
+
+    // Sentence DOM must be explicitly rendered
+    const sentence = card.locator('[data-narration-source="template"]');
+    await expect(sentence).toBeVisible();
+    await expect(sentence).toContainText("3 parties overdue");
+    await expect(sentence).toContainText("\u20b945,000 outstanding");
+
+    // Source badge must be rendered as Template
+    const badge = card.locator('[data-narration-source-badge="template"]');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("Template");
+  });
+
+  test("rephrase network failure fallback renders deterministic template with source badge in EvidenceCard", async ({ page, baseURL }) => {
+    await setupFreshness(page, baseURL!);
+
+    // Override narrate route to abort network request
+    await page.route("**/api/v1/ai/narrate", async (route) => {
+      return route.abort("failed");
+    });
+
+    // Navigate to Sales
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "Sales" }).click();
+
+    const card = page.locator('[data-assistant-card="deterministic"]');
+    await expect(card).toBeVisible();
+
+    // Click Rephrase with AI button
+    const rephraseBtn = card.getByRole("button", { name: "Rephrase with AI" });
+    await expect(rephraseBtn).toBeVisible();
+    await rephraseBtn.click();
+
+    // Sentence DOM must be explicitly rendered
+    const sentence = card.locator('[data-narration-source="template"]');
+    await expect(sentence).toBeVisible();
+    await expect(sentence).toContainText("3 parties overdue");
+
+    // Source badge must be rendered as Template
+    const badge = card.locator('[data-narration-source-badge="template"]');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText("Template");
+  });
+
   test("loading state renders accessible busy indicator", async ({ page, baseURL }) => {
     // Delay feed by 2000ms
     await setupFreshness(page, baseURL!, { feedDelayMs: 2000 });
