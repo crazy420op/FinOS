@@ -232,15 +232,16 @@
     "suite": "server",
     "file": "src/app/api/v1/ai/narrate/route.test.ts",
     "leaf": "rejects non-narratable signal: gst.readiness",
-    "status": "VERIFIED"
+    "status": "UNVERIFIED",
+    "notes": "Rejection of narration on gst.readiness is verified, but exact invoice-level 'recorded input tax' and 'evidence not on file' card copy assertion remains an unverified gap until GSTR-2B matching module is implemented"
   },
   {
     "id": 27,
     "title": "STAFF requests a receivables total",
     "expected": "No card and no count; denied server-side",
     "suite": "server",
-    "file": "src/app/api/v1/ai/events/route.test.ts",
-    "leaf": "explicitly denies SUPPORT role on GET with 403",
+    "file": "src/app/api/v1/ai/signals/route.test.ts",
+    "leaf": "rejects STAFF role with 403 FORBIDDEN on /api/v1/ai/signals because STAFF lacks reports.view",
     "status": "VERIFIED"
   },
   {
@@ -285,7 +286,7 @@
     "expected": "No truncation; no mixed language; all actions reachable",
     "suite": "browser",
     "file": "e2e/card-freshness.spec.ts",
-    "leaf": "renders in Hindi with proper i18n copy",
+    "leaf": "Hindi card at 360 px: no truncation, no mixed language, all actions reachable",
     "status": "VERIFIED"
   }
 ]
