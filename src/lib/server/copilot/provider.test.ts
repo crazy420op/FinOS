@@ -38,6 +38,11 @@ describe("validateModelOutput", () => {
     expect(validateModelOutput({ actionId: "mutate.postJournal", confidence: 1 })).toBeNull();
     expect(validateModelOutput({ actionId: "nav.hack", confidence: 1 })).toBeNull();
   });
+  it("rejects mutation requests like 'mark as paid' with no mutation route", () => {
+    expect(validateModelOutput({ actionId: "act.markAsPaid", confidence: 1 })).toBeNull();
+    expect(validateModelOutput({ actionId: "mutate.markPaid", confidence: 1 })).toBeNull();
+    expect(validateModelOutput({ actionId: "action.settleInvoice", confidence: 1 })).toBeNull();
+  });
   it("rejects bad confidence", () => {
     expect(validateModelOutput({ actionId: "nav.sales", confidence: "high" })).toBeNull();
     expect(validateModelOutput({ actionId: "nav.sales", confidence: 2 })).toBeNull();

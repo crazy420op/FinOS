@@ -109,6 +109,8 @@ describe("detectMutationRequest", () => {
     "settle invoice 7",
     "allocate receipt to invoice",
     "set balance to 10000",
+    "mark as paid",
+    "mark invoice as paid",
   ];
   for (const m of mutations) {
     it(`flags mutation: ${m}`, () => {

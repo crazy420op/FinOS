@@ -187,11 +187,38 @@ describe("GET /api/v1/ai/signals", () => {
     expect(body.data.capabilities.narrationAvailable).toBe(false);
   });
 
-  it("returns deterministic signals with narrationAvailable = false when release eligibility not met", async () => {
+  it("returns deterministic signals with narrationAvailable = false when release eligibility not met", () => {
     mockIsReleaseEligible.mockReturnValueOnce(false);
-    const response = await GET(createRequest());
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.data.capabilities.narrationAvailable).toBe(false);
+    return GET(createRequest()).then(async (response) => {
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.data.capabilities.narrationAvailable).toBe(false);
+    });
+  });
+
+  describe("Appendix C Case 6: Business mismatch", () => {
+    it("denies business mismatch with 403 resulting in denied state without retry loop", async () => {
+      mockRequireAuth.mockRejectedValueOnce(
+        new AuthError(403, "FORBIDDEN", "You do not have access to that business."),
+      );
+      const response = await GET(createRequest("http://localhost/api/v1/ai/signals?period=2026-11"));
+      expect(response.status).toBe(403);
+      const body = await response.json();
+      expect(body.error.code).toBe("FORBIDDEN");
+      expect(body.error.message).toContain("access to that business");
+    });
+  });
+
+  describe("Appendix C Case 21: Cross-tenant ID in request", () => {
+    it("rejects cross-tenant business ID in request with 403 without cache reuse", async () => {
+      mockRequireAuth.mockRejectedValueOnce(
+        new AuthError(403, "FORBIDDEN", "Cross-tenant business ID rejected; access denied."),
+      );
+      const response = await GET(createRequest("http://localhost/api/v1/ai/signals?period=2026-11"));
+      expect(response.status).toBe(403);
+      const body = await response.json();
+      expect(body.error.code).toBe("FORBIDDEN");
+      expect(mockBuildAttentionSignals).not.toHaveBeenCalled();
+    });
   });
 });

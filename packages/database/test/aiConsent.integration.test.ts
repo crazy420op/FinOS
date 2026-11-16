@@ -15,7 +15,7 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
     const businesses = await isolated.admin.pool.query<{ id: string }>(
       "SELECT id FROM finos.businesses ORDER BY created_at ASC LIMIT 1",
     );
-    businessAId = businesses.rows[0].id;
+    businessAId = businesses.rows[0]!.id;
     businessBId = "11111111-2222-3333-4444-555555555555";
     await isolated.admin.pool.query(
       `INSERT INTO finos.businesses (id, legal_name, gstin, state_code, name, address, state, place_of_supply, upi_id, invoice_prefix, city)
@@ -52,8 +52,8 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         WHERE n.nspname = 'finos' AND c.relname = 'ai_consent'`,
     );
     expect(result.rows).toHaveLength(1);
-    expect(result.rows[0].relrowsecurity).toBe(true);
-    expect(result.rows[0].relforcerowsecurity).toBe(true);
+    expect(result.rows[0]!.relrowsecurity).toBe(true);
+    expect(result.rows[0]!.relforcerowsecurity).toBe(true);
   });
 
   it("finos_identity role has no direct access to finos.ai_consent", async () => {
@@ -97,7 +97,7 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         [businessAId],
       );
       expect(inserted.rows).toHaveLength(1);
-      const row = inserted.rows[0];
+      const row = inserted.rows[0]!;
       expect(row.narration_enabled).toBe(false);
       expect(row.provider_enabled).toBe(false);
       expect(row.egress_classes).toEqual([]);
@@ -156,8 +156,8 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         [businessAId],
       );
       expect(resA.rows).toHaveLength(1);
-      expect(resA.rows[0].narration_enabled).toBe(true);
-      expect(resA.rows[0].model_id).toBe("gpt-4o-mini");
+      expect(resA.rows[0]!.narration_enabled).toBe(true);
+      expect(resA.rows[0]!.model_id).toBe("gpt-4o-mini");
       await clientA.query("COMMIT");
     } finally {
       clientA.release();
@@ -255,14 +255,14 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         "SELECT narration_enabled FROM finos.ai_consent WHERE business_id = $1",
         [businessAId],
       );
-      expect(consentCheck.rows[0].narration_enabled).toBe(true);
+      expect(consentCheck.rows[0]!.narration_enabled).toBe(true);
 
       // Verify audit event was not committed
       const auditCheck = await client.query(
         "SELECT count(*) as count FROM finos.audit_events WHERE business_id = $1 AND action = 'ai.consent.update'",
         [businessAId],
       );
-      expect(Number(auditCheck.rows[0].count)).toBe(initialCount);
+      expect(Number(auditCheck.rows[0]!.count)).toBe(initialCount);
 
       await client.query("COMMIT");
     } finally {
@@ -280,7 +280,7 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         "SELECT version FROM finos.ai_consent WHERE business_id = $1",
         [businessAId],
       );
-      const priorVersion = prior.rows[0].version;
+      const priorVersion = prior.rows[0]!.version;
 
       const revoked = await client.query<{
         narration_enabled: boolean;
@@ -300,10 +300,10 @@ describe("real disposable PostgreSQL AI consent integration & migration 026", ()
         [businessAId],
       );
 
-      expect(revoked.rows[0].narration_enabled).toBe(false);
-      expect(revoked.rows[0].provider_enabled).toBe(false);
-      expect(revoked.rows[0].model_id).toBeNull();
-      expect(revoked.rows[0].version).toBe(priorVersion + 1);
+      expect(revoked.rows[0]!.narration_enabled).toBe(false);
+      expect(revoked.rows[0]!.provider_enabled).toBe(false);
+      expect(revoked.rows[0]!.model_id).toBeNull();
+      expect(revoked.rows[0]!.version).toBe(priorVersion + 1);
 
       await client.query("COMMIT");
     } finally {

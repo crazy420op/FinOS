@@ -264,6 +264,24 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
   });
 
   describe("Consent & Model Validation", () => {
+    it("falls back to 404 NARRATION_DISABLED when narration consent is revoked mid-session with zero provider calls", async () => {
+      mockGetAiConsent.mockResolvedValueOnce({
+        businessId: "biz-1",
+        narrationEnabled: false,
+        providerEnabled: false,
+        egressClasses: [],
+        modelId: null,
+        version: 2,
+        createdAt: null,
+        updatedAt: null,
+      });
+      const response = await POST(createRequest({ signalId: "receivables.overdue", period: "2026-11", locale: "en" }));
+      expect(response.status).toBe(404);
+      const body = await response.json();
+      expect(body.error.code).toBe("NARRATION_DISABLED");
+      expect(mockGetNarration).not.toHaveBeenCalled();
+    });
+
     it("returns 404 when narration consent disabled", async () => {
       mockGetAiConsent.mockResolvedValueOnce({
         businessId: "biz-1",

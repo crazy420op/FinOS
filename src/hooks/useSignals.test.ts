@@ -1,5 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { isSignalExpired, isFeedExpired, __resetSignalsAcknowledgedForTest } from "./useSignals";
+import {
+  isSignalExpired,
+  isFeedExpired,
+  __resetSignalsAcknowledgedForTest,
+  validateSignalFeed,
+  fetchSignalFeed,
+  SIGNALS_FETCH_TIMEOUT_MS,
+} from "./useSignals";
 import type { AttentionSignal, SignalFeed } from "@/lib/ai/signals";
 
 describe("useSignals freshness contract & fake clock proof", () => {
@@ -98,5 +105,77 @@ describe("useSignals freshness contract & fake clock proof", () => {
     const minimumBackoffMs = 5000;
     const computedThrottle = timeUntilFeedExpiry <= 0 ? minimumBackoffMs : Math.max(5000, timeUntilFeedExpiry - 30_000);
     expect(computedThrottle).toBe(5000);
+  });
+
+  describe("Appendix C Case 7: Malformed JSON signal response", () => {
+    it("transitions to unavailable state with no partial render on malformed JSON or corrupted payload", async () => {
+      // 1. Corrupt payload validation: null, strings, missing fields
+      expect(validateSignalFeed(null)).toBeNull();
+      expect(validateSignalFeed("invalid json string")).toBeNull();
+      expect(validateSignalFeed({ signals: "not-an-array" })).toBeNull();
+      expect(validateSignalFeed({ signals: [], checks: "not-an-object" })).toBeNull();
+
+      // 2. Fetch call returning malformed JSON string (syntax error during response.json())
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError("Unexpected token in JSON at position 0");
+        },
+      } as unknown as Response);
+
+      try {
+        const result = await fetchSignalFeed("/api/v1/ai/signals", "biz-1");
+        expect(result.state).toBe("unavailable");
+        expect(result.feed).toBeNull(); // Strictly NO partial render!
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  describe("Appendix C Case 8: Signal fetch timeout and cancellation", () => {
+    it("transitions to unavailable state within 10s on timeout and cancel works cleanly", async () => {
+      expect(SIGNALS_FETCH_TIMEOUT_MS).toBe(10_000);
+
+      const originalFetch = globalThis.fetch;
+
+      // 1. Timeout proof: fetch hangs indefinitely until 10s timer fires abort
+      let fetchAborted = false;
+      globalThis.fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          if (init?.signal) {
+            init.signal.addEventListener("abort", () => {
+              fetchAborted = true;
+              reject(new DOMException("The operation was aborted", "AbortError"));
+            });
+          }
+        });
+      });
+
+      try {
+        const fetchPromise = fetchSignalFeed("/api/v1/ai/signals", "biz-1");
+
+        // Advance fake clock by 10s (SIGNALS_FETCH_TIMEOUT_MS)
+        await vi.advanceTimersByTimeAsync(SIGNALS_FETCH_TIMEOUT_MS);
+
+        const result = await fetchPromise;
+        expect(fetchAborted).toBe(true);
+        expect(result.state).toBe("unavailable");
+        expect(result.feed).toBeNull();
+
+        // 2. Cancel proof: external abort controller cancels before or mid-flight
+        const externalController = new AbortController();
+        const cancelPromise = fetchSignalFeed("/api/v1/ai/signals", "biz-1", externalController.signal);
+
+        externalController.abort();
+        const cancelResult = await cancelPromise;
+        expect(cancelResult.state).toBe("unavailable");
+        expect(cancelResult.feed).toBeNull();
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 });

@@ -23,6 +23,94 @@ export function isSignalExpired(signal: AttentionSignal, nowMs: number = Date.no
   return nowMs >= expiresAt;
 }
 
+export const SIGNALS_FETCH_TIMEOUT_MS = 10_000;
+
+/** Validate a raw API response as a valid SignalFeed. */
+export function validateSignalFeed(data: unknown): SignalFeed | null {
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !("signals" in data) ||
+    !Array.isArray((data as SignalFeed).signals) ||
+    !("checks" in data) ||
+    !(data as SignalFeed).checks ||
+    typeof (data as SignalFeed).checks.ran !== "number" ||
+    typeof (data as SignalFeed).checks.total !== "number"
+  ) {
+    return null;
+  }
+  return data as SignalFeed;
+}
+
+/**
+ * Fetch and validate attention signals with strict 10s timeout,
+ * tenant isolation, cancellation support, and fail-closed error transitions.
+ */
+export async function fetchSignalFeed(
+  url: string,
+  businessId: string,
+  externalSignal?: AbortSignal,
+  timeoutMs: number = SIGNALS_FETCH_TIMEOUT_MS,
+): Promise<{ state: SignalState; feed: SignalFeed | null }> {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timeoutTimer);
+      return { state: "unavailable", feed: null };
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { "x-business-id": businessId },
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
+      signal: controller.signal,
+    });
+
+    if (response.status === 401 || response.status === 403 || response.status === 404) {
+      return { state: "denied", feed: null };
+    }
+    if (!response.ok) {
+      return { state: "unavailable", feed: null };
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = await response.json();
+    } catch {
+      return { state: "unavailable", feed: null };
+    }
+
+    const data = validateSignalFeed((parsed as { data?: unknown })?.data);
+    if (!data) {
+      return { state: "unavailable", feed: null };
+    }
+
+    return { state: "ready", feed: data };
+  } catch {
+    return { state: "unavailable", feed: null };
+  } finally {
+    clearTimeout(timeoutTimer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
 /** Check if the entire feed has expired. */
 export function isFeedExpired(feed: SignalFeed, nowMs: number = Date.now()): boolean {
   const expiresAt = new Date(feed.expiresAt).getTime();
@@ -56,43 +144,10 @@ export function useSignals() {
     setFeed(null);
 
     const url = `/api/v1/ai/signals?period=${encodeURIComponent(period)}`;
-    try {
-      const response = await fetch(url, {
-        method: "GET",
-        headers: { "x-business-id": businessId },
-        cache: "no-store",
-        credentials: "same-origin",
-        redirect: "error",
-        signal: controller.signal,
-      });
-
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
-        if (!controller.signal.aborted) setState("denied");
-        return;
-      }
-      if (!response.ok) {
-        if (!controller.signal.aborted) setState("unavailable");
-        return;
-      }
-
-      const body = (await response.json()) as { data?: SignalFeed };
-      const data = body?.data;
-      if (
-        !data ||
-        !Array.isArray(data.signals) ||
-        !data.checks ||
-        typeof data.checks.ran !== "number" ||
-        typeof data.checks.total !== "number"
-      ) {
-        if (!controller.signal.aborted) setState("unavailable");
-        return;
-      }
-      if (controller.signal.aborted) return;
-      setFeed(data);
-      setState("ready");
-    } catch {
-      if (!controller.signal.aborted) setState("unavailable");
-    }
+    const result = await fetchSignalFeed(url, businessId, controller.signal);
+    if (controller.signal.aborted) return;
+    setFeed(result.feed);
+    setState(result.state);
   }, [businessId, period]);
 
   // Initial fetch and refetch on period/business/attempt change

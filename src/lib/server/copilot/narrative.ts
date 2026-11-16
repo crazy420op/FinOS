@@ -27,13 +27,13 @@ export const NARRATION_MAX_REQUEST_BYTES = 1024;
 
 export const BANNED_VERBS = Object.freeze([
   "post", "approve", "file", "submit", "pay", "settle", "send", "allocate", "lock", "unlock",
-  "guarantee", "comply", "correct", "fix",
+  "guarantee", "comply", "correct", "fix", "create", "update", "delete", "reconcile",
 ]);
 
 export const BANNED_CLAIMS = Object.freeze([
   "filed", "paid", "settled", "compliant", "matched", "no action needed",
   "all clear", "100% matched", "missing itc", "unclaimed itc", "eligible itc",
-  "we checked", "i reconciled", "ai accountant",
+  "we checked", "i reconciled", "ai accountant", "fully reconciled", "safe to file",
 ]);
 
 /** Input from the server: ONLY category (signalId) and locale. NO template, NO facts. */

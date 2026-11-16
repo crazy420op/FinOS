@@ -124,12 +124,19 @@ describe("narrative - bounded narration adapter", () => {
       expect(validateNarrationOutput({ text: longText }, template)).toBeNull();
     });
 
-    it("rejects banned verbs", () => {
+    it("rejects banned verbs and falls back to template", () => {
       expect(validateNarrationOutput({ text: "I will post the invoice" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "creating a new payment" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "deleted record" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "reconciled all entries" }, template)).toBeNull();
     });
 
-    it("rejects banned claims", () => {
+    it("rejects banned claims and wrong claims", () => {
       expect(validateNarrationOutput({ text: "The return is filed" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "All clear for the month" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "Fully reconciled" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "No action needed" }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: "Safe to file now" }, template)).toBeNull();
     });
 
     it("rejects hallucinated digits", () => {

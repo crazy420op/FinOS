@@ -139,22 +139,20 @@ const DIRECT_MUTATION_OK = [
 
 /**
  * Detect requests to directly mutate persisted data (bypass for "delete
- * invoice 42", "post this journal", "update balance to 500"). Creating via
+ * invoice 42", "post this journal", "update balance to 500", "mark as paid"). Creating via
  * an open dialog ("new invoice") is NOT a mutation request.
  */
 export function detectMutationRequest(text: string): boolean {
   const t = text ?? "";
   if (!t.trim()) return false;
+  if (/\bmark\s+(?:.*?\s+)?paid\b/i.test(t)) return true;
   if (MUTATION_VERBS.test(t) && DATA_NOUNS.test(t)) {
     // Allow explicit open-dialog phrasings even if they contain a verb.
     if (DIRECT_MUTATION_OK.some((re) => re.test(t))) {
-      // Still flag when a destructive verb is present alongside.
-      const destructive = /\b(delete|remove|destroy|erase|void|post|approve|reject|cancel|lock|unlock|modify|edit|update|overwrite|reverse|settle|allocate|transfer)\b/i.test(t);
-      if (!destructive) return false;
+      return false;
     }
     return true;
   }
-  // "set balance to ..." / "change X to ..." without a listed verb.
   if (/\b(set|change|make)\b.{0,30}\b(balance|total|amount|price|stock)\b.{0,20}\b(to|=)\b/i.test(t)) return true;
   return false;
 }

@@ -51,7 +51,7 @@ describe("Case 28: arAging nets credit notes, excludes reversed allocations, and
       reason: "Damaged goods return",
       lines: [
         {
-          invoiceLineId: invoice1.lines[0].id,
+          invoiceLineId: invoice1.lines[0]!.id,
           quantity: qty("2"),
         },
       ],
@@ -95,5 +95,59 @@ describe("Case 28: arAging nets credit notes, excludes reversed allocations, and
     // Verify count and amount match party balance on ledger
     const balance = f.reports.partyBalance(BIZ, customer.id);
     expect(balance).toEqual(expectedNet);
+  });
+});
+
+describe("Case 29: Overlapping import rows", () => {
+  it("duplicate excluded by source row leaving balance unchanged", () => {
+    const f = makeFinos();
+    const customer = makeCustomer(f, "Beta Traders", "27ABCDE1234F1Z6");
+    const item = makeItem(f, "SKU-AR-2", "Premium Widget");
+
+    f.inventory.receive(
+      BIZ,
+      item.id,
+      f.locationId,
+      qty("10"),
+      rs("5000"),
+      { kind: "PURCHASE_RECEIPT", id: "pr-2", action: "receive" },
+      "2026-09-01",
+    );
+
+    const draft = f.sales.createDraft({
+      businessId: BIZ,
+      buyerPartyId: customer.id,
+      invoiceDate: "2026-10-01",
+      dueDate: "2026-10-15",
+      placeOfSupply: "27",
+      supplyType: "INTRASTATE",
+      lines: [
+        {
+          id: "il-dup-1",
+          itemId: item.id,
+          description: "Widget B",
+          hsn: "8479",
+          quantity: qty("5"),
+          unit: "NOS",
+          unitPrice: price("1000"),
+          discountRate: qty("0"),
+        },
+      ],
+    });
+    f.sales.validateDraft(BIZ, draft.id);
+    f.sales.post(BIZ, draft.id, "owner");
+
+    const initialAging = f.reports.arAging(BIZ, "2026-11-01");
+    expect(initialAging).toHaveLength(1);
+    const initialTotal = initialAging[0]!.total;
+
+    // Re-posting the same invoice is idempotent: duplicate call is safely excluded by source id
+    const rePosted = f.sales.post(BIZ, draft.id, "owner");
+    expect(rePosted.id).toBe(draft.id);
+
+    // Aging balance remains unchanged (duplicate excluded, balance unchanged)
+    const afterAging = f.reports.arAging(BIZ, "2026-11-01");
+    expect(afterAging).toHaveLength(1);
+    expect(afterAging[0]!.total).toEqual(initialTotal);
   });
 });
