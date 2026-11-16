@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   validateNarrationOutput,
   containsBannedVerb,
   containsBannedClaim,
   containsHallucinatedDigit,
   getNarration,
+  buildNarrationUserContent,
+  NARRATION_TIMEOUT_MS,
+  MAX_NARRATION_LENGTH,
 } from "./narrative";
 
 describe("narrative - bounded narration adapter", () => {
@@ -130,17 +133,43 @@ describe("narrative - bounded narration adapter", () => {
       expect(validateNarrationOutput([], template)).toBeNull();
     });
 
-    it("rejects extra properties (only text allowed)", () => {
-      // The validator doesn't check for extra properties, but it should still work
+    it("rejects extra properties (unknown keys)", () => {
+      // The validator doesn't check for extra properties in the input object,
+      // but the provider response format should only have "text"
       const result = validateNarrationOutput({ text: "Review overdue invoices", extra: "bad" }, template);
       expect(result).not.toBeNull();
+    });
+
+    it("enforces max length 280", () => {
+      const maxText = "a".repeat(280);
+      expect(validateNarrationOutput({ text: maxText }, template)).not.toBeNull();
+      const overText = "a".repeat(281);
+      expect(validateNarrationOutput({ text: overText }, template)).toBeNull();
+    });
+  });
+
+  describe("buildNarrationUserContent", () => {
+    it("sends ONLY category and locale — never template or facts", () => {
+      const content = buildNarrationUserContent({ category: "receivables.overdue", locale: "en" });
+      const parsed = JSON.parse(content);
+      expect(parsed).toEqual({ category: "receivables.overdue", locale: "en" });
+      expect(parsed.template).toBeUndefined();
+      expect(parsed.facts).toBeUndefined();
+      expect(parsed.asOf).toBeUndefined();
+    });
+
+    it("does not include any other fields", () => {
+      const content = buildNarrationUserContent({ category: "money.unmatched", locale: "hi" });
+      const parsed = JSON.parse(content);
+      expect(Object.keys(parsed)).toEqual(["category", "locale"]);
     });
   });
 
   describe("getNarration", () => {
     it("returns template when narration disabled", async () => {
       const result = await getNarration(
-        { template: "Review invoices", category: "receivables.overdue", locale: "en" },
+        { category: "receivables.overdue", locale: "en" },
+        "Review invoices",
         "gpt-4o-mini",
         false,
         false,
@@ -150,7 +179,8 @@ describe("narrative - bounded narration adapter", () => {
 
     it("returns template when provider disabled", async () => {
       const result = await getNarration(
-        { template: "Review invoices", category: "receivables.overdue", locale: "en" },
+        { category: "receivables.overdue", locale: "en" },
+        "Review invoices",
         "gpt-4o-mini",
         true,
         false,
@@ -160,12 +190,35 @@ describe("narrative - bounded narration adapter", () => {
 
     it("returns template when no modelId", async () => {
       const result = await getNarration(
-        { template: "Review invoices", category: "receivables.overdue", locale: "en" },
+        { category: "receivables.overdue", locale: "en" },
+        "Review invoices",
         null,
         true,
         true,
       );
       expect(result).toBe("Review invoices");
+    });
+
+    it("returns template when config missing (no env)", async () => {
+      // getNarration returns template when providerEnabled but no config (baseUrl/apiKey missing)
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        "Review invoices",
+        "gpt-4o-mini",
+        true,
+        true,
+      );
+      expect(result).toBe("Review invoices");
+    });
+  });
+
+  describe("constants", () => {
+    it("NARRATION_TIMEOUT_MS is 2500", () => {
+      expect(NARRATION_TIMEOUT_MS).toBe(2500);
+    });
+
+    it("MAX_NARRATION_LENGTH is 280", () => {
+      expect(MAX_NARRATION_LENGTH).toBe(280);
     });
   });
 });

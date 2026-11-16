@@ -1,5 +1,5 @@
 // Bounded narrative adapter for optional P5 narration.
-// 
+//
 // - Receives ONLY category and locale — never facts, amounts, names, IDs, notes, or PII
 // - Strict JSON output validation with banned verb and digit checks
 // - 2.5s timeout, NO network retry, deterministic template fallback
@@ -23,12 +23,11 @@ export const BANNED_CLAIMS = Object.freeze([
   "we checked", "i reconciled", "ai accountant",
 ]);
 
+/** Input from the server: ONLY category (signalId) and locale. NO template, NO facts. */
 export interface NarrationInput {
-  /** Deterministic template text to be narrated */
-  template: string;
   /** Signal category for context (e.g., "receivables.overdue") */
   category: string;
-  /** User locale for language */
+  /** User locale for language (en/hi) */
   locale: string;
 }
 
@@ -73,7 +72,7 @@ const NARRATION_SYSTEM_PROMPT = [
   "- Banned claims: filed, paid, settled, compliant, matched, 'no action needed', 'all clear', '100% matched', 'missing itc', 'unclaimed itc', 'eligible itc', 'we checked', 'i reconciled', 'ai accountant'.",
   "- Do not add facts not present in the template.",
   "- Do not invent entities.",
-  "- If the template is in English, translate to the requested locale (en/hi/ta/mr); otherwise preserve meaning.",
+  "- If the template is in English, translate to the requested locale (en/hi); otherwise preserve meaning.",
 ].join(" ");
 
 export function containsBannedVerb(text: string): boolean {
@@ -116,9 +115,13 @@ export function validateNarrationOutput(value: unknown, template: string): Narra
   return { text: trimmed };
 }
 
-function buildNarrationUserContent(input: NarrationInput): string {
+/**
+ * Build the user content for the narration request.
+ * Sends ONLY category and locale to the provider — never the template or any facts.
+ * The template is kept server-side for validation and fallback.
+ */
+export function buildNarrationUserContent(input: NarrationInput): string {
   return JSON.stringify({
-    template: input.template,
     category: input.category,
     locale: input.locale,
   });
@@ -126,6 +129,7 @@ function buildNarrationUserContent(input: NarrationInput): string {
 
 export async function narrateWithProvider(
   input: NarrationInput,
+  template: string,
   config: NarrationConfig | null,
 ): Promise<NarrationOutput | null> {
   if (!config) return null;
@@ -161,7 +165,7 @@ export async function narrateWithProvider(
     const content = json.choices?.[0]?.message?.content;
     if (typeof content !== "string") return null;
     const parsed = parseModelContent(content);
-    return validateNarrationOutput(parsed, input.template);
+    return validateNarrationOutput(parsed, template);
   } catch {
     // Timeout / abort / network / JSON errors -> no narration (fallback to template)
     return null;
@@ -177,15 +181,16 @@ export async function narrateWithProvider(
  */
 export async function getNarration(
   input: NarrationInput,
+  template: string,
   consentModelId: string | null,
   narrationEnabled: boolean,
   providerEnabled: boolean,
 ): Promise<string> {
   // Narration requires both narration consent AND provider consent
-  if (!narrationEnabled || !providerEnabled) return input.template;
+  if (!narrationEnabled || !providerEnabled) return template;
 
   const config = providerConfigFromNarrationConsent(consentModelId);
-  const narration = await narrateWithProvider(input, config);
+  const narration = await narrateWithProvider(input, template, config);
   if (narration) return narration.text;
-  return input.template;
+  return template;
 }
