@@ -1,5 +1,12 @@
 import { apiError, apiOk, handleApiError, requireAuth } from "../../_lib";
 import { getAiConsent, setAiConsent, revokeAiConsent, validateConsentState, NARRATION_EGRESS_CLASSES } from "@/lib/server/ai/consent";
+import { z } from "zod";
+
+const consentInputSchema = z.object({
+  narrationEnabled: z.boolean(),
+  providerEnabled: z.boolean(),
+  modelId: z.string().trim().optional().nullable(),
+}).strict();
 
 export async function GET(request: Request) {
   try {
@@ -15,7 +22,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const auth = await requireAuth(request, "settings.manage");
+    const auth = await requireAuth(request, "settings.manage", { mutation: true });
     if (auth.role !== "OWNER") {
       return apiError(403, "FORBIDDEN", "Owner permission required");
     }
@@ -25,13 +32,19 @@ export async function PUT(request: Request) {
       return apiError(400, "BAD_REQUEST", "No business context");
     }
 
-    const { narrationEnabled, providerEnabled, modelId } = await request.json();
+    // Strict bounded input validation with Zod
+    const json = await request.json();
+    const parseResult = consentInputSchema.safeParse(json);
+    if (!parseResult.success) {
+      return apiError(400, "BAD_REQUEST", "Invalid request body");
+    }
+    const { narrationEnabled, providerEnabled, modelId } = parseResult.data;
 
-    // Validate consent state
+    // Validate consent state (server-owned model pin, unknown keys rejected by strict schema)
     const invalid = validateConsentState({
-      narrationEnabled: Boolean(narrationEnabled),
-      providerEnabled: Boolean(providerEnabled),
-      modelId,
+      narrationEnabled,
+      providerEnabled,
+      modelId: modelId ?? null,
     });
     if (invalid) {
       return apiError(400, "BAD_REQUEST", invalid);
@@ -39,10 +52,10 @@ export async function PUT(request: Request) {
 
     const consent = await setAiConsent({
       businessId,
-      narrationEnabled: Boolean(narrationEnabled),
-      providerEnabled: Boolean(providerEnabled),
+      narrationEnabled,
+      providerEnabled,
       actorId: auth.userId,
-      modelId,
+      modelId: modelId ?? null,
     });
 
     return apiOk(consent);
@@ -53,7 +66,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const auth = await requireAuth(request, "settings.manage");
+    const auth = await requireAuth(request, "settings.manage", { mutation: true });
     if (auth.role !== "OWNER") {
       return apiError(403, "FORBIDDEN", "Owner permission required");
     }
