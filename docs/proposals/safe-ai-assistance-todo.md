@@ -98,8 +98,13 @@ merchant/CA comprehension session is not yet run, so the checkpoint is not signe
 - [x] **Task 10: Eval corpus runner, telemetry collector and kill switch**
   - Privacy-safe aggregate enum-only telemetry (`src/lib/ai/telemetrySchema.ts`, `src/lib/server/ai/telemetry.ts`): bounded store, 90-day retention pruning, zero IDs/names/amounts, tenant isolation, global aggregates.
   - Telemetry endpoint: `POST /api/v1/ai/events` enforcing CSRF, payload size bound (<4KB), schema validation; client emitters wired in `EvidenceCard.tsx`.
-  - 32-case Appendix C manifest (`src/lib/ai/eval/manifest.ts`) and runner (`scripts/ai-eval.mjs`): executes real Vitest and Playwright test suites. 31 cases verified passing. Case 25 (live provider drift) honestly marked UNVERIFIED pending production DPA and eligible credentials.
-  - `--require-complete` flag non-zero while external gates remain unverified.
+  - 32-case Appendix C canonical manifest (`src/lib/ai/eval/manifest.json`), TypeScript wrapper (`src/lib/ai/eval/manifest.ts`), and runner (`scripts/ai-eval.mjs`): executes actual Vitest JSON reporter on server, client, and domain suites with exact leaf title and file matching (`status === "passed"`; skipped/todo/missing never pass).
+  - Authentic behavioral tests replace all rejected proxy mappings: Case 6 (business mismatch 403), Case 7 (feed validation & malformed JSON unavailable state), Case 8 (10s fetch timeout & abort cancellation), Case 9 (bank injection dropped from facts & provider egress), Case 11 (guardrail & provider rejection of 'mark as paid'), Case 21 (cross-tenant ID 403 rejection), Case 22 (consent revoked mid-session returning 404 with zero provider calls), Case 23 (module card deduplication to max 1 card), Case 28 (credit note netting & reversed invoice exclusion), Case 29 (posting idempotency on duplicate source rows).
+  - Browser tests (Cases 4, 18, 19, 31, 32) strictly require fresh current-commit JSON provenance matching `git rev-parse HEAD`; regex inspection of test source files is completely eliminated.
+  - Case 25 (live provider drift) honestly marked UNVERIFIED pending production DPA and eligible credentials.
+  - `--require-complete` flag exits non-zero (exit 1) while external gates or browser execution reports remain unverified.
+  - Runner negative tests (`scripts/ai-eval.test.mjs`): 6 tests verifying missing leaves, skipped/todo leaves, mismatched titles, stale/missing browser reports, and `--require-complete` non-zero exits.
+  - Telemetry route privacy & stream safety: global HTTP scope removed (403), SUPPORT role denied on GET (403), stream-bounded byte parsing with 413, memory-bounded rate limiting with 429, unified `AI_BRIEFING=off` kill switch.
   - Kill switches: deployment `AI_KILL_SWITCH` / `FINOS_AI_KILL_SWITCH`, per-feature `AI_NARRATION=off`, and per-business DB consent revocation.
 - [x] **Checkpoint 2:** Technical implementation complete and hermetically verified. Release remains gated on human signing of `docs/ai/provider-dpa.md` and founder approval.
 

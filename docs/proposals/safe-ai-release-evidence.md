@@ -47,29 +47,33 @@ Against the seeded demo business on `http://localhost:3000`:
 
 | Check | Command | Result |
 |---|---|---|
-| Typecheck | `npm run typecheck` | exit 0, zero diagnostics |
+| Typecheck (Root) | `npm run typecheck` | exit 0, zero diagnostics |
+| Typecheck (Packages) | `npm run typecheck:packages` | exit 0 across all 5 workspace packages |
 | Lint | `npm run lint` | exit 0, zero diagnostics |
-| Server Unit & Route Suites | `npm run test:server` | 53 test files, 719 tests passed |
+| Server Unit & Route Suites | `npm run test:server` | 53 test files, 731 tests passed |
+| Packages Unit & Integration | `npm run test:packages` | 28 test files, 307 tests passed (domain, contracts, database with Docker PG, integrations) |
+| Tooling Verification Tests | `npm run test:tooling` | 10 tests passed |
 | Narrative Adapter & Spy Tests | `npx vitest run src/lib/server/copilot/narrative.test.ts` | 55 tests passed (positive fetch spy, digit/verb rejections, zero financial fact egress) |
-| Telemetry & Events Route | `npx vitest run src/lib/server/ai/telemetry.test.ts src/app/api/v1/ai/events/route.test.ts` | 18 tests passed (enum-only, 90d retention, tenant isolation) |
-| Domain Layer Proofs (Case 28) | `npx vitest run packages/domain/test/arAging.test.ts` | 1 test passed (credit note netting, cancelled/reversed invoice exclusion) |
+| Telemetry & Events Route | `npx vitest run src/lib/server/ai/telemetry.test.ts src/app/api/v1/ai/events/route.test.ts` | 18 tests passed (enum-only, 90d retention, tenant isolation, global scope 403, stream bound 413) |
+| Domain Layer Proofs (Cases 28 & 29) | `npx vitest run packages/domain/test/arAging.test.ts` | 2 tests passed (credit note netting & reversed invoice exclusion, idempotent duplicate import exclusion) |
 | Real Postgres Consent (Docker) | `npx vitest run packages/database/test/aiConsent.integration.test.ts` | 9 tests passed against real disposable PostgreSQL (RLS enforcement, role limits, rollback) |
-| 32-Case Appendix C Eval Runner | `node scripts/ai-eval.mjs` | 31 verified passing, 1 unverified (Case 25: Live Provider Drift), 0 failed |
-| Strict Eval Gate | `node scripts/ai-eval.mjs --require-complete` | exit 1 (honestly fails gate due to Case 25 requiring production DPA) |
-| Browser Freshness Proofs | `npx playwright test e2e/card-freshness.spec.ts` | 8 browser tests verified (360px layout, keyboard nav, clipboard template-only, stale suppression) |
+| 32-Case Appendix C Eval Runner | `node scripts/ai-eval.mjs` | 26 verified passing, 6 unverified (5 browser cases without live provenance report + Case 25 live provider drift), 0 failed |
+| Strict Eval Gate | `node scripts/ai-eval.mjs --require-complete` | exit 1 (honestly fails gate due to external/browser unverified cases) |
+| Runner Negative Verification | `node --test scripts/ai-eval.test.mjs` | 6 tests passed (missing leaf, skipped status, mismatched title, stale browser report, missing commitSha) |
 
 ## What the Phase 2 tests prove
 
 - **Zero Financial Data Egress:** Positive fetch spy proves outbound provider body contains strictly `{ category, locale }`. Zero facts, numbers, dates, customer names, or template text are transmitted.
 - **Scaffold & Anti-Hallucination:** If provider returns hallucinated digits, banned verbs, or unapproved phrasing, output is rejected and the deterministic template is used.
 - **Postgres RLS Consent Enforcement:** Real PostgreSQL integration tests verify `FORCE ROW LEVEL SECURITY`, cross-tenant denial, identity role denial, app role limits (DELETE forbidden), and atomic rollback.
-- **Privacy-Safe Enum-Only Telemetry:** Ingest and storage strictly accept allowlisted enums. Disallowed keys (prompts, PII, IDs, amounts) return 400. 90-day retention pruning and tenant-isolated counters enforced.
-- **Domain Accounting Integrity:** AR aging correctly nets credit notes and excludes cancelled/reversed invoices to match the ledger balance.
-- **Bounded Client Execution:** EvidenceCard enforces 360px viewport containment, keyboard accessibility, clipboard template copy (no model sentences in clipboard), and suppresses stale cards when `expiresAt` has passed.
+- **Privacy-Safe Enum-Only Telemetry:** Ingest and storage strictly accept allowlisted enums. Disallowed keys (prompts, PII, IDs, amounts) return 400. 90-day retention pruning, stream bounding with 413, memory-bounded rate limiting with 429, and global scope 403 denial.
+- **Domain Accounting Integrity:** AR aging correctly nets credit notes and excludes cancelled/reversed invoices to match the ledger balance; posting handles duplicate import rows idempotently.
+- **Client Fallback & Resilience:** Signals feed enforces 10s fetch timeout with AbortController cancellation, validates feed payload and transitions cleanly to unavailable state without crashing on malformed JSON or schema corruption.
 
 ## Not verified, and honestly not claimed
 
 - **Case 25 (Live Model Version Drift):** Remains UNVERIFIED. Running live provider drift eval requires production signed DPA and external API keys; external network egress with test financial fixtures is disabled in hermetic CI.
+- **Browser Execution without Fresh Provenance Report:** Cases 4, 18, 19, 31, and 32 are marked UNVERIFIED by the runner unless an explicit fresh current-commit JSON provenance report matching `git rev-parse HEAD` is supplied. Test source regex inspection has been completely eliminated.
 - **Provider DPA Signature:** `docs/ai/provider-dpa.md` is an unsigned draft template. No legal authority is assumed and no fake signatures exist. Formal execution by founder and legal counsel remains pending.
 - **Merchant / CA Comprehension Sessions:** Human comprehension sessions (5 scenarios, 5/5 unaided identification of source and next step) remain an open human gate. Checkpoint 1 and Checkpoint 2 are signed off at the technical layer only.
 
