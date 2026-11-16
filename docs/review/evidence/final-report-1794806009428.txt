@@ -1,0 +1,8 @@
+=== Verification Loop Report ===
+Requirements checked: 5
+Passed: 0
+Evidence artifacts: 5
+Status: INCOMPLETE
+Evidence saved to: docs/review/evidence
+Specification: docs/proposals/safe-ai-release-evidence.md
+=== End Report ===

@@ -18,6 +18,12 @@ export async function POST(request: Request) {
     }
     if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.input !== "string") return apiError(400, "BAD_REQUEST", "Input is required.");
 
+    // Remote routing is a separate capability from the local assistant. It is
+    // off unless the operator explicitly enables it and the caller is an owner.
+    // The local assistant never calls this route.
+    if (process.env.FINOS_COPILOT_PROVIDER_ENABLED !== "true") return apiError(501, "PROVIDER_NOT_CONFIGURED", "Remote AI routing is not enabled for this deployment.");
+    if (auth.role !== "OWNER") return apiError(403, "FORBIDDEN", "Remote AI routing requires the owner role.");
+
     const context = buildRedactedContext({
       ...(body.context && typeof body.context === "object" ? body.context : {}),
       permissions: auth.view.permissions,

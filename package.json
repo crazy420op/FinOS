@@ -7,6 +7,8 @@
     "apps/worker"
   ],
   "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "verify:loop": "node scripts/verify-loop.mjs --maxIterations 3 --verbose",
     "dev": "next dev -p 3000",
     "predev": "npm run build:packages",
     "build": "next build && node scripts/postbuild.mjs",
@@ -21,7 +23,6 @@
     "typecheck:packages": "npm run typecheck -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker",
     "test:packages": "npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations",
     "test:tooling": "node --test scripts/agent-tools.test.mjs scripts/production-config.test.mjs",
-    "verify": "node scripts/verify.mjs",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:smoke": "node --env-file=.env scripts/smoke-http.mjs",
@@ -75,6 +76,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.525.0",
     "next": "^16.1.1",
+    "next-auth": "^4.24.15",
     "next-intl": "^4.3.4",
     "next-themes": "^0.4.6",
     "pdfkit": "^0.20.2",

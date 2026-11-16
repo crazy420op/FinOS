@@ -36,6 +36,7 @@ import {
 import type { ModuleKey } from "@/lib/types";
 import { capture } from "@/lib/client/capture";
 import { Button } from "@/components/ui/button";
+import { DailyBriefing } from "@/components/ai/DailyBriefing";
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
@@ -195,6 +196,8 @@ export function Dashboard() {
           )}
         </div>
       </div>
+
+      <DailyBriefing />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard

@@ -1,5 +1,7 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
+import { PartyContextStrip } from "@/components/ai/PartyContextStrip";
 import { useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
 import { csrfToken, postCommand } from "@/lib/commandClient";
@@ -137,6 +139,8 @@ export function Collections() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="collections" />
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Collections</h1>
@@ -451,6 +455,8 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
   const [providerRef, setProviderRef] = useState("");
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
 
+  const party = state.parties.find((p) => p.id === partyId);
+
   const partyInvoices = state.invoices
     .filter((i) => i.partyId === partyId && invoiceOutstanding(i) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -510,6 +516,8 @@ function RecordReceiptDialog({ onClose }: { onClose: () => void }) {
             Allocation locks the receipt and open items, validates currency and balances, and writes an auditable decision.
           </DialogDescription>
         </DialogHeader>
+
+        <PartyContextStrip party={party} mode="receivable" className="mb-4" />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -638,6 +646,8 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
   const [method, setMethod] = useState<"rtgs" | "upi" | "cheque" | "cash">("rtgs");
   const [selectedBills, setSelectedBills] = useState<string[]>([]);
 
+  const party = state.parties.find((p) => p.id === partyId);
+
   const partyBills = state.bills
     .filter((b) => b.partyId === partyId && Math.max(0, b.total - b.allocated - (b.returned ?? 0)) > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -689,6 +699,8 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
             R1 records bank/provider-confirmed execution. R2 will add API execution with maker/approver and beneficiary verification.
           </DialogDescription>
         </DialogHeader>
+
+        <PartyContextStrip party={party} mode="payable" className="mb-4" />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">

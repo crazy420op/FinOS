@@ -22,7 +22,6 @@ import { usePersistence } from "@/hooks/usePersistence";
 import { Button } from "@/components/ui/button";
 import { AssistantHub } from "@/components/ai/AssistantHub";
 import { AssistantBoundary } from "@/components/ai/AssistantBoundary";
-import { AssistantBriefing } from "@/components/ai/AssistantBriefing";
 import { ASSISTANT_FEATURES, type AssistantReportKind } from "@/lib/ai/types";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import type { CopilotAction } from "@/lib/copilot/types";
@@ -152,8 +151,6 @@ export default function Home() {
             {workspace.status === "ready" && workspaceRefreshError && <div role="alert" className="mb-4 space-y-2 rounded-md border border-warning/30 p-3 text-sm"><p>{workspaceRefreshError} Any confirmed save was completed.</p><Button variant="outline" size="sm" onClick={() => void refreshWorkspace()}>Refresh workspace</Button></div>}
             {workspace.status === "ready" && workspace.saveError && <div role="alert" className="mb-4 space-y-2 rounded-md border border-destructive/30 p-3 text-sm"><p>{workspace.saveError}</p><Button variant="outline" size="sm" onClick={workspace.retrySave}>Retry settings save</Button></div>}
             {workspace.status === "ready" && <>
-            {assistantEnabled && <AssistantBoundary onDisable={disableAssistant}><AssistantBriefing module={activeModule} period={selectedPeriod}
-              onOpen={() => setCopilotOpen(true)} onBriefing={() => { setAssistantWorkspace(true); setCopilotOpen(false); setAssistantRequest({ kind: "profit-loss", id: Date.now() }); }} /></AssistantBoundary>}
             {activeModule === "dashboard" && <Dashboard />}
             {activeModule === "sales" && <Sales />}
             {activeModule === "purchases" && <Purchases />}

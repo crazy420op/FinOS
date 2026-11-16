@@ -1,0 +1,25 @@
+{
+  "requirement": "#What changed",
+  "iteration": 3,
+  "timestamp": "2026-11-16T05:13:29.424Z",
+  "criteriaChecked": 3,
+  "evidence": [],
+  "failures": [
+    {
+      "criterion": "- `src/lib/ai/signals.ts`shared attention-signal contract and navigation-only",
+      "error": "criterion.toLowerCount is not a function",
+      "suggestion": "Check implementation and dependencies"
+    },
+    {
+      "criterion": "- `src/lib/server/ai/signals.ts`server signal engine for receivables, payables,",
+      "error": "criterion.toLowerCount is not a function",
+      "suggestion": "Check implementation and dependencies"
+    },
+    {
+      "criterion": "- `src/app/api/v1/ai/signals/route.ts`read-only feed gated by `reports.view`;",
+      "error": "criterion.toLowerCount is not a function",
+      "suggestion": "Check implementation and dependencies"
+    }
+  ],
+  "passed": false
+}

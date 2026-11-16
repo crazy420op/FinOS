@@ -1,5 +1,6 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, Pill } from "@/components/fui";
@@ -357,6 +358,8 @@ export function GST() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="gst" />
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">GST</h1>

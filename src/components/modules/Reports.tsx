@@ -1,5 +1,7 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
+import { MonthEndReview } from "@/components/ai/MonthEndReview";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, Pill, EmptyState } from "@/components/fui";
@@ -129,6 +131,9 @@ export function Reports() {
         </div>
         <PeriodPicker period={period} onChange={state.setPeriod} />
       </div>
+
+      <EvidenceCard module="reports" />
+      <MonthEndReview />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">

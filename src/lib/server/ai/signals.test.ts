@@ -1,0 +1,237 @@
+import { describe, expect, it } from "vitest";
+import { Money } from "@finos/domain";
+import type { PartyAging } from "@finos/domain";
+import { buildAttentionSignals, isValidPeriod, monthEnd } from "./signals";
+import type { Workspace } from "@/lib/server/workspace";
+
+const BIZ = "biz-1";
+
+function aging(partyId: string, current: string, overdue: string): PartyAging {
+  const currentMoney = Money.fromRupees(current);
+  const overdueMoney = Money.fromRupees(overdue);
+  return {
+    partyId,
+    partyName: partyId,
+    total: currentMoney.add(overdueMoney),
+    buckets: [
+      { label: "current", amount: currentMoney },
+      { label: "1-30", amount: overdueMoney },
+    ],
+  };
+}
+
+function emptyGst() {
+  return {
+    reconciliation: {
+      outputVariance: Money.zero(),
+      inputVariance: Money.zero(),
+      balanced: true,
+    },
+    unresolved: [],
+  };
+}
+
+type Fake = {
+  ar?: PartyAging[];
+  ap?: PartyAging[];
+  exceptions?: Array<{ kind: string; severity: string; message: string; amount?: Money }>;
+  stock?: Array<{ itemId: string; quantity: string }>;
+  items?: Array<{ id: string; reorderLevel: number; active?: boolean }>;
+  invoices?: Array<{ status: string; invoiceDate: string; lines: Array<{ hsn: string }> }>;
+  periods?: Array<{ periodKey: string; status: string; closedAt?: string }>;
+  gst?: unknown;
+  arThrows?: boolean;
+};
+
+function makeWorkspace(fake: Fake = {}): Workspace {
+  const store = {
+    listInvoices: () => fake.invoices ?? [],
+    listItems: () => fake.items ?? [],
+    listPeriods: () => fake.periods ?? [],
+  };
+  const services = {
+    reports: {
+      arAging: () => {
+        if (fake.arThrows) throw new Error("read failed");
+        return fake.ar ?? [];
+      },
+      apAging: () => fake.ap ?? [],
+      reconciliationExceptions: () => fake.exceptions ?? [],
+      stockReport: () => fake.stock ?? [],
+    },
+    gst: { gstr3b: () => fake.gst ?? emptyGst() },
+  };
+  return {
+    businessId: BIZ,
+    version: BigInt(1),
+    store,
+    services,
+  } as unknown as Workspace;
+}
+
+describe("attention signals", () => {
+  it("stays quiet on a clean business and reports the checks that ran", () => {
+    const feed = buildAttentionSignals(makeWorkspace(), "2026-11", "2026-11-15");
+    expect(feed.signals).toEqual([]);
+    expect(feed.checks).toEqual({ total: 6, ran: 6, unavailable: [] });
+    expect(feed.asOf).toBe("2026-11-15");
+  });
+
+  it("reads overdue receivables and payables as of month end", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        ar: [aging("party-1", "0.00", "2360.00")],
+        ap: [aging("party-2", "0.00", "8260.00")],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+    expect(feed.asOf).toBe("2026-10-31");
+
+    const receivables = feed.signals.find((signal) => signal.id === "receivables.overdue");
+    expect(receivables?.severity).toBe("attention");
+    expect(receivables?.cadence).toBe("chronic");
+    expect(receivables?.facts).toEqual([
+      { label: "partiesOverdue", value: "1", kind: "count" },
+      { label: "outstanding", value: "INR 2,360.00", kind: "money" },
+    ]);
+    expect(receivables?.source.path).toBe("/api/v1/reports/ar-aging?to=2026-10-31");
+
+    const payables = feed.signals.find((signal) => signal.id === "payables.due");
+    expect(payables?.facts).toEqual([
+      { label: "partiesDue", value: "1", kind: "count" },
+      { label: "payable", value: "INR 8,260.00", kind: "money" },
+    ]);
+  });
+
+  it("reports low stock and a closed period", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        stock: [
+          { itemId: "item-low", quantity: "8" },
+          { itemId: "item-out", quantity: "0" },
+          { itemId: "item-ok", quantity: "30" },
+        ],
+        items: [
+          { id: "item-low", reorderLevel: 20, active: true },
+          { id: "item-out", reorderLevel: 5, active: true },
+          { id: "item-ok", reorderLevel: 10, active: true },
+        ],
+        periods: [{ periodKey: "2026-10", status: "CLOSED", closedAt: "2026-11-01T06:00:00.000Z" }],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+
+    const stock = feed.signals.find((signal) => signal.id === "stock.low");
+    expect(stock?.facts).toEqual([
+      { label: "itemsLow", value: "2", kind: "count" },
+      { label: "itemsOut", value: "1", kind: "count" },
+    ]);
+    expect(stock?.severity).toBe("attention");
+
+    const period = feed.signals.find((signal) => signal.id === "period.close");
+    expect(period?.facts[0]).toEqual({ label: "status", value: "Locked", kind: "state" });
+    expect(period?.severity).toBe("info");
+  });
+
+  it("marks an unknown payout as critical and sums the unmatched money", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        exceptions: [
+          { kind: "UNMATCHED_BANK_ROW", severity: "WARNING", message: "row", amount: Money.fromRupees("100.00") },
+          { kind: "UNALLOCATED_RECEIPT", severity: "WARNING", message: "receipt", amount: Money.fromRupees("50.00") },
+          { kind: "UNKNOWN_PAYOUT", severity: "CRITICAL", message: "payout" },
+        ],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+
+    const money = feed.signals.find((signal) => signal.id === "money.unmatched");
+    expect(money?.severity).toBe("critical");
+    expect(money?.facts).toEqual([
+      { label: "itemsToReview", value: "3", kind: "count" },
+      { label: "unmatchedAmount", value: "INR 150.00", kind: "money" },
+      { label: "unknownPayouts", value: "1", kind: "count" },
+    ]);
+  });
+
+  it("raises GST preparation facts for variance, unresolved facts and a missing HSN", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        gst: {
+          reconciliation: {
+            outputVariance: Money.fromRupees("5.00"),
+            inputVariance: Money.zero(),
+            balanced: false,
+          },
+          unresolved: [{ reason: "legacy" }, { reason: "legacy" }],
+        },
+        invoices: [
+          { status: "POSTED", invoiceDate: "2026-10-04", lines: [{ hsn: "" }] },
+          { status: "POSTED", invoiceDate: "2026-10-04", lines: [{ hsn: "8479" }] },
+        ],
+      }),
+      "2026-10",
+      "2026-10-31",
+    );
+
+    const gst = feed.signals.find((signal) => signal.id === "gst.readiness");
+    expect(gst?.facts).toEqual([
+      { label: "controlVariance", value: "INR 5.00", kind: "money" },
+      { label: "unresolvedFacts", value: "2", kind: "count" },
+      { label: "missingHsn", value: "1", kind: "count" },
+    ]);
+    expect(gst?.source.path).toBe("/api/v1/gst?kind=gstr3b&from=2026-10-01&to=2026-10-31");
+  });
+
+  it("keeps one failed read from hiding the other checks", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        arThrows: true,
+        ap: [aging("party-2", "0.00", "500.00")],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+
+    expect(feed.signals.some((signal) => signal.id === "payables.due")).toBe(true);
+    expect(feed.checks.ran).toBe(5);
+    expect(feed.checks.unavailable).toEqual(["receivables.overdue"]);
+  });
+
+  it("only carries navigation actions, fixed report paths and 1-4 facts", () => {
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        ar: [aging("party-1", "0.00", "2360.00")],
+        ap: [aging("party-2", "0.00", "8260.00")],
+        stock: [{ itemId: "item-low", quantity: "8" }],
+        items: [{ id: "item-low", reorderLevel: 20 }],
+        periods: [{ periodKey: "2026-10", status: "CLOSED", closedAt: "2026-11-01T06:00:00.000Z" }],
+      }),
+      "2026-10",
+      "2026-11-15",
+    );
+
+    expect(feed.signals.length).toBeGreaterThan(0);
+    for (const signal of feed.signals) {
+      expect(signal.next.actionId.startsWith("nav.")).toBe(true);
+      expect(signal.source.path.startsWith("/api/v1/")).toBe(true);
+      expect(signal.source.path).not.toMatch(/^https?:/);
+      expect(signal.facts.length).toBeGreaterThan(0);
+      expect(signal.facts.length).toBeLessThanOrEqual(4);
+      expect(signal.acknowledgementKey.length).toBeGreaterThan(0);
+      expect(signal.freshness.stale).toBe(false);
+      expect(signal.period).toBe("2026-10");
+    }
+  });
+
+  it("rejects an invalid or future period", () => {
+    expect(isValidPeriod("2026-10")).toBe(true);
+    expect(isValidPeriod("2026-13")).toBe(false);
+    expect(monthEnd("2026-10")).toBe("2026-10-31");
+    expect(() => buildAttentionSignals(makeWorkspace(), "2026-13", "2026-11-15")).toThrow();
+    expect(() => buildAttentionSignals(makeWorkspace(), "2026-12", "2026-11-15")).toThrow();
+  });
+});

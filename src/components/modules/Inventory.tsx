@@ -1,5 +1,6 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
@@ -58,6 +59,8 @@ export function Inventory() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="inventory" />
+
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Inventory</h1>
         <p className="text-sm text-muted-foreground">

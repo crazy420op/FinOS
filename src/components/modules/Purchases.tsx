@@ -1,5 +1,7 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
+import { PartyContextStrip } from "@/components/ai/PartyContextStrip";
 import { useState, useCallback } from "react";
 import { useStore, partyPayable } from "@/lib/store";
 import type { Bill } from "@/lib/types";
@@ -86,6 +88,8 @@ export function Purchases() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="purchases" />
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Purchases</h1>
@@ -467,6 +471,8 @@ function CreateBillDialog({ onClose }: { onClose: () => void }) {
             Cr Trade Payables. Stock is added at the bill rate.
           </DialogDescription>
         </DialogHeader>
+
+        <PartyContextStrip party={party} mode="payable" className="mb-4" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">

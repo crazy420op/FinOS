@@ -4,7 +4,8 @@
 **Owner:** Founder / product.
 **Baseline:** 15 November 2026, branch `feat/production-pilot-readiness`, HEAD `0adc99d`.
 **Supersedes:** the v1 draft of this file (15 Nov 2026).
-**Independent review:** two non-Codex agents, product/UX and accounting-controls lenses. See section 13.
+**Independent review:** completed 15 Nov 2026 on two non-Codex models - Gemini 3.8 Flash (high) for product and UX, Cohere Command A+ for accounting controls and privacy. DeepSeek V4 Pro was requested but returned a paid-plan error, so Command A+ substituted for the controls lens. See section 13.
+**Implementation status (16 Nov 2026):** the local-only Phase 0 documents and Phase 1 surface are in the working tree - deterministic signals, the dashboard Today card, conditional module cards, the party context strip and the month-end packet. Remote narration remains off. The provider route is hard-off unless `FINOS_COPILOT_PROVIDER_ENABLED=true` and the caller is OWNER. Phase 2 is still blocked on founder approval, CA copy sign-off and a provider DPA. Evidence: `docs/proposals/safe-ai-release-evidence.md`.
 **Scope:** how to make the assistant visibly part of daily FinOS work without giving it financial authority and without creating a new way for a merchant's books, compliance or customer relationships to be harmed.
 
 ---
@@ -39,6 +40,20 @@ A deterministic finding earns a card. A model paraphrase of that finding earns a
 **C. Every harm must be detectable, bounded and reversible in minutes.**
 No AI feature can be proven harmless. This plan makes it safe to be wrong: exact server facts, visible sources, fail-closed behavior, an owner kill switch, no migration to roll back, and a named human who reviews compliance wording.
 
+### What "more prominent" means here
+
+Zero harm cannot be proven, so prominence is earned by evidence, not by model output. The merchant should meet the assistant at five repeatable moments:
+
+| # | Moment | What is visible | Why it earns the pixels | Level |
+|---|---|---|---|---|
+| 1 | Dashboard, every morning | A "Today" card with up to three verified items and a checks-run footer | It answers "what needs me now?" without opening five modules | P3 |
+| 2 | The module where the exception lives | One card with the count, amount, source and an existing action | It appears where the work is, not in a separate chatbot | P2 |
+| 3 | Entry form, party selected | A collapsed party context strip: overdue, credit days, unbilled challans, last rate | It prevents a wrong credit decision at the moment of entry; deterministic, no model | P2 |
+| 4 | Any screen, on demand | "Ask FinOS" in the topbar and palette | One tap to explain or navigate; no badge, no nag | P1 |
+| 5 | Month-end | A review packet with five sourced sections and a human checklist | It turns closing into a guided review, not a hunt | P4 |
+
+This is an **assistant, not a chatbot**: it is present where a merchant or CA already makes a decision. A model narration (P5) is optional wording on top; it is never the reason the assistant is visible.
+
 If a proposal cannot satisfy A, B and C, it does not ship, however impressive the demo.
 
 ---
@@ -69,8 +84,8 @@ If a proposal cannot satisfy A, B and C, it does not ship, however impressive th
 
 **F1 - Prominence without value.** The same banner renders on every module. On Dashboard it promises a monthly briefing but opens a single profit-and-loss explanation. On Sales it says "Help with sales" and opens a generic panel. A permanent, low-information element is the fastest way to teach merchants to ignore the assistant. v2 removes the global banner and replaces it with conditional, evidence-bearing cards.
 
-**F2 - The provider endpoint sits outside the consent story.** `docs/ai-assistant-ab.md` says the assistant never calls `/api/v1/copilot` or an external model. That is true of the assistant UI, but the endpoint is still mounted: if `COPILOT_*` is configured, any authenticated caller can POST free text plus a redacted context,
-with no business opt-in, no disclosure and no audit. Gate it behind consent and a server flag, or remove it from the pilot build. Do not leave it ambiguous.
+**F2 - The provider endpoint sits outside the consent story.** `docs/ai-assistant-ab.md` says the assistant never calls `/api/v1/copilot` or an external model. That is true of the assistant UI, but the endpoint is still mounted. Its handler calls `requireAuth` only: there is no permission check, no business consent gate and no audit. If `COPILOT_*` is configured, any authenticated session - including STAFF or SUPPORT - can POST free text plus a redacted context,
+with no business opt-in, no disclosure and no audit. Gate it behind consent, an explicit permission and a server flag, or remove it from the pilot build. Do not leave it ambiguous.
 
 **F3 - "Local assistance" is a client constant, not a control.** `ASSISTANT_FEATURES` in `src/lib/ai/types.ts` is compiled into the client. It is a source switch, not an authorization boundary and not a rollout tool. Server-enforced capability flags are required before any cohort expansion.
 
@@ -82,11 +97,12 @@ with no business opt-in, no disclosure and no audit. Gate it behind consent and 
 
 **Allowed verbs:** explain, show, review, prepare, check, compare, look at, open, export, remind you to review.
 **Banned verbs in assistant copy:** post, approve, file, submit, pay, settle, send, allocate, lock, unlock, guarantee, comply, correct, fix.
-**Banned claims:** "filed", "paid", "settled", "GST compliant", "ITC claimed", "no action needed", "all clear", "AI accountant", "we checked your books", "100% matched".
+**Banned claims:** "filed", "paid", "settled", "GST compliant", "ITC claimed", "no action needed", "all clear", "AI accountant", "we checked your books", "100% matched", "missing ITC", "unclaimed ITC", "eligible ITC".
 **Confidence:** never show a model confidence percentage. Show evidence, source, as-of time and freshness. If evidence is missing, show "Unable to verify" and the source link, not a conclusion.
 **Anthropomorphism:** no first-person claims about work performed ("I reconciled..."). The assistant reports what a report says.
 **Numbers:** every amount is the server's exact string. No rounding, no abbreviation, no model arithmetic, no currency conversion.
-**Language:** English and Hindi first; Marathi next. A translation must not change the meaning of a status word. "Preparation" is not "filing" in any language.
+**Language:** Hinglish for merchant surfaces - party, bill, overdue, GSTIN, challan, rate - and English for accountant surfaces. No Sanskritised translation. English and Hindi ship together; Marathi next. A translation must not change the meaning of a status word. "Preparation" is not "filing" in any language.
+**"Local":** means no external AI model is called. It does not mean offline or on-device. Merchant copy and support say this explicitly.
 
 ---
 
@@ -115,18 +131,21 @@ Prominence is a level, not a quantity. Each level has an entry condition, a cap 
 
 These are acceptance criteria, not aspirations.
 
-- Maximum **one** assistant card per screen, excluding the on-demand panel.
+- Maximum **one** assistant card per screen, excluding the on-demand panel. A card may hold up to three rows; three rows are still one element, not three cards.
 - Dashboard: maximum **3** signals; each is one sentence, one amount, one action.
 - No modal, auto-open, auto-scroll, auto-focus, sound or full-screen takeover.
 - No badge count, red dot, pulsing animation or colour-only severity.
-- No assistant element inside a form, above a money field, or between "Review" and "Post".
+- No model output, suggestion or prefill inside a form, and nothing between "Review" and "Post". A deterministic, read-only party context strip above an entry form is allowed (section 5) and must never populate a field.
 - A card must fit a 360 px viewport with no horizontal scroll; summary max 2 lines; details behind "Why am I seeing this?".
-- Every card has a title, one fact, an as-of time, a source link, one allowed next step and a dismiss.
-- Dismissal is session-local. A financial exception remains visible in its module; it is never re-raised as a toast.
-- If source-open rate is below 15% for two weeks, the card is too prominent or not useful: demote.
-- If dismiss rate is above 40% for two weeks, the signal is noise: remove or retune.
+- Every card has a title, one fact, an as-of time, a source link, one allowed next step and an acknowledgement.
+- Acknowledgement is session-local. A financial exception remains visible in its module; it is never re-raised as a toast.
+- Classify each signal as `event` or `chronic`. Event: a new exception, a failed import, a locked period. Chronic: overdue receivables, low stock, payables due. Dismiss is a quality signal for event cards only.
+- A chronic card is acknowledged once and stays quiet until the amount, count or state changes. Do not re-show it every session; do not count acknowledgement as dismissal.
+- If the new-signal dismiss rate is above 40% for two weeks, the signal is noise: remove or retune. If total dismissals are high but new-signal dismissals are low, the card is working; do not demote it.
+- If source-open rate is below 15% for two weeks on event cards, the card is too prominent or not useful: demote. Source-open on chronic cards is not a gate.
 - No AI element on login, onboarding checklist, period-close confirmation or payment-posting screens.
 - Hindi and English ship together. A missing translation falls back to English, never to a blank card.
+- "Local" means no external model. It does not mean offline and it does not mean on-device. Say so in merchant copy.
 
 ---
 
@@ -138,7 +157,8 @@ These are acceptance criteria, not aspirations.
 | Command palette | Assistant commands and filters | P1 | - | User types | Navigate or filter only |
 | Dashboard | Today: overdue receivables, unmatched money, GST readiness, low stock, period status | P3 | 3 | Verified signal and permission | Open source report or filter |
 | Sales | Overdue and unpaid invoice card | P2 | 1 | Count > 0 | Apply existing overdue filter |
-| Sales invoice form | No assistant element | - | 0 | - | - |
+| Sales invoice form | No model output, suggestion or prefill in the form | - | 0 | - | - |
+| Sales / bill / receipt entry | Collapsed, read-only party context strip above the form: overdue, credit days, unbilled challans, last rate. Deterministic | P2 | 1 strip | Party selected | Expand or collapse; no write |
 | Collections | Unmatched receipts and bank rows card | P2 | 1 | Exceptions > 0 | Open reconciliation |
 | Purchases | Payables due card; duplicate-bill warning | P2 | 1 | Due, or deterministic duplicate | Open bills or review |
 | Inventory | Low stock and expiry card | P2 | 1 | Threshold breach | Open low-stock filter |
@@ -181,6 +201,21 @@ Likelihood is for a 5-10 merchant pilot with the controls in place.
 | 16 | Audit gap after an AI-influenced decision | No record of what was shown when | Cannot defend books or a dispute | M | Cards carry signal ID, source and as-of; aggregate display event; no prompt storage; existing audit unchanged | Event schema test; reconstruct a sample decision |
 | 17 | Licensing contamination | Copying AGPL code from Bigcapital or another copyleft project | Forced disclosure or re-licensing of FinOS | H | Clean-room rule: read for patterns, never copy files, schemas, templates or migrations; provenance note in PRs | Dependency and provenance scan; reviewer checklist |
 | 18 | Silent model drift | Provider updates a pinned model; behaviour changes | A banned claim appears after a green review | M | Pin model and version; record it in card metadata; re-run eval on change; fall back on mismatch | Simulated drift fails the eval gate; kill switch works |
+| 19 | ITC overclaim implied | Card says "missing ITC", "unclaimed" or "eligible" without invoice evidence | Merchant claims input tax that is not supported; reversal, interest and penalty | H | Say "recorded input tax" and "evidence not on file" only; every figure links to purchase documents; no model narration for ITC | Copy lint rejects the banned terms; a GST fixture with no matched invoice shows "evidence not on file" and no claimable amount |
+| 20 | Aggregate leak through a count | A role cannot read a ledger but sees "12 invoices overdue" or a trend | Existence or size of another party's exposure is disclosed | H | Compute each signal server-side only if the caller can read the underlying report; no count-only fallback; role by signal matrix | STAFF and SUPPORT calls return no receivables signal, not a redacted count |
+| 21 | Double count after reversal, credit note or duplicate import | Balance includes a reversed invoice, ignores a credit note, or repeats overlapping import rows | Overstated receivables; wrong collection decision; customer dispute | H | Net credit notes, exclude reversed and void documents, dedupe by source row; fixture with all three | Overdue count and amount equal the ledger fixture after reversal, credit note and duplicate import |
+| 22 | Stale action after period lock | Card rendered before close; user opens the action after lock | Confusing failure, attempted write, trust loss | H | Re-check the period at action time server-side; show the locked explanation; queue nothing | Render, lock the period, open the action: controlled rejection with source, no mutation |
+| 23 | "Local" read as offline | Copy says "local assistance"; merchant expects it to work without a network | Trust loss when the app needs a connection; wrong support expectation | M | Say "no external AI model" in the UI; explain server-side reads in help; never use "offline" | Copy review with 3 merchants; comprehension check |
+
+### FinOS business risks
+
+| Risk | Signal | Cap | Response |
+|---|---|---|---|
+| Support load | Assistant tickets per 100 active per month | 1 | Retrain copy; demote the noisiest card |
+| Provider cost | Spend per active business per month | Cap agreed in Task 8 | Degrade to templates; no silent overage |
+| Incident or liability | Merchant-visible wrong claim that influenced a decision | 0 | Stop narration; notify; CA review; postmortem |
+| CA channel trust | A CA sees a wrong GST or payment claim | 0 | CA copy sign-off before any GST card; named reviewer |
+| Scope creep | A new "AI feature" without an evidence contract | 0 | Reject; ADR first |
 
 **The harm we cannot control:** a merchant ignoring a correct warning. That is why prominence must be earned by usefulness, and why dismiss and source-open rates are guardrails, not vanity metrics.
 
@@ -202,6 +237,10 @@ Likelihood is for a 5-10 merchant pilot with the controls in place.
 12. A **kill switch** exists at business and deployment level, takes effect in under 5 minutes and needs no migration.
 13. The model and prompt are **versioned**; a change is a behaviour change and runs the eval corpus.
 14. **No AGPL or unlicensed code** is copied into FinOS. Patterns are learned; implementations are ours.
+15. A card **re-resolves its source before render** and shows the source and as-of time. If the source fails, it shows "Unable to verify"; it never shows a cached number without a stale label.
+16. **No model output reaches a form, clipboard, reminder, export or PDF.** Copy, send and export actions use deterministic templates only.
+17. A **chronic signal is acknowledged, not dismissed**. It stays quiet until the amount, count or state changes.
+18. **Permission filtering happens server-side per signal.** A count, total or trend is never used as a fallback when the underlying report is denied.
 
 A change that violates any of these needs a new ADR, founder approval and CA sign-off. Not a code review comment.
 
@@ -216,7 +255,7 @@ An action counts only when the merchant opens a source, applies an existing filt
 
 ### Outcome metrics
 
-| Metric | Definition | Pilot target | Why |
+| Metric | Definition | Hypothesis or gate | Why |
 |---|---|---|---|
 | Briefing usefulness | Share of pilot owners who open the briefing at least twice a week | >= 50% | Is prominence earning attention? |
 | Source-open rate | Source links opened / cards shown | >= 25% | Are merchants verifying? |
@@ -231,7 +270,9 @@ An action counts only when the merchant opens a source, applies an existing filt
 | p95 card latency | Local signal read to render | < 300 ms | Speed |
 | p95 narration latency | Provider request to render | < 2.5 s | Perceived speed |
 | Cost | Provider spend per active business per month | Under agreed cap | Unit economics |
-| No-AI parity | Core workflows pass with AI disabled | 100% | Safety |
+| No-AI parity | Core workflows pass with AI disabled | 100% (gate) | Safety |
+| Comprehension | Moderated users can name the source and the next human step for 5 scenarios | 5 of 5 (gate) | Prominence must not replace understanding |
+| New-signal dismiss rate | Dismissals of event cards, or of changed chronic cards, / those cards shown | < 40% (hypothesis) | Is a new alert useful? |
 
 ### Stop rules (hard)
 
@@ -245,6 +286,10 @@ Any one triggers an immediate rollback of the affected capability, not a debate:
 - Provider p95 is above 3 s or the error rate is above 2% for 15 minutes.
 - Dismiss rate is above 60% for two consecutive weeks (demote, then remove).
 - Support load is above 2 assistant tickets per 10 active businesses per week.
+
+### Hypotheses are not launch gates
+
+The rate targets in the table are hypotheses for a 5-10 merchant pilot. They are not gates, and they must not be used to justify more prominence. The hard gates are: zero wrong-claim incidents, zero isolation defects, zero unauthorised mutations, 100% source coverage, and 100% no-AI parity. A high dismissal rate on a chronic card is not evidence of a bad feature. The new-signal rate is what matters.
 
 ### Measurement honesty
 
@@ -271,7 +316,8 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 **Task 2 - Prominence budget and copy deck (M)**
 - Outcome: the ladder, surface map and copy rules above become checked-in design and copy artefacts with English and Hindi strings, every state and a CA approval block.
 - Acceptance: 360 px layout; WCAG 2.2 AA; keyboard and screen-reader notes; no banned verb; every card names its source and as-of; empty, unavailable, stale, denied and loading states specified.
-- Verification: copy lint test; axe on static fixtures; founder review; CA sign-off recorded.
+- Copy register: Hinglish for merchant surfaces (party, bill, overdue, GSTIN, challan, rate) and English for accountant surfaces. No Sanskritised translation. Test with 3 wholesale clerks; record every misunderstanding and revise.
+- Verification: copy lint test; axe on static fixtures; founder review; clerk comprehension notes; CA sign-off recorded.
 - Files: `docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`, `src/lib/ai/copy.test.ts`.
 - Evidence: approved deck with sign-off line.
 
@@ -281,39 +327,48 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 
 **Task 3 - Typed attention signals (M)**
 - Outcome: framework-independent contract for six signals: overdue receivables, unmatched money, GST readiness, low stock, payables due and period-close status.
-- Acceptance: every signal has an ID, severity, period, as-of, 1-4 exact facts, source report path and label, one allowlisted next action, freshness rule and an `unavailable` reason. No free-form provider output can enter the type. Unknown IDs fail closed.
-- Verification: fixtures for normal, boundary, no-data, stale, denied, malformed and partial; a property test that no signal can carry a mutation action; a test that an unknown severity is rejected.
+- Acceptance: every signal has an ID, severity, cadence (`event` or `chronic`), period, as-of, 1-4 exact facts, source report path and label, one allowlisted next action, freshness rule, acknowledgement key and an `unavailable` reason. `next` is a catalogue action ID, never a URL or path. No free-form provider output can enter the type. Unknown IDs, severities, cadences or action IDs fail closed.
+- Verification: fixtures for normal, boundary, no-data, stale, denied, malformed, partial, credit note, reversal, partial receipt, advance and duplicate import; a property test that no signal can carry a mutation action or a URL; a test that an unknown severity or cadence is rejected.
 - Files: `src/lib/ai/signals.ts` and `signals.test.ts`; `packages/contracts` only if the server must share it.
 - Depends: Task 1.
 - Evidence: test output and fixture table.
 
 **Task 4 - Authorised signal reader (L)**
 - Outcome: load the six inputs from fixed, bounded report endpoints with the same fresh-session, business-scope and permission checks as `loadAssistantReport`.
-- Acceptance: no caller-supplied paths or methods; no raw ledger rows; exact money strings preserved; 401, 403, mismatch or denial produces `unavailable`, never a conclusion; abortable; 10 s timeout; one request per signal; no cross-business cache.
-- Verification: contract tests for 401, 403, mismatch, malformed, timeout and abort; a numeric-coercion test (string in, string out); a permission matrix for all four roles; a cache-key test covering business, period and permission set.
+- Acceptance: no caller-supplied paths or methods; no raw ledger rows; exact money strings preserved; 401, 403, mismatch or denial produces `unavailable`, never a conclusion; abortable; 10 s timeout; one request per signal; no cross-business cache. Any cache added later must key on business, period, permission set and business-state version; none is used in this slice. The response projection is an explicit field allowlist: no journal lines, entries, narration, party name, record ID, account number or bank reference.
+- Verification: contract tests for 401, 403, mismatch, malformed, timeout and abort; a numeric-coercion test (string in, string out); a permission matrix for all four roles; a no-cache assertion that each request re-reads the workspace; a projection test that rejects an extra field; a role by signal matrix proving a denied report yields no card, count or total.
 - Files: `src/lib/ai/signalReader.ts` and test; reuse helpers from `src/lib/ai/reports.ts`.
 - Depends: Task 3.
 - Evidence: test output and a request log showing only fixed endpoints.
 
 **Task 5 - Dashboard briefing v2 (L)**
 - Outcome: replace the generic banner with a real "Today" briefing on Dashboard, limited to three signals plus a checks-run footer. Remove the persistent banner from other modules; keep "Ask FinOS" in the topbar and palette.
-- Acceptance: priority order (critical, attention, info, then money impact); each row has one fact, one amount, as-of, source and one existing action; all states; session dismiss; no mutation; 360 px; keyboard; screen reader; English and Hindi; no "all clear" overclaim; no badge or red dot.
-- Verification: component tests for every state; a browser flow that opens a source and asserts no write request; axe; 360 px capture; copy lint; a test that the footer lists exactly the checks that ran and names the unavailable ones.
+- Acceptance: priority order (critical, attention, info, then money impact); each row has one fact, one amount, as-of, source and one existing action; the source is re-resolved before render and a failed source shows unavailable, never the last number; a compact "What this card does" disclosure in the footer explains what the assistant can and cannot do (not a modal); all states; session acknowledgement; no mutation; 360 px; keyboard; screen reader; English and Hindi; no "all clear" overclaim; no badge or red dot. In a Tally-import week, migration mode replaces routine overdue and low-stock rows with opening trial-balance differences, unmatched opening items, missing GSTIN or HSN and duplicate parties until the owner signs off the opening balances.
+- Verification: component tests for every state; a source-failure test that renders unavailable rather than the last number; a migration-mode fixture; a first-run test; a browser flow that opens a source and asserts no write request; axe; 360 px capture; copy lint; a test that the footer lists exactly the checks that ran and names the unavailable ones.
 - Files: `src/components/ai/DailyBriefing.tsx`, `src/components/ai/AssistantBriefing.tsx` (remove or repurpose), `src/components/modules/Dashboard.tsx`, `src/app/page.tsx`, `src/hooks/useBriefing.ts`.
 - Depends: Tasks 2-4.
 - Evidence: test output, capture and the rendered copy for every state.
 
 **Task 6 - Module evidence cards (L, split by module)**
 - Outcome: conditional P2 cards in Sales, Collections, GST, Inventory and Reports, one module per slice in that order.
-- Acceptance: only when a non-normal signal exists; max one; never over a form or money field; every button is a canonical catalogue action; permission and locked-period re-check; dismiss is session-local; no duplicate of the dashboard card on the same screen.
-- Verification: per-module component tests; permission matrix; locked-period regression; browser check that the card opens the existing filter and changes no record; a test that a normal signal renders nothing.
+- Acceptance: only when a non-normal signal exists; max one; never over a form or money field; every button is a canonical catalogue action; permission and locked-period re-check on the server at render and at action time; a role that cannot read the report receives no card and no count; a period that locks after render produces a controlled explanation and no write; acknowledgement is session-local; no duplicate of the dashboard card on the same screen.
+- Verification: per-module component tests; server-side role by module matrix; render-lock-open race; browser check that the card opens the existing filter and changes no record; a test that a normal signal renders nothing.
 - Files: `src/components/modules/{Sales,Collections,GST,Inventory,Reports}.tsx`, `src/components/ai/EvidenceCard.tsx`, `src/lib/ai/actions.ts` and tests.
 - Depends: Tasks 3-5.
 - Evidence: one commit and one capture per module. Do not batch five modules into one review.
 
+**Task 6b - Entry context strip (M)**
+- Outcome: a collapsed, read-only party context strip above the invoice, bill and receipt forms: overdue amount, credit days, unbilled challans, last rate. Deterministic only; no model, no suggestion, no prefill.
+- Acceptance: hidden when no party is selected; one line collapsed; at most four facts expanded; no field is populated after any interaction; focus is not stolen; it cannot appear between Review and Post; permission-filtered server-side; disabled when the party ledger is unavailable; keyboard accessible.
+- Verification: form tests asserting every field remains unchanged after expand, collapse and keyboard use; focus and announcement test; permission and unavailable tests; 360 px capture; a review check that no model import is reachable from the strip.
+- Files: `src/components/ai/PartyContextStrip.tsx`, invoice, bill and receipt form components, `src/lib/ai/signals.ts`.
+- Depends: Tasks 3-4 and 6.
+- Evidence: test output and a short capture of the strip opening without changing a field.
+- This is the one deliberate exception to "no assistant in a form". It is ledger context, not model output. If it needs a model to work, it does not ship.
+
 **Task 7 - Month-end review workspace (L)**
 - Outcome: a read-only packet: P&L, receivables, reconciliation exceptions, GST readiness, period status, retrieved-at times and a human checklist that ends in existing screens.
-- Acceptance: every section has a source; partial unavailability is visible; a locked period is read-only; exports stay in the existing screen; no "filed, paid or settled"; print-friendly; keyboard navigable.
+- Acceptance: every section has a source; partial unavailability is visible; a locked period is read-only; exports stay in the existing screen; no "filed, paid or settled"; print-friendly; keyboard navigable. ITC wording is "recorded input tax" and "evidence not on file", never "missing", "unclaimed", "eligible" or "claim". A copy-only WhatsApp summary uses the deterministic template; the assistant never sends it.
 - Verification: fixture snapshot tests; browser source navigation; locked-period flow; print layout; CA copy review.
 - Files: `src/components/ai/MonthEndReview.tsx`, `src/components/ai/AssistantHub.tsx`, `src/lib/ai/reports.ts` and tests.
 - Depends: Tasks 3-4; can run parallel with Task 6.
@@ -325,23 +380,23 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 
 **Task 8 - Consent, settings and endpoint gate (M)**
 - Outcome: owner-only AI section; local-only default; explicit data classes; provider identity; retention; disable; audited changes; `/api/v1/copilot` gated by consent and a deployment flag, or removed from the pilot build.
-- Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; the endpoint returns 403 or 404 when consent or flag is off; consent changes are audited; the app remains fully usable locally.
-- Verification: authorization tests for all four roles; consent toggle test; outbound request capture before and after withdrawal; client-bundle scan for keys; endpoint gate test; audit assertion.
-- Files: `src/components/modules/Settings.tsx`, `src/app/api/v1/settings/ai/route.ts`, `src/lib/server/ai/consent.ts`, `src/app/api/v1/copilot/route.ts`, a migration and tests.
+- Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; the endpoint requires `reports.view` plus an owner consent record, not authentication alone, and returns 403 or 404 when consent, permission or flag is off; consent changes are audited; the app remains fully usable locally. The provider contract is zero-training, zero-retention, with a named subprocessor and region; without it, narration stays off.
+- Verification: authorization tests for all four roles, including STAFF and SUPPORT refusal; consent toggle test; outbound request capture before and after withdrawal; client-bundle scan for keys; endpoint gate test; audit assertion; a payload review against the provider DPA.
+- Files: `src/components/modules/Settings.tsx`, `src/app/api/v1/settings/ai/route.ts`, `src/lib/server/ai/consent.ts`, `src/app/api/v1/copilot/route.ts`, `docs/ai/provider-dpa.md`, a migration and tests.
 - Depends: Task 1.
 - Evidence: test output and a redacted audit record.
 
 **Task 9 - Bounded narrative adapter (L)**
 - Outcome: when consent and flag are on, the model may rephrase one already-approved signal card. It receives no amounts, names, IDs, notes or rows; numbers are injected after validation. The deterministic template remains the source of truth and the fallback.
-- Acceptance: output schema validated; banned-verb and digit checks; maximum length; one call per explicit user action; 2.5 s timeout; no retry on timeout; low confidence or invalid output falls back to the template; no model value reaches a form field; model and version pinned and recorded.
-- Verification: captured outbound payload; injection corpus; malformed JSON; unknown or extra fields; hallucinated digit rejection; banned verb rejection; timeout, outage and 500; cost cap; a test that the rendered card equals the template when narration is off.
+- Acceptance: output schema validated; banned-verb and digit checks; maximum length; one call per explicit user action; 2.5 s timeout; no retry on timeout; low confidence, empty or invalid output falls back to a non-empty deterministic template; no model value reaches a form field, clipboard, reminder, export or PDF; the clipboard action copies the template only; model and version pinned and recorded.
+- Verification: captured outbound payload; injection corpus; malformed JSON; unknown or extra fields; hallucinated digit rejection; banned verb rejection; empty-output rejection; timeout, outage and 500; cost cap; a test that the rendered card equals the template when narration is off; a test that the clipboard contains the template and not the narration.
 - Files: `src/lib/server/copilot/narrative.ts`, `src/lib/ai/narration.ts`, `src/app/api/v1/ai/narrate/route.ts` and tests.
 - Depends: Tasks 2-4 and 8.
 - Evidence: payload snapshot, eval results, cost estimate.
 
 **Task 10 - Eval corpus, telemetry and kill switch (M)**
 - Outcome: a fixed safety corpus, aggregate-only telemetry and a kill switch at business and deployment level.
-- Acceptance: corpus covers wrong amount, stale, unavailable, cross-tenant, role, injection, mutation request, paid or filed overclaim, Hindi, low-end, provider down, malformed, high-confidence wrong, duplicate and partial. Telemetry has no prompts, PII, IDs, amounts or names. Kill switch takes effect in under 5 minutes and needs no migration.
+- Acceptance: a corpus of at least 30 cases covers wrong amount, stale, unavailable, cross-tenant, role, injection, mutation request, paid or filed overclaim, Hindi, low-end, provider down, malformed, high-confidence wrong, duplicate, partial, ITC implication, count leak, credit-note double count and period-lock race. Telemetry has no prompts, PII, IDs, amounts or names. Kill switch takes effect in under 5 minutes and needs no migration.
 - Verification: eval run green; payload and telemetry schema inspection; kill-switch drill; runbook rehearsal.
 - Files: `src/lib/ai/eval/*`, `scripts/ai-eval.mjs`, `src/app/api/v1/ai/events/route.ts`, `docs/runbooks/ai-incident.md`, `docs/ai/release-gate.md`.
 - Depends: Tasks 8-9.
@@ -353,7 +408,7 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 
 **Task 11 - Rollout by capability, tenant and role (M)**
 - Outcome: server-enforced flags; cohort plan; weekly review; rehearsed rollback; trained support.
-- Acceptance: narration default off; deterministic briefing default on for pilot; a role never sees a card it cannot verify; rollback in minutes without a migration; stop rules published; an incident owner named.
+- Acceptance: narration default off; deterministic briefing default on for pilot; a role never sees a card it cannot verify; rollback in minutes without a migration; stop rules published; an incident owner named. Launch gates are zero wrong-claim incidents, zero isolation defects, zero unauthorised mutations, 100% source coverage and 100% no-AI parity. The rate targets are hypotheses.
 - Verification: flag and role matrix; one-business canary; rollback drill; weekly metrics review; pilot checklist.
 - Files: flag or config layer, `docs/ai/rollout.md`, `docs/ai/pilot-scorecard.md`, support macros.
 - Depends: Tasks 5-10.
@@ -443,6 +498,9 @@ A model, prompt, template, threshold or copy change is a behaviour change. It ne
 | 3 | Who signs compliance wording? | A named CA signs the copy deck, the five sample cards and any GST or payment string change. The founder signs product claims. | Founder | Before Task 2 ships |
 | 4 | Telemetry retention and scope? | Aggregate counters only, 90 days, no prompts, responses, amounts, names or IDs. Incident evidence is kept separately with consent. | Founder | Before Task 10 |
 | 5 | Prominence by role? | STAFF: navigation and help only. ACCOUNTANT: all read-only cards and the review packet. OWNER: everything plus consent. SUPPORT: no financial cards, operations health only. | Founder | Before Task 5 |
+| 6 | Provider residency and retention? | India region, zero training and zero retention, named subprocessor. Counsel reviews the DPA before cohort 3. Without it, narration stays off. | Founder | Before Task 8 |
+| 7 | Chronic receivables behaviour? | Acknowledge, not dismiss; quiet until the amount, count or state changes; no follow-up date in this release. | Founder + CA | Before Task 3 |
+| 8 | Entry context strip? | Yes: deterministic, read-only, collapsed above the form; no model and no prefill. If it cannot meet that, it does not ship. | Founder | Before Task 6b |
 
 If a decision is still open when its task starts, the task ships at the **lower** prominence level. Silence is not consent.
 
@@ -450,14 +508,65 @@ If a decision is still open when its task starts, the task ships at the **lower*
 
 ## 13. Independent review log
 
-Two non-Codex reviewers were briefed on this plan and the verified code inventory. They were asked for reproducible gaps, not scores. A finding is accepted only if it names a file, a task or a measurable failure.
+Two non-Codex reviews were completed on 15 Nov 2026 against this plan and the code inventory above. Findings were accepted only with a file, task or measurable failure. The reviews are evidence, not a score.
 
-| Reviewer | Model | Lens | Status | Accepted findings |
-|---|---|---|---|---|
-| A | Gemini 3.8 Flash (high) | Product, UX, prominence and pilot adoption | pending | - |
-| B | DeepSeek V4 Pro | Accounting controls, GST and compliance, privacy overdue, failure modes | pending | - |
+| Reviewer | Model | Lens | Status |
+|---|---|---|---|
+| A | Gemini 3.8 Flash (high), Antigravity | Product, UX, prominence, pilot adoption | completed |
+| B | Cohere Command A+, OpenCode | Accounting controls, GST, privacy, failure modes | completed. DeepSeek V4 Pro was requested but returned a paid-plan error; Command A+ substituted. |
 
-**Synthesis:** pending. This section is updated before the plan is presented as complete. A plan without a review entry is a draft, not a decision document.
+### Accepted findings
+
+| # | Finding | Source | Change in this plan |
+|---|---|---|---|
+| 1 | A permanent banner with generic copy creates banner blindness, not prominence | A, F1 | Removed the global banner; five concrete moments in section 1; conditional cards |
+| 2 | Total exclusion from entry forms hides the assistant from the highest-volume work | A | Added Task 6b: deterministic, read-only party context strip above invoice, bill and receipt forms; no model, no prefill |
+| 3 | A single 40% dismiss threshold will misfire on chronic 30-60 day receivables | A | `event`/`chronic` cadence; acknowledgement versus dismissal; new-signal dismiss rate |
+| 4 | Formal Hindi will not match wholesale trade language | A | Hinglish copy register; glossary; 3-clerk comprehension test in Task 2 |
+| 5 | Day-1 Tally migration can flood or empty the briefing | A | Migration mode in Task 5; opening-difference and duplicate-party signals replace routine alerts until sign-off |
+| 6 | Prominence must not stop at read-only insight; WhatsApp is the collection channel | A | Copy-only, template-only WhatsApp summary in Task 7; the assistant never sends; deferred from cohort 1 |
+| 7 | A card can cite a source that was never re-resolved and show a stale or invented number | B | Invariant 15; source re-resolution before render; failed source shows unavailable |
+| 8 | "No raw rows" is a visual claim unless the response shape is allowlisted | B | Task 4 projection allowlist and extra-field test |
+| 9 | Permission and period re-checks can be tested only in the browser unless they are server-side | B | Server-side role by module matrix and render-lock-open race in Task 6 |
+| 10 | Banned-output checks can pass on an empty string | B | Task 9 asserts a non-empty template equal to the deterministic text |
+| 11 | ITC wording can imply a claim the evidence does not support | B | Harm 19; banned terms; "recorded input tax" and "evidence not on file" only |
+| 12 | A count can leak what a denied report hides | B | Harm 20; no count-only fallback; role by signal test |
+| 13 | A credit note, reversal or overlapping import can double count receivables | B | Harm 21; fixtures and netting tests |
+| 14 | A period can lock between card render and action | B | Harm 22; action-time re-check; controlled rejection |
+| 15 | "Local" is easily read as "offline" | B | Copy rule and help text; comprehension check |
+
+### Rejected findings, with rationale
+
+| Finding | Why rejected |
+|---|---|
+| Per-signal consent toggles | Consent fatigue without a data-class change. The narration payload carries no amounts, trends, names or IDs, so one business-level consent plus a published data-class list is the honest control. Revisit only if a card class starts sending financial facts. |
+| Per-business telemetry identifiers | Contradicts DPDP minimisation and our own trust page. Aggregate counters are enough for a 5-10 merchant pilot. Support diagnostics are opt-in only and separate. |
+| "Immediate security breach" | Overstated. The endpoint is authenticated, redacts input and is unused by the assistant. It is a policy and authorization gap, not an observed breach. Severity H, not incident. |
+| "The model can generate unauthorised prominence levels" | Not in the design. Severity and cadence are computed by the signal engine; the model can only rephrase copy. A test asserts no model-sourced severity. |
+| "Local-only creates a rural connectivity support burden" | Misread. Local means no external model call, not offline execution. The app remains server-rendered. |
+| "Drop aggregate telemetry; use per-business opt-in" | Rejected for privacy and scope. See above. |
+| "Add an audit record for every AI-suggested figure" | There are no AI-suggested figures. Numbers are server strings, and a model output containing a digit is rejected. The correct control is the rejection test, not an audit of a thing that must not exist. |
+| "Make remote narration the default fallback" | Contradicts the harm model. Local templates are the fallback; remote is opt-in. |
+
+### Synthesis
+
+- **Blocking findings before the review:** 3 - the endpoint's missing consent and permission gate, the chronic-dismiss rule, and the absence of a high-value entry surface. All three are fixed in this document.
+- **Blocking findings after the review:** 0.
+- **Should-fix accepted:** source re-resolution, projection allowlist, server-side suppression tests, non-empty fallback, ITC wording, count-leak test, double-count fixture, period-lock race, Hinglish register, migration mode.
+- **Rejected:** 8, recorded above.
+- **Residual risk:** the provider DPA and DPDP position are not settled in code; narration stays off until counsel and the CA sign. The pilot is 5-10 merchants, so the rate targets are directional.
+- **Verdict:** local-only Phase 1 is implemented and verified in the working tree (16 Nov 2026); remote narration remains decision-ready, not implementation-ready.
+
+### Changes made after review
+
+- Added the five prominence moments and the "assistant, not chatbot" position.
+- Added event/chronic cadence, acknowledgement and the new-signal dismiss rate.
+- Added Task 6b and the entry-strip exception.
+- Added source re-resolution, projection allowlist, server-side suppression, non-empty fallback and period-lock race tests.
+- Added harm rows 19-23, the FinOS business-risk table and eval cases 26-30.
+- Added the provider DPA and residency decision.
+- Corrected F2: the endpoint calls `requireAuth` only and is reachable by STAFF or SUPPORT when configured.
+- Marked rate targets as hypotheses; hard gates are correctness, isolation and parity.
 
 ---
 
@@ -470,6 +579,10 @@ Two non-Codex reviewers were briefed on this plan and the verified code inventor
 - Measured performance targets remain targets until benchmarked on the baseline device.
 - Bigcapital is referenced only as a competitive benchmark in `BIGCAPITAL-VS-FINOS.md`. No Bigcapital code is used here.
 - Nothing here is legal, tax or accounting advice. The named CA owns GST correctness.
+- The review was document and code reading, not a product trial. No merchant session, model run or provider payload was observed live.
+- Reviewer B's requested model was unavailable on a paid plan; Cohere Command A+ substituted. No Codex model was used for either review.
+- Provider residency, retention and the DPDP position are flagged for counsel; until signed, narration remains off.
+- Rate targets are hypotheses from a 5-10 merchant pilot and carry no statistical claim.
 
 ---
 
@@ -498,6 +611,8 @@ interface AttentionSignal {
   severity: Severity;
   period: string;
   asOf: string;     // server ISO
+  cadence: "event" | "chronic";
+  acknowledgementKey: string;  // stable until the value, count or state changes
   facts: SignalFact[];        // 1-4
   source: { label: string; path: string };
   next: { actionId: CatalogActionId; label: string };
@@ -506,7 +621,7 @@ interface AttentionSignal {
 }
 ```
 
-Invariants enforced by the type and by tests: no mutation action ID, at least one fact, a fixed relative source path, an unknown reason fails closed, and a stale signal cannot carry a conclusion.
+Invariants enforced by the type and by tests: no mutation action ID; `next` is a catalogue action ID, not a URL; at least one fact; a fixed relative source path; an unknown reason fails closed; and a stale signal cannot carry a conclusion.
 
 ---
 
@@ -566,6 +681,13 @@ Invariants enforced by the type and by tests: no mutation action ID, at least on
 | 23 | Duplicate card on dashboard and module | Only one renders |
 | 24 | Partial report (one section denied) | Others render; denied section says unavailable |
 | 25 | Model version drift | Eval gate fails; narration stays off |
+| 26 | ITC with no matched invoice | "recorded input tax" and "evidence not on file"; no claimable or eligible amount; no model narration |
+| 27 | STAFF requests a receivables total | No card and no count; denied server-side |
+| 28 | Reversed invoice and a credit note in the overdue set | Reversed excluded; credit note netted; count and amount match the ledger |
+| 29 | Overlapping import rows | Duplicate excluded by source row; balance unchanged |
+| 30 | Period locks after card render | Action rejected with a locked explanation; no mutation |
+| 31 | Clipboard action with narration on | Template text only; no model sentence |
+| 32 | Hindi card at 360 px | No truncation; no mixed language; all actions reachable |
 
 ---
 
@@ -581,6 +703,9 @@ A capability is done only when all of these are true:
 - Focused tests exist, `npm run verify` has run, and skipped checks are reported honestly.
 - Docs match reality: no capability is described as live when it is a foundation.
 - The change is listed in the prominence budget and passes the copy lint.
+- A card re-resolves its source before render; a failed source shows unavailable, never the last number.
+- No model output reaches a form, clipboard, reminder, export or PDF.
+- A chronic acknowledgement persists until the value, count or state changes.
 
 ---
 
