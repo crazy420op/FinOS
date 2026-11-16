@@ -86,7 +86,7 @@ test("test IRNs stay unavailable in production and never become legal invoice ar
   }
   await page.getByRole("button", { name: "Generate test IRN", exact: true }).click();
   await expect(page.getByText("Test IRN generated", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Simulation only\. This is not a legal e-invoice/)).toBeVisible();
+  await expect(page.getByLabel("Notifications (F8)").getByText(/Simulation only\. This is not a legal e-invoice/)).toBeVisible();
   await expect(page.getByRole("button", { name: "E-invoice PDF", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Generate test IRN", exact: true })).toBeVisible();
 });
