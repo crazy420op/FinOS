@@ -35,6 +35,34 @@ const buckets = new Map<string, BucketEntry>();
 
 // Rate limit map: businessId -> { count: number; windowStart: number }
 const rateLimitMap = new Map<string, { count: number; windowStart: number }>();
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_ENTRIES = 10_000;
+
+function pruneRateLimits(now: number): void {
+  for (const [businessId, record] of rateLimitMap.entries()) {
+    if (now - record.windowStart >= RATE_LIMIT_WINDOW_MS) {
+      rateLimitMap.delete(businessId);
+    }
+  }
+}
+
+function checkRateLimit(businessId: string, now: number): boolean {
+  pruneRateLimits(now);
+  const record = rateLimitMap.get(businessId);
+  if (!record || now - record.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    if (rateLimitMap.size >= RATE_LIMIT_MAX_ENTRIES) {
+      const oldestKey = rateLimitMap.keys().next().value;
+      if (oldestKey) rateLimitMap.delete(oldestKey);
+    }
+    rateLimitMap.set(businessId, { count: 1, windowStart: now });
+    return true;
+  }
+  if (record.count >= TELEMETRY_RATE_LIMIT_MAX_PER_MINUTE) {
+    return false;
+  }
+  record.count++;
+  return true;
+}
 
 function getDayString(now: number): { dayString: string; dayTimestamp: number } {
   const d = new Date(now);
@@ -67,19 +95,6 @@ function enforceCapacity(): void {
   for (let i = 0; i < evictCount; i++) {
     buckets.delete(entries[i]![0]);
   }
-}
-
-function checkRateLimit(businessId: string, now: number): boolean {
-  const record = rateLimitMap.get(businessId);
-  if (!record || now - record.windowStart >= 60_000) {
-    rateLimitMap.set(businessId, { count: 1, windowStart: now });
-    return true;
-  }
-  if (record.count >= TELEMETRY_RATE_LIMIT_MAX_PER_MINUTE) {
-    return false;
-  }
-  record.count++;
-  return true;
 }
 
 export function buildEventKey(event: AiTelemetryEvent): string {

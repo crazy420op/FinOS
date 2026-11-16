@@ -60,18 +60,36 @@ describe("AI Telemetry API Route (/api/v1/ai/events)", () => {
       expect(json.error.message).toContain("Support role cannot submit telemetry");
     });
 
-    it("denies when deployment kill switch is active", async () => {
-      process.env.FINOS_AI_KILL_SWITCH = "true";
-      mockRequireAuth.mockResolvedValueOnce({
+    it("denies when deployment kill switch is active via AI_KILL_SWITCH, FINOS_AI_KILL_SWITCH, or AI_BRIEFING=off", async () => {
+      mockRequireAuth.mockResolvedValue({
         businessId: "biz-test",
         userId: "user-owner",
         role: "OWNER",
       });
 
-      const res = await POST(createPostRequest({ name: "ai.card.viewed" }));
+      // 1. FINOS_AI_KILL_SWITCH
+      process.env.FINOS_AI_KILL_SWITCH = "true";
+      let res = await POST(createPostRequest({ name: "ai.card.viewed" }));
       expect(res.status).toBe(403);
-      const json = await res.json();
-      expect(json.error.code).toBe("KILL_SWITCH_ACTIVE");
+      delete process.env.FINOS_AI_KILL_SWITCH;
+
+      // 2. AI_KILL_SWITCH
+      process.env.AI_KILL_SWITCH = "true";
+      res = await POST(createPostRequest({ name: "ai.card.viewed" }));
+      expect(res.status).toBe(403);
+      delete process.env.AI_KILL_SWITCH;
+
+      // 3. AI_BRIEFING=off
+      process.env.AI_BRIEFING = "off";
+      res = await POST(createPostRequest({ name: "ai.card.viewed" }));
+      expect(res.status).toBe(403);
+      const postJson = await res.json();
+      expect(postJson.error.code).toBe("KILL_SWITCH_ACTIVE");
+
+      const getRes = await GET(createGetRequest());
+      expect(getRes.status).toBe(403);
+      const getJson = await getRes.json();
+      expect(getJson.error.code).toBe("KILL_SWITCH_ACTIVE");
     });
 
     it("rejects oversized payloads with 413", async () => {
@@ -86,6 +104,58 @@ describe("AI Telemetry API Route (/api/v1/ai/events)", () => {
       expect(res.status).toBe(413);
       const json = await res.json();
       expect(json.error.code).toBe("PAYLOAD_TOO_LARGE");
+    });
+
+    it("rejects chunked stream with no Content-Length header exceeding 4096 bytes with 413", async () => {
+      mockRequireAuth.mockResolvedValueOnce({
+        businessId: "biz-test",
+        userId: "user-owner",
+        role: "OWNER",
+      });
+
+      // Stream with chunks exceeding 4096 bytes total without Content-Length
+      const chunk1 = new TextEncoder().encode("a".repeat(2500));
+      const chunk2 = new TextEncoder().encode("b".repeat(2500));
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(chunk1);
+          controller.enqueue(chunk2);
+          controller.close();
+        },
+      });
+
+      const request = new Request("http://localhost/api/v1/ai/events", {
+        method: "POST",
+        body: stream,
+        duplex: "half",
+        headers: { "content-type": "application/json" }, // No content-length
+      } as RequestInit);
+
+      const res = await POST(request);
+      expect(res.status).toBe(413);
+      const json = await res.json();
+      expect(json.error.code).toBe("PAYLOAD_TOO_LARGE");
+    });
+
+    it("returns 429 when rate limit is exceeded", async () => {
+      mockRequireAuth.mockResolvedValue({
+        businessId: "biz-test",
+        userId: "user-owner",
+        role: "OWNER",
+      });
+
+      // Exhaust 120 events in 1-minute window
+      const validEvent = { name: "ai.card.viewed", category: "receivables.overdue" };
+      for (let i = 0; i < 120; i++) {
+        const res = await POST(createPostRequest(validEvent));
+        expect(res.status).toBe(200);
+      }
+
+      // 121st event must be rejected with 429
+      const overflowRes = await POST(createPostRequest(validEvent));
+      expect(overflowRes.status).toBe(429);
+      const json = await overflowRes.json();
+      expect(json.error.code).toBe("RATE_LIMITED");
     });
 
     it("rejects invalid telemetry events with 400", async () => {
@@ -128,6 +198,20 @@ describe("AI Telemetry API Route (/api/v1/ai/events)", () => {
   });
 
   describe("GET /api/v1/ai/events", () => {
+    it("explicitly denies SUPPORT role on GET with 403", async () => {
+      mockRequireAuth.mockResolvedValueOnce({
+        businessId: "biz-test",
+        userId: "user-support",
+        role: "SUPPORT",
+      });
+
+      const res = await GET(createGetRequest());
+      expect(res.status).toBe(403);
+      const json = await res.json();
+      expect(json.error.code).toBe("FORBIDDEN");
+      expect(json.error.message).toContain("Support role cannot view telemetry");
+    });
+
     it("returns tenant-isolated counters for standard role", async () => {
       mockRequireAuth.mockResolvedValue({
         businessId: "biz-1",
@@ -148,58 +232,42 @@ describe("AI Telemetry API Route (/api/v1/ai/events)", () => {
       expect(json.data.counters["ai.card.viewed|money.unmatched|hi||"]).toBe(1);
     });
 
-    it("denies ?scope=global to non-admin/owner roles with 403", async () => {
+    it("denies ?scope=global to ALL HTTP callers (including OWNER and ADMIN) with 403", async () => {
+      // Test for ACCOUNTANT
       mockRequireAuth.mockResolvedValueOnce({
         businessId: "biz-1",
         userId: "user-1",
         role: "ACCOUNTANT",
       });
-
-      const res = await GET(createGetRequest("http://localhost/api/v1/ai/events?scope=global"));
+      let res = await GET(createGetRequest("http://localhost/api/v1/ai/events?scope=global"));
       expect(res.status).toBe(403);
-      const json = await res.json();
+      let json = await res.json();
       expect(json.error.code).toBe("FORBIDDEN");
-      expect(json.error.message).toContain("Global telemetry counters require Admin or Owner");
-    });
+      expect(json.error.message).toContain("Global telemetry scope is not accessible via HTTP API");
 
-    it("allows ?scope=global to ADMIN/OWNER and returns aggregate counters without tenant IDs", async () => {
-      // Record for biz-1
+      // Test for OWNER
       mockRequireAuth.mockResolvedValueOnce({
         businessId: "biz-1",
-        userId: "user-1",
+        userId: "user-owner",
         role: "OWNER",
       });
-      await POST(
-        createPostRequest({ name: "ai.narration.served", category: "stock.low", locale: "en", source: "provider" }),
-      );
+      res = await GET(createGetRequest("http://localhost/api/v1/ai/events?scope=global"));
+      expect(res.status).toBe(403);
+      json = await res.json();
+      expect(json.error.code).toBe("FORBIDDEN");
+      expect(json.error.message).toContain("Global telemetry scope is not accessible via HTTP API");
 
-      // Record for biz-2
+      // Test for ADMIN
       mockRequireAuth.mockResolvedValueOnce({
-        businessId: "biz-2",
-        userId: "user-2",
-        role: "OWNER",
-      });
-      await POST(
-        createPostRequest({ name: "ai.narration.served", category: "stock.low", locale: "en", source: "provider" }),
-      );
-
-      // Global query by ADMIN
-      mockRequireAuth.mockResolvedValueOnce({
-        businessId: "biz-platform",
-        userId: "admin-platform",
+        businessId: "biz-1",
+        userId: "user-admin",
         role: "ADMIN",
       });
-      const res = await GET(createGetRequest("http://localhost/api/v1/ai/events?scope=global"));
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.data.scope).toBe("global");
-      expect(json.data.counters["ai.narration.served|stock.low|en|provider|"]).toBe(2);
-
-      // STRICT PRIVACY CHECK: Global counter JSON must not contain tenant IDs
-      const raw = JSON.stringify(json.data);
-      expect(raw).not.toContain("biz-1");
-      expect(raw).not.toContain("biz-2");
-      expect(raw).not.toContain("biz-platform");
+      res = await GET(createGetRequest("http://localhost/api/v1/ai/events?scope=global"));
+      expect(res.status).toBe(403);
+      json = await res.json();
+      expect(json.error.code).toBe("FORBIDDEN");
+      expect(json.error.message).toContain("Global telemetry scope is not accessible via HTTP API");
     });
   });
 });

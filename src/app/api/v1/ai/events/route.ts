@@ -4,17 +4,18 @@ import {
   validateTelemetryPayload,
 } from "@/lib/ai/telemetrySchema";
 import {
-  getGlobalAiTelemetryCounters,
   getTenantAiTelemetryCounters,
   recordAiTelemetry,
 } from "@/lib/server/ai/telemetry";
+import { readLimitedText } from "@/lib/server/requestBody";
 
 export const runtime = "nodejs";
 
 function isKillSwitchActive(): boolean {
   return (
     process.env.FINOS_AI_KILL_SWITCH === "true" ||
-    process.env.AI_KILL_SWITCH === "true"
+    process.env.AI_KILL_SWITCH === "true" ||
+    (process.env.AI_BRIEFING ?? "local").trim() === "off"
   );
 }
 
@@ -33,16 +34,8 @@ export async function POST(request: Request) {
       return apiError(403, "KILL_SWITCH_ACTIVE", "AI telemetry is paused by kill switch");
     }
 
-    // 4. Bounded body size check
-    const contentLength = request.headers.get("content-length");
-    if (contentLength && parseInt(contentLength, 10) > MAX_TELEMETRY_BODY_BYTES) {
-      return apiError(413, "PAYLOAD_TOO_LARGE", "Telemetry payload exceeds maximum allowed size");
-    }
-
-    const rawText = await request.text();
-    if (rawText.length > MAX_TELEMETRY_BODY_BYTES) {
-      return apiError(413, "PAYLOAD_TOO_LARGE", "Telemetry payload exceeds maximum allowed size");
-    }
+    // 4. Bounded body size check via streaming limit
+    const rawText = await readLimitedText(request, MAX_TELEMETRY_BODY_BYTES);
 
     let parsed: unknown;
     try {
@@ -61,7 +54,10 @@ export async function POST(request: Request) {
     let recorded = 0;
     for (const event of validation.events) {
       const ok = recordAiTelemetry(auth.businessId, event);
-      if (ok) recorded++;
+      if (!ok) {
+        return apiError(429, "RATE_LIMITED", "AI telemetry rate limit exceeded. Try again later.");
+      }
+      recorded++;
     }
 
     return apiOk({ recorded });
@@ -74,6 +70,11 @@ export async function GET(request: Request) {
   try {
     const auth = await requireAuth(request, "reports.view");
 
+    // Deny SUPPORT role explicitly
+    if (auth.role === "SUPPORT") {
+      return apiError(403, "FORBIDDEN", "Support role cannot view telemetry");
+    }
+
     if (isKillSwitchActive()) {
       return apiError(403, "KILL_SWITCH_ACTIVE", "AI telemetry is paused by kill switch");
     }
@@ -82,14 +83,7 @@ export async function GET(request: Request) {
     const scope = url.searchParams.get("scope");
 
     if (scope === "global") {
-      // Global counters require Admin or Owner
-      if ((auth.role as string) !== "ADMIN" && auth.role !== "OWNER") {
-        return apiError(403, "FORBIDDEN", "Global telemetry counters require Admin or Owner role");
-      }
-      return apiOk({
-        scope: "global",
-        counters: getGlobalAiTelemetryCounters(),
-      });
+      return apiError(403, "FORBIDDEN", "Global telemetry scope is not accessible via HTTP API");
     }
 
     // Tenant-isolated counters
