@@ -120,9 +120,35 @@ const SCAFFOLDS: readonly NarrationScaffold[] = Object.freeze([
   },
 ]);
 
+/** Get all allowlisted scaffolds for a given signal ID and locale. Returns empty array if none found (e.g., GST readiness). */
+export function getAllowlistedScaffolds(signalId: SignalId, locale: NarrationLocale): NarrationScaffold[] {
+  return SCAFFOLDS.filter((s) => s.signalId === signalId && s.locale === locale);
+}
+
 /** Get the scaffold for a given signal ID and locale. Returns null if not found (e.g., GST readiness). */
 export function getScaffold(signalId: SignalId, locale: NarrationLocale): NarrationScaffold | null {
   return SCAFFOLDS.find((s) => s.signalId === signalId && s.locale === locale) ?? null;
+}
+
+/**
+ * Server renders facts into a scaffold template.
+ * Replaces placeholders with verified facts from the signal.
+ */
+export function renderScaffoldWithFacts(
+  scaffold: NarrationScaffold,
+  signal: AttentionSignal,
+): string {
+  const factValues: Record<string, string> = {};
+  for (const fact of signal.facts) {
+    factValues[fact.label] = fact.value;
+  }
+
+  let text = scaffold.template;
+  for (const label of scaffold.factLabels) {
+    const value = factValues[label] ?? "";
+    text = text.replace(new RegExp(`\\{${label}\\}`, "g"), value);
+  }
+  return text.replace(/\{ctaLabel\}/g, scaffold.ctaLabel);
 }
 
 /** Render a deterministic narration from a signal using the scaffold. Never calls a provider. */
@@ -145,19 +171,7 @@ export function renderDeterministicNarration(
     };
   }
 
-  // Build fact value map from signal facts
-  const factValues: Record<string, string> = {};
-  for (const fact of signal.facts) {
-    factValues[fact.label] = fact.value;
-  }
-
-  // Replace placeholders in template
-  let text = scaffold.template;
-  for (const label of scaffold.factLabels) {
-    const value = factValues[label] ?? "";
-    text = text.replace(new RegExp(`\\{${label}\\}`, "g"), value);
-  }
-  text = text.replace(/\{ctaLabel\}/g, scaffold.ctaLabel);
+  const text = renderScaffoldWithFacts(scaffold, signal);
 
   return {
     signalId: signal.id,

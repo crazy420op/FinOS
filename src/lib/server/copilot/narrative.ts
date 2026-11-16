@@ -16,7 +16,14 @@
 import { providerConfigFromEnv, parseModelContent } from "./provider";
 import type { ProviderConfig } from "./provider";
 import { readLimitedText, PayloadTooLargeError } from "../requestBody";
-import { renderDeterministicNarration, getScaffold, type NarrationLocale } from "@/lib/ai/narrationScaffold";
+import {
+  renderDeterministicNarration,
+  getScaffold,
+  getAllowlistedScaffolds,
+  renderScaffoldWithFacts,
+  type NarrationLocale,
+  type NarrationScaffold,
+} from "@/lib/ai/narrationScaffold";
 import type { AttentionSignal } from "@/lib/ai/signals";
 
 export const NARRATION_TIMEOUT_MS = 2500;
@@ -130,27 +137,50 @@ export function containsHallucinatedDigit(text: string, template: string): boole
   return false;
 }
 
-export function validateNarrationOutput(value: unknown, template: string): NarrationOutput | null {
+export function validateNarrationOutput(
+  value: unknown,
+  allowedScaffolds: string | readonly string[] | readonly NarrationScaffold[],
+): NarrationOutput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
+
+  // REJECT extra properties (unknown keys) — strict schema
+  const allowedKeys = ["text"];
+  const extraKeys = Object.keys(v).filter((k) => !allowedKeys.includes(k));
+  if (extraKeys.length > 0) return null;
+
   const text = v.text;
   if (typeof text !== "string") return null;
   const trimmed = text.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_NARRATION_LENGTH) return null;
   if (containsBannedVerb(trimmed)) return null;
   if (containsBannedClaim(trimmed)) return null;
-  if (containsHallucinatedDigit(trimmed, template)) return null;
+
   // Must be valid JSON-serializable string
   try {
     JSON.stringify({ text: trimmed });
   } catch {
     return null;
   }
-  // REJECT extra properties (unknown keys) — strict schema
-  const allowedKeys = ["text"];
-  const extraKeys = Object.keys(v).filter((k) => !allowedKeys.includes(k));
-  if (extraKeys.length > 0) return null;
-  return { text: trimmed };
+
+  // Normalize allowed templates into clean strings
+  const allowedTemplates: string[] = (
+    Array.isArray(allowedScaffolds)
+      ? allowedScaffolds.map((s) => (typeof s === "string" ? s : s.template))
+      : [typeof allowedScaffolds === "string" ? allowedScaffolds : (allowedScaffolds as NarrationScaffold).template]
+  ).map((t) => t.trim());
+
+  // STRICT REQUIREMENT: Output must be an EXACT match to an allowlisted scaffold choice.
+  // Never allow arbitrary freeform text (including non-numeric claims like:
+  // "Vendor Mehta has reported severe tax disputes against your entity.")
+  const matchedTemplate = allowedTemplates.find((template) => trimmed === template);
+  if (!matchedTemplate) {
+    return null;
+  }
+
+  if (containsHallucinatedDigit(trimmed, matchedTemplate)) return null;
+
+  return { text: matchedTemplate };
 }
 
 /**
@@ -241,7 +271,7 @@ export function __getNarrationRateLimitStoreSize(): number {
 
 export async function narrateWithProvider(
   input: NarrationInput,
-  template: string,
+  allowedScaffolds: readonly NarrationScaffold[] | string | readonly string[],
   config: NarrationConfig | null,
 ): Promise<NarrationOutput | null> {
   if (!config) return null;
@@ -277,7 +307,7 @@ export async function narrateWithProvider(
     const content = json.choices?.[0]?.message?.content;
     if (typeof content !== "string") return null;
     const parsed = parseModelContent(content);
-    return validateNarrationOutput(parsed, template);
+    return validateNarrationOutput(parsed, allowedScaffolds);
   } catch {
     // Timeout / abort / network / JSON errors -> no narration (fallback to template)
     return null;
@@ -310,14 +340,23 @@ export async function getNarration(
     return { ...deterministic, narration: deterministic.text, source: "template" };
   }
 
+  const allowedScaffolds = getAllowlistedScaffolds(signal.id, locale);
+  if (allowedScaffolds.length === 0) {
+    return { ...deterministic, narration: deterministic.text, source: "template" };
+  }
+
   // Use injected config for tests, otherwise resolve from consent
   const providerConfig = config ?? providerConfigFromNarrationConsent(consentModelId);
-  const narration = await narrateWithProvider(input, deterministic.text, providerConfig);
+  const narration = await narrateWithProvider(input, allowedScaffolds, providerConfig);
   
   if (narration) {
+    // Find the scaffold matching the validated choice
+    const chosenScaffold = allowedScaffolds.find((s) => s.template.trim() === narration.text.trim()) ?? allowedScaffolds[0];
+    // SERVER RENDERS FACTS: inject verified facts into chosen scaffold template
+    const renderedWithFacts = renderScaffoldWithFacts(chosenScaffold, signal);
     return {
       ...deterministic,
-      narration: narration.text,
+      narration: renderedWithFacts,
       source: "provider",
       assisted: true,
     };

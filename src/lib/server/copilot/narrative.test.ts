@@ -106,12 +106,21 @@ describe("narrative - bounded narration adapter", () => {
   });
 
   describe("validateNarrationOutput", () => {
-    const template = "Review overdue invoices";
+    const template = "{partiesOverdue} parties overdue; {outstanding} outstanding. {ctaLabel}.";
 
-    it("accepts valid narration", () => {
-      const result = validateNarrationOutput({ text: "Please review overdue invoices" }, template);
+    it("accepts valid narration matching exact allowlisted scaffold choice", () => {
+      const result = validateNarrationOutput({ text: template }, template);
       expect(result).not.toBeNull();
-      expect(result?.text).toBe("Please review overdue invoices");
+      expect(result?.text).toBe(template);
+    });
+
+    it("rejects arbitrary freeform text without digits or banned verbs", () => {
+      // Concrete review finding: vendor defamation / unverified claims must be rejected
+      const result = validateNarrationOutput(
+        { text: "Vendor Mehta has reported severe tax disputes against your entity." },
+        template,
+      );
+      expect(result).toBeNull();
     });
 
     it("rejects empty text", () => {
@@ -154,17 +163,16 @@ describe("narrative - bounded narration adapter", () => {
       expect(validateNarrationOutput([], template)).toBeNull();
     });
 
-    it("rejects extra properties (unknown keys)", () => {
-      // Strict schema: extra keys are rejected
-      const result = validateNarrationOutput({ text: "Review overdue invoices", extra: "bad" }, template);
+    it("rejects extra properties (unknown keys) - strict schema", () => {
+      const result = validateNarrationOutput({ text: template, extra: "bad" }, template);
       expect(result).toBeNull();
     });
 
     it("enforces max length 280", () => {
       const maxText = "a".repeat(280);
-      expect(validateNarrationOutput({ text: maxText }, template)).not.toBeNull();
+      expect(validateNarrationOutput({ text: maxText }, maxText)).not.toBeNull();
       const overText = "a".repeat(281);
-      expect(validateNarrationOutput({ text: overText }, template)).toBeNull();
+      expect(validateNarrationOutput({ text: overText }, overText)).toBeNull();
     });
   });
 
@@ -526,6 +534,7 @@ describe("narrative - bounded narration adapter", () => {
     it("transmits zero facts or template text, only category and locale in egress payload", async () => {
       let capturedUrl = "";
       let capturedInit: RequestInit | undefined;
+      const approvedScaffold = "{partiesOverdue} parties overdue; {outstanding} outstanding. {ctaLabel}.";
 
       const fetchFn = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         capturedUrl = String(url);
@@ -536,7 +545,7 @@ describe("narrative - bounded narration adapter", () => {
               {
                 message: {
                   content: JSON.stringify({
-                    text: "Collections review recommended for overdue customer accounts.",
+                    text: approvedScaffold,
                   }),
                 },
               },
@@ -556,7 +565,7 @@ describe("narrative - bounded narration adapter", () => {
 
       const result = await narrateWithProvider(
         { category: "receivables.overdue", locale: "en" },
-        "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        approvedScaffold,
         config,
       );
 
@@ -596,15 +605,15 @@ describe("narrative - bounded narration adapter", () => {
 
       // Verify result accepted with allowed variant
       expect(result).not.toBeNull();
-      expect(result?.text).toBe("Collections review recommended for overdue customer accounts.");
+      expect(result?.text).toBe(approvedScaffold);
     });
 
-    it("getNarration returns source='provider' and assisted=true with allowed variant", async () => {
-      const allowedVariantText = "Collections review recommended for overdue customer accounts.";
+    it("getNarration returns source='provider', assisted=true, and SERVER-RENDERS verified facts into chosen scaffold", async () => {
+      const approvedScaffold = "{partiesOverdue} parties overdue; {outstanding} outstanding. {ctaLabel}.";
       const fetchFn = vi.fn(async () => {
         return new Response(
           JSON.stringify({
-            choices: [{ message: { content: JSON.stringify({ text: allowedVariantText }) } }],
+            choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -630,19 +639,19 @@ describe("narrative - bounded narration adapter", () => {
 
       expect(result.source).toBe("provider");
       expect(result.assisted).toBe(true);
-      expect(result.narration).toBe(allowedVariantText);
+      // SERVER RENDERS FACTS: Facts are injected into the scaffold, not hallucinated by provider
+      expect(result.narration).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
       // Template remains deterministic source of truth
       const deterministic = renderDeterministicNarration(mockSignal, "en");
-      expect(deterministic.text).toContain("2 parties overdue");
-      expect(deterministic.text).toContain("INR 1,41,600.00");
+      expect(deterministic.text).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
     });
 
-    it("getNarration accepts Hindi allowed variant without financial facts", async () => {
-      const hindiVariantText = "बकाया खातों की वसूली समीक्षा आवश्यक है।";
+    it("getNarration accepts Hindi allowed scaffold and server-renders facts", async () => {
+      const hindiScaffold = "{partiesOverdue} पार्टियाँ बकाया; {outstanding} बकाया। {ctaLabel}।";
       const fetchFn = vi.fn(async () => {
         return new Response(
           JSON.stringify({
-            choices: [{ message: { content: JSON.stringify({ text: hindiVariantText }) } }],
+            choices: [{ message: { content: JSON.stringify({ text: hindiScaffold }) } }],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -668,7 +677,82 @@ describe("narrative - bounded narration adapter", () => {
 
       expect(result.source).toBe("provider");
       expect(result.assisted).toBe(true);
-      expect(result.narration).toBe(hindiVariantText);
+      expect(result.narration).toBe("2 पार्टियाँ बकाया; INR 1,41,600.00 बकाया। वसूली देखें।");
+    });
+
+    it("getNarration rejects arbitrary freeform text on the actual use path and falls back to template", async () => {
+      // Concrete review finding: arbitrary text without digits/verbs must be rejected by getNarration
+      const fetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ text: "Vendor Mehta has reported severe tax disputes against your entity." }) } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        config,
+      );
+
+      // Defamatory / unverified freeform claim rejected! Falls back to deterministic template!
+      expect(result.source).toBe("template");
+      expect(result.assisted).toBe(false);
+      expect(result.narration).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
+      expect(result.narration).not.toContain("Vendor Mehta");
+    });
+
+    it("getNarration rejects unknown keys on the actual use path and falls back to template", async () => {
+      const approvedScaffold = "{partiesOverdue} parties overdue; {outstanding} outstanding. {ctaLabel}.";
+      const fetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ text: approvedScaffold, evilPayload: "malicious" }) } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        config,
+      );
+
+      // Unknown keys rejected! Falls back to template!
+      expect(result.source).toBe("template");
+      expect(result.assisted).toBe(false);
+      expect(result.narration).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
     });
 
     it("falls back to deterministic template when provider injects hallucinated digits", async () => {
