@@ -82,9 +82,9 @@ export async function GET(request: Request) {
     const scope = url.searchParams.get("scope");
 
     if (scope === "global") {
-      // Global counters require OWNER
-      if (auth.role !== "OWNER") {
-        return apiError(403, "FORBIDDEN", "Global telemetry counters require Owner role");
+      // Global counters require Admin or Owner
+      if ((auth.role as string) !== "ADMIN" && auth.role !== "OWNER") {
+        return apiError(403, "FORBIDDEN", "Global telemetry counters require Admin or Owner role");
       }
       return apiOk({
         scope: "global",
