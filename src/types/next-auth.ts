@@ -1,4 +1,3 @@
-/* eslint-disable */
 // This file provides type stubs for NextAuth to satisfy TypeScript
 // In a real deployment, these would be provided by @nextauth/core
 
