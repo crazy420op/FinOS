@@ -1,1 +1,0 @@
-/* This file is intentionally empty - types are provided by next-auth package */
