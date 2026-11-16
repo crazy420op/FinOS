@@ -220,7 +220,7 @@ export const useStore = create<AppState>((set) => ({
   creditNotes: [],
   supplierAdjustments: [],
   activeModule: "dashboard",
-  selectedPeriod: new Date().toISOString().slice(0, 7),
+  selectedPeriod: seedBusiness.period,
   workspaceRefreshError: "",
   setWorkspaceRefreshError: (message) => set({ workspaceRefreshError: message }),
   copilotFilter: undefined,

@@ -20,7 +20,10 @@ describe("AISettings CSRF & auth headers contract", () => {
     (globalThis as any).document = { cookie: "finos_csrf=csrf-val-999" };
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ narrationEnabled: true, providerEnabled: false, modelId: "gpt-4o-mini" }),
+      json: async () => ({
+        data: { narrationEnabled: true, providerEnabled: false, modelId: "gpt-4o-mini" },
+        meta: { version: "1" },
+      }),
     });
     (globalThis as any).fetch = fetchMock;
 
@@ -55,7 +58,10 @@ describe("AISettings CSRF & auth headers contract", () => {
     (globalThis as any).document = { cookie: "finos_csrf=csrf-val-888" };
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ narrationEnabled: false, providerEnabled: false, modelId: "gpt-4o-mini" }),
+      json: async () => ({
+        data: { narrationEnabled: false, providerEnabled: false, modelId: "gpt-4o-mini" },
+        meta: { version: "1" },
+      }),
     });
     (globalThis as any).fetch = fetchMock;
 

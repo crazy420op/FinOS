@@ -163,6 +163,27 @@ async function setup(page: Page, baseURL: string) {
     if (path === "/api/v1/periods") {
       return route.fulfill({ json: { data: [{ periodKey: BUSINESS.period, status: "OPEN" }], meta: { version: "1" } } });
     }
+    if (path === "/api/v1/ai/signals") {
+      return route.fulfill({
+        json: {
+          data: {
+            period: BUSINESS.period,
+            asOf: `${BUSINESS.period}-16`,
+            generatedAt: "2026-10-15T12:00:00.000Z",
+            expiresAt: "2026-10-15T16:00:00.000Z",
+            signals: [],
+            checks: { total: 0, ran: 0, unavailable: [] },
+            capabilities: { narrationAvailable: false },
+          },
+          meta: { version: "1" },
+        },
+      });
+    }
+    if (path === "/api/v1/ai/events") {
+      return route.fulfill({
+        json: { data: { recorded: true }, meta: { version: "1" } },
+      });
+    }
     return route.fulfill({ status: 404, json: { error: { message: "Unmocked party balance UI endpoint" } } });
   });
 
@@ -219,7 +240,7 @@ test("party balances show signed document effects, type tabs, search, and detail
   expect(diagnostics.consoleErrors).toEqual([]);
 });
 
-test("party balances refresh in place after an intercepted workspace refresh", async ({ page, baseURL }) => {
+test("party balances refresh in place after an intercepted workspace refresh", async ({ page, baseURL }, testInfo) => {
   const { diagnostics, setSnapshot } = await setup(page, baseURL!);
   await expect(page.getByText("₹310.00", { exact: true })).toHaveCount(2);
 
@@ -252,7 +273,7 @@ test("party balances refresh in place after an intercepted workspace refresh", a
   await page.getByRole("row", { name: /UI Balance Customer/ }).click();
   await expect(page.getByRole("heading", { name: "UI Balance Customer", exact: true })).toBeVisible();
   await expect(page.getByText("₹100.00 due", { exact: true })).toBeVisible();
-  await page.screenshot({ path: "docs/review/evidence/party-balances/party-balances-mounted-refresh.png", fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("party-balances-mounted-refresh.png"), fullPage: true });
   expect(diagnostics.pageErrors).toEqual([]);
   expect(diagnostics.consoleErrors).toEqual([]);
 });

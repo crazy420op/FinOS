@@ -99,15 +99,18 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
   const rephrase = useCallback(async () => {
     if (!signal || !capabilities.narrationAvailable) return;
     
+    const loc = locale === "hi" ? "hi" : "en";
+    const category = toTelemetryCategory(signal.id);
+
     // Get CSRF token from cookie
     const csrfTokenValue = csrfToken();
     if (!csrfTokenValue) {
-      setNarrationState("error");
+      const fallback = renderDeterministicNarration(signal, loc);
+      setNarrationText(fallback.text);
+      setNarrationSource("template");
+      setNarrationState("success");
       return;
     }
-
-    const category = toTelemetryCategory(signal.id);
-    const loc = locale === "hi" ? "hi" : "en";
 
     // Telemetry: narration requested
     emitClientTelemetry(businessId, {
@@ -155,35 +158,53 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
         throw new Error(error.error?.message || "Narration failed");
       }
 
-      const data = await response.json();
-      if (data.data) {
-        const res = data.data;
-        const expectedLocale = loc;
-        // Validate assisted result identity: signalId, period, locale, asOf must strictly match
-        if (
-          res.signalId === signal.id &&
-          res.period === signal.period &&
-          res.locale === expectedLocale &&
-          res.asOf === signal.asOf
-        ) {
-          setNarrationText(res.narration);
-          setNarrationSource(res.source);
-          setNarrationState("success");
+      let data: any = null;
+      try {
+        data = await response.json();
+      } catch {
+        // Malformed JSON handled by fallback below
+      }
 
-          // Telemetry: narration served
-          emitClientTelemetry(businessId, {
-            name: "ai.narration.served",
-            ...(category ? { category } : {}),
-            locale: loc,
-            source: res.source === "provider" ? "provider" : "template",
-          });
-        } else {
-          // Result identity mismatch (e.g. stale response from changed signal/period/locale/asOf)
-          const fallback = renderDeterministicNarration(signal, loc);
-          setNarrationText(fallback.text);
-          setNarrationSource("template");
-          setNarrationState("success");
-        }
+      const res = data?.data;
+      const expectedLocale = loc;
+      // Strict response validation: data must be an object with valid types and matching identity
+      if (
+        res &&
+        typeof res === "object" &&
+        typeof res.narration === "string" &&
+        res.narration.trim().length > 0 &&
+        (res.source === "provider" || res.source === "template") &&
+        res.signalId === signal.id &&
+        res.period === signal.period &&
+        res.locale === expectedLocale &&
+        res.asOf === signal.asOf
+      ) {
+        setNarrationText(res.narration);
+        setNarrationSource(res.source);
+        setNarrationState("success");
+
+        // Telemetry: narration served
+        emitClientTelemetry(businessId, {
+          name: "ai.narration.served",
+          ...(category ? { category } : {}),
+          locale: loc,
+          source: res.source === "provider" ? "provider" : "template",
+        });
+      } else {
+        // HTTP 200 with missing data ({}), malformed types, or identity mismatch:
+        // guaranteed terminal state with deterministic fallback
+        const fallback = renderDeterministicNarration(signal, loc);
+        setNarrationText(fallback.text);
+        setNarrationSource("template");
+        setNarrationState("success");
+
+        // Telemetry: fallback
+        emitClientTelemetry(businessId, {
+          name: "ai.narration.fallback",
+          ...(category ? { category } : {}),
+          locale: loc,
+          fallbackReason: "malformed",
+        });
       }
     } catch (error) {
       if (controller.signal.aborted) return;

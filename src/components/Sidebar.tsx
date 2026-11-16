@@ -136,7 +136,7 @@ export function Sidebar({ onClose, onOpenAssistant, assistantActive = false }: {
         </a>
         <div className="mt-3 rounded-lg border border-sidebar-border bg-background/60 p-3 text-xs">
           <p className="truncate font-medium text-sidebar-foreground">{business.name}</p>
-          <p className="mt-1 text-muted-foreground">Selected period: {periodLabel(selectedPeriod)}</p>
+          <p className="mt-1 text-muted-foreground" suppressHydrationWarning>Selected period: {periodLabel(selectedPeriod)}</p>
         </div>
       </div>
     </aside>

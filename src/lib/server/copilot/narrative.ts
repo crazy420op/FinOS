@@ -102,19 +102,36 @@ export function isReleaseEligible(env: Record<string, string | undefined> = proc
   return dpaSigned || releaseEligible;
 }
 
-export const NARRATION_SYSTEM_PROMPT = [
-  "You are finOS assistant.",
-  "Given a signal category and locale, produce an approved plain-language phrasing scaffold choice in that locale.",
-  "Return ONLY a JSON object with key \"text\" (no markdown, no extra text).",
-  "Constraints:",
-  "- Maximum 280 characters.",
-  "- No amounts, numbers, currency values, names, IDs, GSTINs, phones, dates, or any PII — facts are injected server-side.",
-  "- No model arithmetic, no currency conversion, no rounding.",
-  "- Banned verbs: post, approve, file, submit, pay, settle, send, allocate, lock, unlock, guarantee, comply, correct, fix.",
-  "- Banned claims: filed, paid, settled, compliant, matched, 'no action needed', 'all clear', '100% matched', 'missing itc', 'unclaimed itc', 'eligible itc', 'we checked', 'i reconciled', 'ai accountant'.",
-  "- Do not invent facts, numbers, or entities.",
-  "- Output must be in the requested locale (en/hi).",
-].join(" ");
+export function buildNarrationSystemPrompt(
+  allowedScaffolds?: readonly NarrationScaffold[] | string | readonly string[]
+): string {
+  const parts = [
+    "You are finOS assistant.",
+    "Given a signal category and locale, produce an approved plain-language phrasing scaffold choice in that locale.",
+    "Return ONLY a JSON object with key \"text\" (no markdown, no extra text).",
+    "Constraints:",
+    "- Maximum 280 characters.",
+    "- No amounts, numbers, currency values, names, IDs, GSTINs, phones, dates, or any PII — facts are injected server-side.",
+    "- No model arithmetic, no currency conversion, no rounding.",
+    "- Banned verbs: post, approve, file, submit, pay, settle, send, allocate, lock, unlock, guarantee, comply, correct, fix.",
+    "- Banned claims: filed, paid, settled, compliant, matched, 'no action needed', 'all clear', '100% matched', 'missing itc', 'unclaimed itc', 'eligible itc', 'we checked', 'i reconciled', 'ai accountant'.",
+    "- Do not invent facts, numbers, or entities.",
+    "- Output must be in the requested locale (en/hi).",
+  ];
+  if (allowedScaffolds) {
+    const list = (
+      Array.isArray(allowedScaffolds)
+        ? allowedScaffolds.map((s) => (typeof s === "string" ? s : s.template))
+        : [allowedScaffolds]
+    ).map((t) => t.trim());
+    if (list.length > 0) {
+      parts.push(`Approved candidate scaffolds (choose exactly one for "text"): ${JSON.stringify(list)}`);
+    }
+  }
+  return parts.join(" ");
+}
+
+export const NARRATION_SYSTEM_PROMPT = buildNarrationSystemPrompt();
 
 export function containsBannedVerb(text: string): boolean {
   const lower = text.toLowerCase();
@@ -295,7 +312,7 @@ export async function narrateWithProvider(
         temperature: 0,
         response_format: { type: "json_object" },
         messages: [
-          { role: "system", content: NARRATION_SYSTEM_PROMPT },
+          { role: "system", content: buildNarrationSystemPrompt(allowedScaffolds) },
           { role: "user", content: buildNarrationUserContent(input) },
         ],
       }),

@@ -199,8 +199,21 @@ export function monthEnd(period: string): string {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
-/** "2026-10" → "October 2026" for headings. */
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/** "2026-10" → "October 2026" for headings. Deterministic across server and client timezones. */
 export function periodLabel(period: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
+  if (match) {
+    const year = match[1];
+    const monthIdx = Number(match[2]) - 1;
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${MONTH_NAMES[monthIdx]} ${year}`;
+    }
+  }
   const date = new Date(`${period}-01T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return period;
   return date.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });

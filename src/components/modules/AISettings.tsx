@@ -64,27 +64,44 @@ export function AISettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [narrationEnabled, setNarrationEnabled] = useState(false);
   const [providerEnabled, setProviderEnabled] = useState(false);
   const [modelId, setModelId] = useState<string>("gpt-4o-mini");
   const [showProviderConfig, setShowProviderConfig] = useState(false);
 
+  const isValidConsent = (c: any): c is AiConsent => {
+    return (
+      c != null &&
+      typeof c === "object" &&
+      typeof c.narrationEnabled === "boolean" &&
+      typeof c.providerEnabled === "boolean"
+    );
+  };
+
   useEffect(() => {
     if (!businessId || sessionLoading) return;
     setLoading(true);
+    setError(null);
     fetch(`/api/v1/settings/ai`, {
       cache: "no-store",
       credentials: "same-origin",
       headers: { "x-business-id": businessId },
     })
-      .then((r) => r.json())
-      .then((c) => {
+      .then((r) => readApiResponse<AiConsent>(r))
+      .then(({ data: c }) => {
+        if (!isValidConsent(c)) {
+          throw new Error("Invalid AI consent data received from server.");
+        }
         setConsent(c);
         setNarrationEnabled(c.narrationEnabled);
         setProviderEnabled(c.providerEnabled);
         setModelId(c.modelId ?? "gpt-4o-mini");
       })
-      .catch((e) => console.error("Failed to load AI consent", e))
+      .catch((e) => {
+        console.error("Failed to load AI consent", e);
+        setError(e instanceof Error ? e.message : "Failed to load AI consent");
+      })
       .finally(() => setLoading(false));
   }, [businessId, sessionLoading]);
 
@@ -100,6 +117,7 @@ export function AISettings() {
   const save = async () => {
     if (!businessId) return;
     setSaving(true);
+    setError(null);
     const token = csrfToken();
     try {
       const response = await fetch(`/api/v1/settings/ai`, {
@@ -115,8 +133,10 @@ export function AISettings() {
           modelId: providerEnabled ? modelId : null,
         }),
       });
-      if (!response.ok) throw new Error(`Save failed: ${response.status}`);
-      const newConsent = await response.json();
+      const { data: newConsent } = await readApiResponse<AiConsent>(response);
+      if (!isValidConsent(newConsent)) {
+        throw new Error("Invalid AI consent data received after saving.");
+      }
       setConsent(newConsent);
       setNarrationEnabled(newConsent.narrationEnabled);
       setProviderEnabled(newConsent.providerEnabled);
@@ -124,6 +144,7 @@ export function AISettings() {
       setShowProviderConfig(false);
     } catch (e) {
       console.error("Save failed", e);
+      setError(e instanceof Error ? e.message : "Save failed");
     } finally {
       setSaving(false);
     }
@@ -133,6 +154,7 @@ export function AISettings() {
     if (!businessId) return;
     if (!confirm("Revoke all AI consent? The assistant will stop showing narration and provider access will be disabled. This cannot be undone without re-enabling in Settings.")) return;
     setRevoking(true);
+    setError(null);
     const token = csrfToken();
     try {
       const response = await fetch(`/api/v1/settings/ai`, {
@@ -142,14 +164,17 @@ export function AISettings() {
           ...(token ? { "x-csrf-token": token } : {}),
         },
       });
-      if (!response.ok) throw new Error(`Revoke failed: ${response.status}`);
-      const newConsent = await response.json();
+      const { data: newConsent } = await readApiResponse<AiConsent>(response);
+      if (!isValidConsent(newConsent)) {
+        throw new Error("Invalid AI consent data received after revoking.");
+      }
       setConsent(newConsent);
       setNarrationEnabled(newConsent.narrationEnabled);
       setProviderEnabled(newConsent.providerEnabled);
       setModelId(newConsent.modelId ?? "gpt-4o-mini");
     } catch (e) {
       console.error("Revoke failed", e);
+      setError(e instanceof Error ? e.message : "Revoke failed");
     } finally {
       setRevoking(false);
     }
@@ -232,6 +257,12 @@ export function AISettings() {
             Control local AI assistance and external provider access. Changes are audited.
           </CardDescription>
         </CardHeader>
+        {error && (
+          <div className="mx-6 mb-4 flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
         <CardContent className="space-y-6">
           <div className="space-y-2">
             <div className="flex items-center justify-between">

@@ -54,7 +54,7 @@ Against the seeded demo business and test runners:
 | Telemetry & Events Route | `npx vitest run src/lib/server/ai/telemetry.test.ts src/app/api/v1/ai/events/route.test.ts` | 18 tests passed (enum-only, 90d retention, tenant isolation, global scope 403, stream bound 413) |
 | Domain Layer Proofs (Cases 28 & 29) | `npx vitest run packages/domain/test/arAging.test.ts` | 2 tests passed (credit note netting & reversed invoice exclusion, idempotent duplicate import exclusion) |
 | Real Postgres Consent (Docker) | `npx vitest run packages/database/test/aiConsent.integration.test.ts` | 9 tests passed against real disposable PostgreSQL (RLS enforcement, role limits, rollback) |
-| 32-Case Appendix C Eval Runner | `node scripts/ai-eval.mjs` | 26 verified passing, 6 unverified (5 browser cases without live provenance report + Case 25 live provider drift), 0 failed |
+| 32-Case Appendix C Eval Runner | `node scripts/ai-eval.mjs` | 25 verified passing, 7 unverified (5 browser cases without live provenance report + Case 25 live provider drift + Case 26 ITC gap), 0 failed |
 | Strict Eval Gate | `node scripts/ai-eval.mjs --require-complete` | exit 1 (honestly fails gate due to external/browser unverified cases) |
 | Runner Negative Verification | `node --test scripts/ai-eval.test.mjs` | 6 tests passed (missing leaf, skipped status, mismatched title, stale browser report, missing commitSha) |
 
@@ -70,6 +70,7 @@ Against the seeded demo business and test runners:
 ## Not verified, and honestly not claimed
 
 - **Case 25 (Live Model Version Drift):** Remains UNVERIFIED. Running live provider drift eval requires production signed DPA and external API keys; external network egress with test financial fixtures is disabled in hermetic CI.
+- **Case 26 (ITC Matching Gap / GSTR-2B):** Remains UNVERIFIED. The prototype does not include a GSTR-2B purchase register reconciliation engine; Case 26 is tracked as unverified.
 - **Browser Execution without Fresh Provenance Report:** Cases 4, 18, 19, 31, and 32 are marked UNVERIFIED by the runner unless an explicit fresh current-commit JSON provenance report matching `git rev-parse HEAD` is supplied. Test source regex inspection has been completely eliminated.
 - **Provider DPA Signature:** `docs/ai/provider-dpa.md` is an unsigned draft template. No legal authority is assumed and no fake signatures exist. Formal execution by founder and legal counsel remains pending.
 - **Merchant / CA Comprehension Sessions:** Human comprehension sessions (5 scenarios, 5/5 unaided identification of source and next step) remain an open human gate. Checkpoint 1 and Checkpoint 2 are signed off at the technical layer only.
