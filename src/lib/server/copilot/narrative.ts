@@ -167,7 +167,7 @@ export function validateNarrationOutput(
   const allowedTemplates: string[] = (
     Array.isArray(allowedScaffolds)
       ? allowedScaffolds.map((s) => (typeof s === "string" ? s : s.template))
-      : [typeof allowedScaffolds === "string" ? allowedScaffolds : (allowedScaffolds as NarrationScaffold).template]
+      : [allowedScaffolds]
   ).map((t) => t.trim());
 
   // STRICT REQUIREMENT: Output must be an EXACT match to an allowlisted scaffold choice.
