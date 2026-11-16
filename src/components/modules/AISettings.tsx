@@ -1,6 +1,5 @@
 "use client";
 
-import { useSession } from "@/types/next-auth";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { AiConsent } from "@/lib/server/ai/consent";
@@ -16,11 +15,49 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Check, Shield, X } from "lucide-react";
+import { readApiResponse } from "@/lib/client/apiResponse";
+
+interface SessionData {
+  user?: { name: string; email: string; id: string };
+  role?: string;
+  permissions?: string[];
+  business?: { id: string };
+}
 
 export function AISettings() {
-  const { data: session } = useSession();
-  const businessId = session?.user?.businessId;
-  const isOwner = session?.user?.role === "OWNER";
+  const businessId = useStore((state) => state.business.id);
+  const [sessionData, setSessionData] = useState<SessionData | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+
+  // Fetch session data similar to useSessionPermissions
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/auth/session", {
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "x-business-id": businessId },
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+    })
+      .then((response) => readApiResponse<SessionData>(response))
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        if (data.business?.id !== businessId || !Array.isArray(data.permissions)) {
+          throw new Error("Session could not be verified for this business.");
+        }
+        setSessionData(data);
+        setSessionError(null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSessionError("Session could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSessionLoading(false);
+      });
+    return () => controller.abort();
+  }, [businessId]);
+
+  const isOwner = sessionData?.role === "OWNER";
 
   const [consent, setConsent] = useState<AiConsent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,34 +65,36 @@ export function AISettings() {
   const [revoking, setRevoking] = useState(false);
   const [narrationEnabled, setNarrationEnabled] = useState(false);
   const [providerEnabled, setProviderEnabled] = useState(false);
-  const [dataClasses, setDataClasses] = useState<string[]>([]);
+  const [modelId, setModelId] = useState<string>("gpt-4o-mini");
   const [showProviderConfig, setShowProviderConfig] = useState(false);
 
-  const allowedClasses = ["invoice", "party", "gst", "payment", "receipt", "bank"];
-
   useEffect(() => {
-    if (!businessId) return;
+    if (!businessId || sessionLoading) return;
     setLoading(true);
-    fetch(`/api/v1/settings/ai`)
+    fetch(`/api/v1/settings/ai`, {
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "x-business-id": businessId },
+    })
       .then((r) => r.json())
       .then((c) => {
         setConsent(c);
         setNarrationEnabled(c.narrationEnabled);
         setProviderEnabled(c.providerEnabled);
-        setDataClasses(c.dataClasses);
+        setModelId(c.modelId ?? "gpt-4o-mini");
       })
       .catch((e) => console.error("Failed to load AI consent", e))
       .finally(() => setLoading(false));
-  }, [businessId]);
+  }, [businessId, sessionLoading]);
 
   const dirty = useMemo(() => {
     if (!consent) return false;
     return (
       narrationEnabled !== consent.narrationEnabled ||
       providerEnabled !== consent.providerEnabled ||
-      JSON.stringify(dataClasses.sort()) !== JSON.stringify(consent.dataClasses.sort())
+      modelId !== (consent.modelId ?? "gpt-4o-mini")
     );
-  }, [consent, narrationEnabled, providerEnabled, dataClasses]);
+  }, [consent, narrationEnabled, providerEnabled, modelId]);
 
   const save = async () => {
     if (!businessId) return;
@@ -63,11 +102,11 @@ export function AISettings() {
     try {
       const response = await fetch(`/api/v1/settings/ai`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-business-id": businessId },
         body: JSON.stringify({
           narrationEnabled,
           providerEnabled,
-          dataClasses,
+          modelId: providerEnabled ? modelId : null,
         }),
       });
       if (!response.ok) throw new Error(`Save failed: ${response.status}`);
@@ -75,7 +114,7 @@ export function AISettings() {
       setConsent(newConsent);
       setNarrationEnabled(newConsent.narrationEnabled);
       setProviderEnabled(newConsent.providerEnabled);
-      setDataClasses(newConsent.dataClasses);
+      setModelId(newConsent.modelId ?? "gpt-4o-mini");
       setShowProviderConfig(false);
     } catch (e) {
       console.error("Save failed", e);
@@ -89,12 +128,16 @@ export function AISettings() {
     if (!confirm("Revoke all AI consent? The assistant will stop showing narration and provider access will be disabled. This cannot be undone without re-enabling in Settings.")) return;
     setRevoking(true);
     try {
-      const response = await fetch(`/api/v1/settings/ai`, { method: "DELETE" });
+      const response = await fetch(`/api/v1/settings/ai`, {
+        method: "DELETE",
+        headers: { "x-business-id": businessId },
+      });
       if (!response.ok) throw new Error(`Revoke failed: ${response.status}`);
-      setConsent(null);
-      setNarrationEnabled(false);
-      setProviderEnabled(false);
-      setDataClasses([]);
+      const newConsent = await response.json();
+      setConsent(newConsent);
+      setNarrationEnabled(newConsent.narrationEnabled);
+      setProviderEnabled(newConsent.providerEnabled);
+      setModelId(newConsent.modelId ?? "gpt-4o-mini");
     } catch (e) {
       console.error("Revoke failed", e);
     } finally {
@@ -102,15 +145,18 @@ export function AISettings() {
     }
   };
 
-  const toggleDataClass = (cls: string) => {
-    setDataClasses((d) => {
-      const next = d.includes(cls) ? d.filter((c) => c !== cls) : [...d, cls];
-      return next;
-    });
-  };
-
-  if (loading) {
+  if (sessionLoading || loading) {
     return <div className="flex items-center justify-center p-8">Loading...</div>;
+  }
+
+  if (sessionError) {
+    return (
+      <Card>
+        <CardContent className="p-4">
+          <p className="text-sm text-destructive">{sessionError}</p>
+        </CardContent>
+      </Card>
+    );
   }
 
   if (!isOwner) {
@@ -143,20 +189,24 @@ export function AISettings() {
               </Pill>
             </div>
             <div className="space-y-2">
-              <p className="text-sm font-medium">Data classes consented</p>
+              <p className="text-sm font-medium">Egress classes consented</p>
               <div className="flex flex-wrap gap-1">
-                {consent?.dataClasses.map((c) => (
-                  <Pill key={c} tone="neutral" >
+                {consent?.egressClasses.map((c) => (
+                  <Pill key={c} tone="neutral">
                     {c}
                   </Pill>
                 ))}
-                {consent?.dataClasses.length === 0 && (
-                  <Pill tone="neutral" >
-                    None
-                  </Pill>
+                {consent?.egressClasses.length === 0 && (
+                  <Pill tone="neutral">None</Pill>
                 )}
               </div>
             </div>
+            {consent?.modelId && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Pinned model</p>
+                <Pill tone="neutral">{consent.modelId}</Pill>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -204,7 +254,7 @@ export function AISettings() {
               />
             </div>
             <p className="text-sm text-muted-foreground">
-              Optional OpenAI-compatible model for narration. Requires separate consent.
+              Optional OpenAI-compatible model for narration. Requires narration consent and a pinned model.
             </p>
           </div>
 
@@ -212,37 +262,24 @@ export function AISettings() {
             <div className="rounded-lg border border-border bg-muted/50 p-4">
               <div className="space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="provider-id">Provider identifier</Label>
+                  <Label htmlFor="provider-model">Pinned model ID</Label>
                   <Input
-                    id="provider-id"
-                    value={consent?.providerId ?? "openai-" + Date.now()}
-                    onChange={(e) => {
-                      // Read-only in this build; placeholder for future config
-                    }}
-                    disabled
-                    placeholder="Provider identifier"
+                    id="provider-model"
+                    value={modelId}
+                    onChange={(e) => setModelId(e.target.value)}
+                    placeholder="e.g., gpt-4o-mini"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Data classes to expose to provider</Label>
+                  <Label>Egress classes (provider only)</Label>
                   <p className="text-xs text-muted-foreground">
-                    Select which data classes the provider may read for narration.
+                    The provider only receives category and locale — never amounts, names, or PII.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {allowedClasses.map((cls) => (
-                      <button
-                        key={cls}
-                        type="button"
-                        onClick={() => toggleDataClass(cls)}
-                        className={cn(
-                          "rounded-full border px-3 py-1 text-xs transition",
-                          dataClasses.includes(cls)
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border hover:border-foreground"
-                        )}
-                      >
+                    {["category", "locale"].map((cls) => (
+                      <Pill key={cls} tone="info">
                         {cls}
-                      </button>
+                      </Pill>
                     ))}
                   </div>
                 </div>
@@ -251,42 +288,11 @@ export function AISettings() {
           )}
 
           <div className="space-y-2">
-            <Label className="text-base font-medium">Data classes consented</Label>
+            <Label className="text-base font-medium">Current consent state</Label>
             <p className="text-xs text-muted-foreground">
-              These classes are visible to the assistant and, if enabled, the external provider.
+              Egress: {consent?.egressClasses.join(", ") || "none"} · Model: {consent?.modelId || "none"}
             </p>
-            <div className="flex flex-wrap gap-1">
-              {allowedClasses.map((cls) => (
-                <button
-                  key={cls}
-                  type="button"
-                  onClick={() => toggleDataClass(cls)}
-                  className={cn(
-                    "flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition",
-                    dataClasses.includes(cls)
-                      ? "border-primary bg-primary/50 text-primary-foreground"
-                      : "border-border hover:border-foreground"
-                  )}
-                >
-                  <Check className="h-3 w-3" />
-                  {cls}
-                </button>
-              ))}
-            </div>
           </div>
-          {providerEnabled && dataClasses.length === 0 && (
-            <div className="rounded-lg bg-yellow-50 p-3 text-yellow-900 dark:bg-yellow-900/20 dark:text-yellow-100">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div>
-                  <p className="text-sm font-medium">Provider access warning</p>
-                  <p className="text-xs">
-                    Enable at least one data class before using the external provider.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
 
@@ -335,11 +341,3 @@ export function AISettings() {
     </div>
   );
 }
-
-// Add this to Settings.tsx tabs
-// In src/components/modules/Settings.tsx, add to the tabs list:
-// <TabsTrigger value="ai">AI & Data</TabsTrigger>
-// And add new tab content:
-// <TabsContent value="ai" className="mt-4">
-//   <AISettings />
-// </TabsContent>
