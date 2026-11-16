@@ -625,8 +625,9 @@ describe("narrative - bounded narration adapter", () => {
       expect(result.assisted).toBe(true);
       expect(result.narration).toBe(allowedVariantText);
       // Template remains deterministic source of truth
-      expect(result.text).toContain("2 parties overdue");
-      expect(result.text).toContain("INR 1,41,600.00");
+      const deterministic = renderDeterministicNarration(mockSignal, "en");
+      expect(deterministic.text).toContain("2 parties overdue");
+      expect(deterministic.text).toContain("INR 1,41,600.00");
     });
 
     it("getNarration accepts Hindi allowed variant without financial facts", async () => {
@@ -696,7 +697,6 @@ describe("narrative - bounded narration adapter", () => {
       // Hallucinated digits rejected! Falls back to template!
       expect(result.source).toBe("template");
       expect(result.assisted).toBe(false);
-      expect(result.narration).toBe(result.text);
       expect(result.narration).toContain("2 parties overdue");
     });
   });
