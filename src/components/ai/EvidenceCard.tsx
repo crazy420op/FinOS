@@ -11,6 +11,39 @@ import type { ModuleKey } from "@/lib/types";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { csrfToken } from "@/lib/client/csrf";
 import { renderDeterministicNarration } from "@/lib/ai/narrationScaffold";
+import type { AiTelemetryEvent, AiTelemetryCategory } from "@/lib/ai/telemetrySchema";
+
+const NARRATABLE_CATEGORIES = new Set<string>([
+  "receivables.overdue",
+  "money.unmatched",
+  "stock.low",
+  "payables.due",
+  "period.close",
+]);
+
+function toTelemetryCategory(signalId?: string): AiTelemetryCategory | undefined {
+  if (signalId && NARRATABLE_CATEGORIES.has(signalId)) {
+    return signalId as AiTelemetryCategory;
+  }
+  return undefined;
+}
+
+function emitClientTelemetry(businessId: string, event: AiTelemetryEvent): void {
+  const token = csrfToken();
+  if (!token || !businessId) return;
+  fetch("/api/v1/ai/events", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-business-id": businessId,
+      "x-csrf-token": token,
+    },
+    credentials: "same-origin",
+    body: JSON.stringify(event),
+  }).catch(() => {
+    // Non-blocking telemetry
+  });
+}
 
 const TONE: Record<AttentionSignal["severity"], string> = {
   critical: "border-destructive/40 text-destructive",
@@ -73,6 +106,16 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
       return;
     }
 
+    const category = toTelemetryCategory(signal.id);
+    const loc = locale === "hi" ? "hi" : "en";
+
+    // Telemetry: narration requested
+    emitClientTelemetry(businessId, {
+      name: "ai.narration.requested",
+      ...(category ? { category } : {}),
+      locale: loc,
+    });
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -93,7 +136,7 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
         body: JSON.stringify({
           signalId: signal.id,
           period: signal.period,
-          locale: locale === "hi" ? "hi" : "en",
+          locale: loc,
         }),
       });
 
@@ -113,7 +156,7 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
       const data = await response.json();
       if (data.data) {
         const res = data.data;
-        const expectedLocale = locale === "hi" ? "hi" : "en";
+        const expectedLocale = loc;
         // Validate assisted result identity: signalId, period, locale, asOf must strictly match
         if (
           res.signalId === signal.id &&
@@ -124,6 +167,14 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
           setNarrationText(res.narration);
           setNarrationSource(res.source);
           setNarrationState("success");
+
+          // Telemetry: narration served
+          emitClientTelemetry(businessId, {
+            name: "ai.narration.served",
+            ...(category ? { category } : {}),
+            locale: loc,
+            source: res.source === "provider" ? "provider" : "template",
+          });
         } else {
           // Result identity mismatch (e.g. stale response from changed signal/period/locale/asOf)
           setNarrationState("idle");
@@ -136,6 +187,14 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
       // On error, fall back to deterministic template
       setNarrationState("success");
       setNarrationSource("template");
+
+      // Telemetry: fallback
+      emitClientTelemetry(businessId, {
+        name: "ai.narration.fallback",
+        ...(category ? { category } : {}),
+        locale: loc,
+        fallbackReason: "error",
+      });
     }
   }, [signal, locale, capabilities.narrationAvailable, businessId]);
 
@@ -160,6 +219,7 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
  */
 export function EvidenceCard({ module, className = "" }: { module: ModuleKey; className?: string }) {
   const setModule = useStore((state) => state.setModule);
+  const businessId = useStore((state) => state.business.id);
   const { locale } = useLocale();
   const copy = signalCopy(locale);
   const { state, visible, acknowledge, capabilities } = useSignals();
@@ -169,6 +229,18 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
 
   // AI narration hook - called unconditionally to satisfy React hooks rules
   const { narrationState, narrationText, narrationSource, rephrase, copyToClipboard } = useNarration(signal, locale, capabilities);
+
+  // Telemetry: card viewed
+  useEffect(() => {
+    if (signal) {
+      const category = toTelemetryCategory(signal.id);
+      emitClientTelemetry(businessId, {
+        name: "ai.card.viewed",
+        ...(category ? { category } : {}),
+        locale: locale === "hi" ? "hi" : "en",
+      });
+    }
+  }, [signal?.id, businessId, locale]);
 
   if (state !== "ready") return null;
   if (!signal) return null;
@@ -232,7 +304,16 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
               variant="outline"
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
-              onClick={() => target && setModule(target)}
+              onClick={() => {
+                if (signal) {
+                  const category = toTelemetryCategory(signal.id);
+                  emitClientTelemetry(businessId, {
+                    name: "ai.card.action_clicked",
+                    ...(category ? { category } : {}),
+                  });
+                }
+                if (target) setModule(target);
+              }}
             >
               {copy.ctas[signal.id]}
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
