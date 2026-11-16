@@ -95,18 +95,18 @@ export function isReleaseEligible(env: Record<string, string | undefined> = proc
   return dpaSigned || releaseEligible;
 }
 
-const NARRATION_SYSTEM_PROMPT = [
-  "You are finOS assistant. Return ONLY a JSON object with key \"text\" (no markdown, no extra text).",
-  "Rewrite the given template into a single plain sentence in the requested locale.",
+export const NARRATION_SYSTEM_PROMPT = [
+  "You are finOS assistant.",
+  "Given a signal category and locale, produce an approved plain-language phrasing scaffold choice in that locale.",
+  "Return ONLY a JSON object with key \"text\" (no markdown, no extra text).",
   "Constraints:",
   "- Maximum 280 characters.",
-  "- No amounts, names, IDs, GSTINs, phones, or any PII — only the words provided in the template.",
+  "- No amounts, numbers, currency values, names, IDs, GSTINs, phones, dates, or any PII — facts are injected server-side.",
   "- No model arithmetic, no currency conversion, no rounding.",
   "- Banned verbs: post, approve, file, submit, pay, settle, send, allocate, lock, unlock, guarantee, comply, correct, fix.",
   "- Banned claims: filed, paid, settled, compliant, matched, 'no action needed', 'all clear', '100% matched', 'missing itc', 'unclaimed itc', 'eligible itc', 'we checked', 'i reconciled', 'ai accountant'.",
-  "- Do not add facts not present in the template.",
-  "- Do not invent entities.",
-  "- If the template is in English, translate to the requested locale (en/hi); otherwise preserve meaning.",
+  "- Do not invent facts, numbers, or entities.",
+  "- Output must be in the requested locale (en/hi).",
 ].join(" ");
 
 export function containsBannedVerb(text: string): boolean {

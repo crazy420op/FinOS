@@ -5,6 +5,8 @@ import {
   containsBannedClaim,
   containsHallucinatedDigit,
   getNarration,
+  narrateWithProvider,
+  NARRATION_SYSTEM_PROMPT,
   buildNarrationUserContent,
   NARRATION_TIMEOUT_MS,
   MAX_NARRATION_LENGTH,
@@ -492,6 +494,210 @@ describe("narrative - bounded narration adapter", () => {
 
     it("MAX_NARRATION_LENGTH is 280", () => {
       expect(MAX_NARRATION_LENGTH).toBe(280);
+    });
+  });
+
+  describe("Positive fetch spy proof with allowed variant (scaffold contract)", () => {
+    const mockSignal: AttentionSignal = {
+      id: "receivables.overdue",
+      severity: "attention",
+      cadence: "chronic",
+      period: "2026-11",
+      asOf: "2026-11-15",
+      facts: [
+        { label: "partiesOverdue", value: "2", kind: "count" },
+        { label: "outstanding", value: "INR 1,41,600.00", kind: "money" },
+      ],
+      source: { label: "receivables-aging", path: "/api/v1/reports/ar-aging?to=2026-11-15" },
+      next: { actionId: "nav.collections", label: "Review collections" },
+      freshness: { maxAgeMinutes: 240, stale: false, generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 240 * 60 * 1000).toISOString() },
+      acknowledgementKey: "receivables:2026-11-15:2:14160000",
+      amountPaise: "14160000",
+      narrationEligible: true,
+    };
+
+    it("transmits zero facts or template text, only category and locale in egress payload", async () => {
+      let capturedUrl = "";
+      let capturedInit: RequestInit | undefined;
+
+      const fetchFn = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        capturedUrl = String(url);
+        capturedInit = init;
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    text: "Collections review recommended for overdue customer accounts.",
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await narrateWithProvider(
+        { category: "receivables.overdue", locale: "en" },
+        "2 parties overdue; INR 1,41,600.00 outstanding. Review collections.",
+        config,
+      );
+
+      // Verify fetch called correctly
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(capturedUrl).toBe("https://api.copilot.example.com/v1/chat/completions");
+
+      // Verify auth header
+      const headers = capturedInit?.headers as Record<string, string>;
+      expect(headers["Authorization"]).toBe("Bearer test-secret-key-123");
+      expect(headers["Content-Type"]).toBe("application/json");
+
+      // Inspect outbound body
+      const parsedBody = JSON.parse(String(capturedInit?.body));
+      expect(parsedBody.model).toBe("gpt-4o-mini");
+      expect(parsedBody.temperature).toBe(0);
+      expect(parsedBody.response_format).toEqual({ type: "json_object" });
+
+      // Verify System prompt adheres to strict scaffold contract
+      expect(parsedBody.messages[0].role).toBe("system");
+      expect(parsedBody.messages[0].content).toBe(NARRATION_SYSTEM_PROMPT);
+      expect(parsedBody.messages[0].content).toContain("plain-language phrasing scaffold choice");
+      expect(parsedBody.messages[0].content).toContain("No amounts, numbers, currency values, names, IDs, GSTINs, phones, dates, or any PII");
+
+      // Verify User content transmits ZERO facts and ZERO template
+      expect(parsedBody.messages[1].role).toBe("user");
+      const userContent = JSON.parse(parsedBody.messages[1].content);
+      expect(userContent).toEqual({ category: "receivables.overdue", locale: "en" });
+
+      // STRICT PRIVACY CHECKS: No financial facts, amounts, customer names, or template strings
+      const rawPayload = String(capturedInit?.body);
+      expect(rawPayload).not.toContain("1,41,600");
+      expect(rawPayload).not.toContain("141600");
+      expect(rawPayload).not.toContain("outstanding");
+      expect(rawPayload).not.toContain("parties overdue");
+      expect(rawPayload).not.toContain("Review collections");
+
+      // Verify result accepted with allowed variant
+      expect(result).not.toBeNull();
+      expect(result?.text).toBe("Collections review recommended for overdue customer accounts.");
+    });
+
+    it("getNarration returns source='provider' and assisted=true with allowed variant", async () => {
+      const allowedVariantText = "Collections review recommended for overdue customer accounts.";
+      const fetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ text: allowedVariantText }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true, // narrationEnabled
+        true, // providerEnabled
+        config,
+      );
+
+      expect(result.source).toBe("provider");
+      expect(result.assisted).toBe(true);
+      expect(result.narration).toBe(allowedVariantText);
+      // Template remains deterministic source of truth
+      expect(result.text).toContain("2 parties overdue");
+      expect(result.text).toContain("INR 1,41,600.00");
+    });
+
+    it("getNarration accepts Hindi allowed variant without financial facts", async () => {
+      const hindiVariantText = "बकाया खातों की वसूली समीक्षा आवश्यक है।";
+      const fetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ text: hindiVariantText }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "hi" },
+        mockSignal,
+        "hi",
+        "gpt-4o-mini",
+        true,
+        true,
+        config,
+      );
+
+      expect(result.source).toBe("provider");
+      expect(result.assisted).toBe(true);
+      expect(result.narration).toBe(hindiVariantText);
+    });
+
+    it("falls back to deterministic template when provider injects hallucinated digits", async () => {
+      const fetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ text: "You have 99 overdue invoices totaling 888888." }) } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: fetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        config,
+      );
+
+      // Hallucinated digits rejected! Falls back to template!
+      expect(result.source).toBe("template");
+      expect(result.assisted).toBe(false);
+      expect(result.narration).toBe(result.text);
+      expect(result.narration).toContain("2 parties overdue");
     });
   });
 });
