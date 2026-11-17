@@ -131,17 +131,26 @@ async function setupFreshness(page: Page, baseURL: string, options: {
     }
 
     if (path.startsWith("/api/v1/gst")) {
-      return route.fulfill({
-        json: {
-          data: {
-            rows: [],
-            summary: {
+      const url = new URL(route.request().url());
+      const kind = url.searchParams.get("kind");
+      if (kind === "gstr3b") {
+        return route.fulfill({
+          json: {
+            data: {
               outwardBuckets: [],
               inwardBuckets: [],
               outwardTax: "0.00",
               outwardTaxableValue: "0.00",
               inputTax: "1260.00",
             },
+            meta: { version: "1" },
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          data: {
+            rows: [],
           },
           meta: { version: "1" },
         },

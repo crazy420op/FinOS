@@ -81,13 +81,15 @@ interface HsnAccumulator {
   rates: Set<number>;
 }
 
-function bucketTax(buckets: GstTaxBucket[], component: string): number {
+function bucketTax(buckets: GstTaxBucket[] | undefined, component: string): number {
+  if (!Array.isArray(buckets)) return 0;
   return buckets
     .filter((bucket) => bucket.component === component)
     .reduce((sum, bucket) => sum + paiseFromMoney(bucket.taxAmount), 0);
 }
 
-function rowTax(row: GstRegisterRow, component: string): number {
+function rowTax(row: GstRegisterRow | undefined, component: string): number {
+  if (!row || !Array.isArray(row.taxLines)) return 0;
   return row.taxLines
     .filter((line) => line.component === component)
     .reduce((sum, line) => sum + paiseFromMoney(line.amount), 0);
