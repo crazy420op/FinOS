@@ -75,3 +75,6 @@ server.log
 *.db
 *.db-wal
 *.db-shm
+
+# Eval browser provenance and evidence (generated, never tracked)
+/.eval-cache/
