@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { AttentionSignal, SignalFeed } from "@/lib/ai/signals";
+import { SIGNAL_IDS, type AttentionSignal, type SignalFeed } from "@/lib/ai/signals";
 
 export type SignalState = "loading" | "ready" | "denied" | "unavailable";
 
@@ -27,19 +27,28 @@ export const SIGNALS_FETCH_TIMEOUT_MS = 10_000;
 
 /** Validate a raw API response as a valid SignalFeed. */
 export function validateSignalFeed(data: unknown): SignalFeed | null {
-  if (
-    !data ||
-    typeof data !== "object" ||
-    !("signals" in data) ||
-    !Array.isArray((data as SignalFeed).signals) ||
-    !("checks" in data) ||
-    !(data as SignalFeed).checks ||
-    typeof (data as SignalFeed).checks.ran !== "number" ||
-    typeof (data as SignalFeed).checks.total !== "number"
-  ) {
-    return null;
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const timestamp = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
+  const text = (v: unknown) => typeof v === "string" && v.length > 0;
+  const member = (v: unknown, values: readonly string[]) => typeof v === "string" && values.includes(v);
+  if (!obj(data) || !Array.isArray(data.signals) || !obj(data.checks) ||
+      !Number.isInteger(data.checks.ran) || !Number.isInteger(data.checks.total) ||
+      !Array.isArray(data.checks.unavailable) || !data.checks.unavailable.every(id => member(id, SIGNAL_IDS)) ||
+      !text(data.period) || !text(data.asOf) || !timestamp(data.generatedAt) || !timestamp(data.expiresAt) ||
+      !obj(data.capabilities) || typeof data.capabilities.narrationAvailable !== "boolean") return null;
+  for (const s of data.signals) {
+    if (!obj(s) || !member(s.id, SIGNAL_IDS) || !member(s.severity, ["info", "attention", "critical"]) ||
+        !member(s.cadence, ["event", "chronic"]) || !text(s.period) || !text(s.asOf) ||
+        !Array.isArray(s.facts) || s.facts.length < 1 || s.facts.length > 4 ||
+        !s.facts.every(f => obj(f) && text(f.label) && typeof f.value === "string" && member(f.kind, ["money", "count", "date", "state", "text"])) ||
+        !obj(s.source) || !member(s.source.label, ["receivables-aging", "payables-aging", "reconciliation-exceptions", "gst-preparation", "stock-report", "periods"]) || !text(s.source.path) ||
+        !obj(s.next) || !text(s.next.actionId) || !text(s.next.label) ||
+        !obj(s.freshness) || typeof s.freshness.maxAgeMinutes !== "number" || !Number.isFinite(s.freshness.maxAgeMinutes) ||
+        typeof s.freshness.stale !== "boolean" || !timestamp(s.freshness.generatedAt) || !timestamp(s.freshness.expiresAt) ||
+        !text(s.acknowledgementKey) || (s.amountPaise !== undefined && (typeof s.amountPaise !== "string" || !/^-?\d+$/.test(s.amountPaise))) ||
+        (s.narrationEligible !== undefined && typeof s.narrationEligible !== "boolean")) return null;
   }
-  return data as SignalFeed;
+  return data as unknown as SignalFeed;
 }
 
 /**

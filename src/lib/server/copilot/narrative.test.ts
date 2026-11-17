@@ -1135,3 +1135,12 @@ describe("narrative - bounded narration adapter", () => {
     });
   });
 });
+it("never sends credentials to an insecure or invalid provider URL", async () => {
+  for (const baseUrl of ["http://provider.invalid/v1", "invalid", "file:///tmp/provider"]) {
+    const fetchFn = vi.fn();
+    expect(await narrateWithProvider({ category: "stock.low", locale: "en" }, "template", {
+      baseUrl, apiKey: "synthetic", model: "test", fetchFn,
+    })).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+  }
+});

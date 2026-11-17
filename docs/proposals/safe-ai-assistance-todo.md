@@ -54,7 +54,17 @@ Still open (human gates, not code):
   - Verify: catalogue invariant test; route inventory test. **Done.**
 - [x] **Task 2: Prominence budget and copy deck** (`docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`)
   - Verify: copy lint (`copy.test.ts`); 3-clerk comprehension is still a human gate.
-- [x] **Checkpoint 0:** boundary documented; copy deck checked in; implementation ambiguity closed.
+- [x] **Implementation checkpoint:** boundary documented; copy deck checked in; implementation ambiguity closed.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4550f0785c059af1c229af9841fcef50e9b6e2b510227322091782be42f3d1fb -->
+
+- [ ] **Task 2a: Release controls and rollback** (before any release, including cohort 0)
+  - Acceptance: server-enforced business and deployment switches for briefing, evidence cards and review; either scope disables within 5 minutes without migration; core screens remain usable; incident owner and runbook named.
+  - Verify: flag matrix, business isolation and timed rollback drill; extend controls and repeat the drill before releasing later capabilities.
+- [ ] **Checkpoint 0:** boundary approved; copy approved; Task 2a controls and drill complete; no ambiguity about what ships.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Phase 1 - Deterministic prominence
 

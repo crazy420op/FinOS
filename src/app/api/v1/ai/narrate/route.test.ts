@@ -824,3 +824,11 @@ describe("POST /api/v1/ai/narrate - narration endpoint", () => {
     });
   });
 });
+it.each(["FINOS_AI_KILL_SWITCH", "AI_KILL_SWITCH"])("honors %s before narration", async key => {
+  vi.stubEnv(key, "true");
+  try {
+    const response = await POST(createRequest({ signalId: "stock.low", period: "2026-11", locale: "en" }));
+    expect(response.status).toBe(404);
+    expect(mockGetNarration).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});

@@ -135,6 +135,23 @@ describe("useSignals freshness contract & fake clock proof", () => {
     });
   });
 
+  it("rejects structurally invalid signals and invalid expiry in valid JSON", async () => {
+    const originalFetch = globalThis.fetch;
+    const feed = {
+      period: "2026-09", asOf: "2026-09-30",
+      generatedAt: "2026-11-16T12:00:00Z", expiresAt: "2026-11-16T16:00:00Z",
+      checks: { ran: 6, total: 6, unavailable: [] }, capabilities: { narrationAvailable: true },
+      signals: [createSignal()],
+    };
+    expect(validateSignalFeed(feed)).not.toBeNull();
+    try {
+      for (const signal of [null, {}, { ...createSignal(), freshness: { ...createSignal().freshness, expiresAt: "invalid" } }]) {
+        globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { ...feed, signals: [signal] } })));
+        expect(await fetchSignalFeed("/api/v1/ai/signals", "biz-1")).toEqual({ state: "unavailable", feed: null });
+      }
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
   describe("Appendix C Case 8: Signal fetch timeout and cancellation", () => {
     it("transitions to unavailable state within 10s on timeout and cancel works cleanly", async () => {
       expect(SIGNALS_FETCH_TIMEOUT_MS).toBe(10_000);

@@ -360,6 +360,9 @@ export async function narrateWithProvider(
   if (!config) return null;
   if (typeof window !== "undefined") return null;
 
+  try {
+    if (new URL(config.baseUrl).protocol !== "https:") return null;
+  } catch { return null; }
   const fetchFn = config.fetchFn ?? fetch;
   const timeoutMs = config.timeoutMs ?? NARRATION_TIMEOUT_MS;
   const controller = new AbortController();
@@ -373,6 +376,7 @@ export async function narrateWithProvider(
         Authorization: `Bearer ${config.apiKey}`,
       },
       signal: controller.signal,
+      redirect: "error",
       body: JSON.stringify({
         model: config.model,
         temperature: 0,

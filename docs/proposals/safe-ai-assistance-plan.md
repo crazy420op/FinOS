@@ -98,7 +98,10 @@ with no business opt-in, no disclosure and no audit. Gate it behind consent, an 
 **Allowed verbs:** explain, show, review, prepare, check, compare, look at, open, export, remind you to review.
 **Banned verbs in assistant copy:** post, approve, file, submit, pay, settle, send, allocate, lock, unlock, guarantee, comply, correct, fix.
 **Banned claims:** "filed", "paid", "settled", "GST compliant", "ITC claimed", "no action needed", "all clear", "AI accountant", "we checked your books", "100% matched", "missing ITC", "unclaimed ITC", "eligible ITC".
-**Confidence:** never show a model confidence percentage. Show evidence, source, as-of time and freshness. If evidence is missing, show "Unable to verify" and the source link, not a conclusion.
+<!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:bff805a5d4c8844a25a3c1533d336600e5bc86c5d53ef97e5b1363ce7068d56a -->
+
+**Matching rule (copy lint and copy tests):** match prohibited affirmative assistant claims and action promises, not bare substrings. Exempt explicit negated disclaimers such as "Nothing has been filed" and "prepared, not filed"; reject affirmative claims such as "I filed your return" or "All invoices are paid" without verified FinOS state evidence. Negation exempts only the negated clause, never an adjacent affirmative claim.
+**Confidence:** never show<!-- /coderabbit-ai-generated:v1 --> a model confidence percentage. Show evidence, source, as-of time and freshness. If evidence is missing, show "Unable to verify" and the source link, not a conclusion.
 **Anthropomorphism:** no first-person claims about work performed ("I reconciled..."). The assistant reports what a report says.
 **Numbers:** every amount is the server's exact string. No rounding, no abbreviation, no model arithmetic, no currency conversion.
 **Language:** Hinglish for merchant surfaces - party, bill, overdue, GSTIN, challan, rate - and English for accountant surfaces. No Sanskritised translation. English and Hindi ship together; Marathi next. A translation must not change the meaning of a status word. "Preparation" is not "filing" in any language.
@@ -186,7 +189,7 @@ Likelihood is for a 5-10 merchant pilot with the controls in place.
 | 1 | Wrong amount shown | Model arithmetic, stale cache, rounding, partial read | Merchant makes a credit or collection decision on a false number | H | Server-computed exact strings only; no model arithmetic; no client totals; freshness label | Fixture compares each card value to the source report byte for byte |
 | 2 | Stale amount shown as current | Cached report after a posting; slow job | Merchant chases a paid invoice or misses a new one | H | `asOf` and `stale` flag; max age per signal; "Unable to verify" when stale | Clock-shift test: post a receipt, assert the card refreshes or refuses |
 | 3 | Wrong tax treatment implied | Reusing a generic rate; ambiguous inclusive/exclusive; interstate versus intrastate | Wrong GSTR-1 or 3B, notice, interest, penalty | H | GST facts only from posted documents; place of supply and tax components explicit; "preparation" label; CA sign-off | GST fixture suite: intra/inter, inclusive, credit note, return |
-| 4 | "Paid / filed / settled / compliant" overclaim | Model or copy summarises an unverified state | Merchant stops chasing money or believes a return is filed | H | Banned-claim lint; only verified state may assert; CA approves the copy deck | Copy test rejects every banned string; browser test on an unpaid invoice |
+| 4 | "Paid / filed / settled / compliant" overclaim | Model or copy summarises an unverified state | Merchant stops chasing money or believes a return is filed | H | Banned-claim lint; only verified state may assert; CA approves the copy deck | <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:6d5ea78888bf038cdda72f112dce1889690ef6af4ba04aefe49107f2b4e6eace -->Copy test applies the section 3 matching rule: accepts required negated disclaimers, rejects prohibited affirmative claims (including after a negated clause); browser test on an unpaid invoice<!-- /coderabbit-ai-generated:v1 --> |
 | 5 | Wrong allocation suggestion | Similar amount, date or name suggested as a match | Money applied to the wrong invoice; customer dispute; bad aging | H | The assistant never suggests an allocation; it shows exceptions and opens the existing allocation screen | Catalogue test: no allocation action; UI test: no prefilled amounts |
 | 6 | Hallucinated party, item or document | Free-text generation invents a name or number | Wrong invoice sent; wrong stock promised; reputational harm | H | No free-form generation of entities; server facts only; schema validation; no IDs in narration | Adversarial corpus asserts zero invented entities |
 | 7 | Unauthorised mutation | A new action ID, a "helpful" auto-submit, a client-trusted permission | Books changed without authority; audit failure | H | Closed catalogue; no mutation IDs; server re-check; human submits the existing form; invariant test | Catalogue invariant, permission and period matrix, route scan for writes |
@@ -317,11 +320,30 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 - Outcome: the ladder, surface map and copy rules above become checked-in design and copy artefacts with English and Hindi strings, every state and a CA approval block.
 - Acceptance: 360 px layout; WCAG 2.2 AA; keyboard and screen-reader notes; no banned verb; every card names its source and as-of; empty, unavailable, stale, denied and loading states specified.
 - Copy register: Hinglish for merchant surfaces (party, bill, overdue, GSTIN, challan, rate) and English for accountant surfaces. No Sanskritised translation. Test with 3 wholesale clerks; record every misunderstanding and revise.
-- Verification: copy lint test; axe on static fixtures; founder review; clerk comprehension notes; CA sign-off recorded.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b8aee65d1430cca3ca954a639d572916fc7be1187482bbc263e95a7fc057718a -->
+
+- Verification: copy lint test using the section 3 matching rule, with positive and negative cases for disclaimers and affirmative claims; axe on static fixtures; founder review; CA sign-off recorded.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Files: `docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`, `src/lib/ai/copy.test.ts`.
 - Evidence: approved deck with sign-off line.
 
-**Checkpoint 0:** boundary approved, copy approved, no ambiguity about what ships.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4ee8ca13927aefe47626dd9a5d218519770443ca1a61344bb466884a79b6b893 -->
+
+**Task 2a - Release controls and rollback (M; moved from Tasks 10-11)**
+- Outcome: server-enforced business and deployment kill switches for each capability in the first release, including local briefing, evidence cards and month-end review; incident owner and runbook named.
+- Acceptance: disabling a capability at either scope takes effect in under 5 minutes without a migration; core screens remain usable; flags are read per request with business isolation. Complete before any release, including internal cohort 0.
+- Verification: business/deployment flag matrix, cross-business isolation test and timed rollback drill for the first-release capabilities; preserve the drill transcript.
+- Files: server flag/config layer and `docs/runbooks/ai-incident.md`.
+- Depends: Task 1. Later capabilities must extend these controls and repeat the drill before release.
+
+**Checkpoint 0:** boundary approved, copy approved, Task 2a controls and rollback drill complete, no ambiguity about what ships.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Phase 1 - Deterministic prominence (8-11 days)
 
@@ -383,13 +405,37 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 - Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; the endpoint requires `reports.view` plus an owner consent record, not authentication alone, and returns 403 or 404 when consent, permission or flag is off; consent changes are audited; the app remains fully usable locally. The provider contract is zero-training, zero-retention, with a named subprocessor and region; without it, narration stays off.
 - Verification: authorization tests for all four roles, including STAFF and SUPPORT refusal; consent toggle test; outbound request capture before and after withdrawal; client-bundle scan for keys; endpoint gate test; audit assertion; a payload review against the provider DPA.
 - Files: `src/components/modules/Settings.tsx`, `src/app/api/v1/settings/ai/route.ts`, `src/lib/server/ai/consent.ts`, `src/app/api/v1/copilot/route.ts`, `docs/ai/provider-dpa.md`, a migration and tests.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2b9a8e878988422929a9a497d4916d3914200c556a79d8e0e641e7ddd16c0001 -->
+
+- Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; the endpoint returns 403 or 404 when consent or flag is off; consent changes are audited; the app remains fully usable locally. Before enabling the endpoint, handle customer names and phone numbers with embedded spaces (for example, `98765 43210`) before egress. Arbitrary free-text name detection is insufficient: send only allowlisted structured intent fields, excluding the raw question and customer text; uncertain input stays local.
+
+<!-- /coderabbit-ai-generated:v1 -->
+- Verification: authorization tests for all four roles; consent toggle test; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:d80c873d557bc4822580d9ec3a23ed89afd6f365bb90086c4c9afeae7a755d51 -->outbound request capture before and after withdrawal, asserting that no customer names or spaced phone numbers appear in provider requests, with synthetic name and spaced-phone inputs and zero requests after withdrawal; client-bundle scan<!-- /coderabbit-ai-generated:v1 --> for keys; endpoint gate test; audit assertion.
+- Files: `src/components/modules/Settings.tsx`, `src/app/api/v1/settings/ai/route.ts`, <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:631aae329b924a30b3eaf18fe96d83c276f741c14d8ab31bd5720eea101ac6ac -->`src/lib/server/ai/consent.ts`, `src/app/api/v1/copilot/route.ts`, `src/lib/copilot/guardrails.ts`, `src/lib/server/copilot/provider.ts`, a migration and tests.<!-- /coderabbit-ai-generated:v1 -->
 - Depends: Task 1.
 - Evidence: test output and a redacted audit record.
 
 **Task 9 - Bounded narrative adapter (L)**
-- Outcome: when consent and flag are on, the model may rephrase one already-approved signal card. It receives no amounts, names, IDs, notes or rows; numbers are injected after validation. The deterministic template remains the source of truth and the fallback.
-- Acceptance: output schema validated; banned-verb and digit checks; maximum length; one call per explicit user action; 2.5 s timeout; no retry on timeout; low confidence, empty or invalid output falls back to a non-empty deterministic template; no model value reaches a form field, clipboard, reminder, export or PDF; the clipboard action copies the template only; model and version pinned and recorded.
-- Verification: captured outbound payload; injection corpus; malformed JSON; unknown or extra fields; hallucinated digit rejection; banned verb rejection; empty-output rejection; timeout, outage and 500; cost cap; a test that the rendered card equals the template when narration is off; a test that the clipboard contains the template and not the narration.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a630870ac1a29f63995e930d9854412af41ed3fcb9477596a0cb6ea5815a43d7 -->
+
+- Outcome: when consent and flag are on, the model may select only a CA-approved wording variant for one signal card. Each variant has server-checked predicates for the signal state, polarity and fact keys; no free-form model prose is rendered. It receives no amounts, names, IDs, notes or rows; exact server numbers are injected only into approved slots after validation. The deterministic template remains the source of truth and the fallback.
+
+<!-- /coderabbit-ai-generated:v1 -->
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9692f2ef9aa89abbf3b906346cc416d4325a0d309ab32bca1b893f2486cecb05 -->
+
+- Acceptance: output schema permits only an approved variant key for the current signal; server validates its predicates against approved facts and rejects mismatched polarity, state or fact keys. Unknown variants, extra prose or failed predicates fall back to the deterministic template. Retain banned-verb and digit checks on wording, maximum length, one call per explicit user action, 2.5 s timeout, no retry on timeout, fallback on low confidence or invalid output, no model value in a form field, and pinned, recorded model and version.
+
+<!-- /coderabbit-ai-generated:v1 -->
+- Verification: captured outbound payload; injection corpus; malformed JSON; unknown or extra fields; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:04accd181a44afe952bc1cd67edb9e4737061e9ceb0ea4f649a17a374805fa92 -->hallucinated digit rejection; banned verb rejection; reject a zero-overdue variant for an overdue signal, contradictory polarity, mismatched fact keys and arbitrary prose; timeout<!-- /coderabbit-ai-generated:v1 -->, outage and 500; cost cap; a test that the rendered card equals the template when narration is off.
+
+- Clipboard action copies the deterministic template only; no model value reaches the clipboard, reminder, export or PDF. Verify clipboard content equals the template.
 - Files: `src/lib/server/copilot/narrative.ts`, `src/lib/ai/narration.ts`, `src/app/api/v1/ai/narrate/route.ts` and tests.
 - Depends: Tasks 2-4 and 8.
 - Evidence: payload snapshot, eval results, cost estimate.
@@ -397,9 +443,24 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 **Task 10 - Eval corpus, telemetry and kill switch (M)**
 - Outcome: a fixed safety corpus, aggregate-only telemetry and a kill switch at business and deployment level.
 - Acceptance: a corpus of at least 30 cases covers wrong amount, stale, unavailable, cross-tenant, role, injection, mutation request, paid or filed overclaim, Hindi, low-end, provider down, malformed, high-confidence wrong, duplicate, partial, ITC implication, count leak, credit-note double count and period-lock race. Telemetry has no prompts, PII, IDs, amounts or names. Kill switch takes effect in under 5 minutes and needs no migration.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3710cafe2b418d56d3e36cdfd615c7efd592789bceb94c08e73a5e8a160f5486 -->
+
+- Outcome: a fixed safety corpus and aggregate-only telemetry; extend the Task 2a business and deployment kill switches to narration before its release.
+
+<!-- /coderabbit-ai-generated:v1 -->
+- Acceptance: corpus covers wrong amount, stale, unavailable, cross-tenant, role, injection, mutation request, paid or filed overclaim, Hindi, low-end, provider down, malformed, high-confidence wrong, duplicate and partial. Telemetry has no prompts, PII, IDs, amounts or names. Kill switch takes effect in under 5 minutes and needs no migration.
 - Verification: eval run green; payload and telemetry schema inspection; kill-switch drill; runbook rehearsal.
 - Files: `src/lib/ai/eval/*`, `scripts/ai-eval.mjs`, `src/app/api/v1/ai/events/route.ts`, `docs/runbooks/ai-incident.md`, `docs/ai/release-gate.md`.
-- Depends: Tasks 8-9.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:df16ead52c8b9133cf7c121f057d7c4a54556849d37b5f88b6a3db0d578e2581 -->
+
+- Depends: Task 2a and Tasks 8-9.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Evidence: eval report, schema and drill transcript.
 
 **Checkpoint 2:** local-only tests pass with `COPILOT_*` absent; injection and mutation prompts make zero provider requests; outage, malformed output and denied permission all produce a safe local or blocked response; the CA signs the wording.
@@ -416,8 +477,12 @@ S = up to 1 day. M = 2-3 days. L = 4-6 days. XL = more than 6 days; split before
 
 ### Suggested sequence
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1009c621dc59cb7e37f6b6213f2b75f3586bf7b5feb3e9c6fa88e30bc1ea3a71 -->
+
 ```
-Week 1:  Task 1 -> Task 2 -> Task 3 -> start Task 4
+Week 1:  Task 1 -> Task 2 -> Task 2a (controls + drill) -> Task 3 -> start Task 4
 Week 2:  Task 4 -> Task 5 -> Checkpoint 1 (internal)
 Week 3:  Task 6 (Sales, Collections, GST) -> Task 7
 Week 4:  Task 8 -> Task 9 -> Task 10 -> Checkpoint 2 (red team)
@@ -425,7 +490,15 @@ Week 5:  Task 11, cohort 1 (2 design partners) -> weekly review
 Week 6+: expand only if stop rules hold
 ```
 
-If only one engineer is available, ship Tasks 1-5 and 7 first. They are local-only and carry no provider risk. Narration (8-10) can wait. Prominence does not depend on a model.
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6e9e1ab0cf77385dbf4f187b1b37263155caf31cda6017f75e1cfd36de1ddcac -->
+
+If only one engineer is available, complete Tasks 1-2 and 2a (business/deployment kill switches and rollback drill), then Tasks 3-5 and 7 before the first local-only release, including cohort 0. Each released capability must pass the flag matrix and rollback drill. Narration (8-10) can wait; extend the controls and repeat the drill before enabling it. Prominence does not depend on a model.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 
@@ -445,7 +518,13 @@ If only one engineer is available, ship Tasks 1-5 and 7 first. They are local-on
 
 - `AI_BRIEFING`: `off` or `local`. Default `local` for the pilot, `off` elsewhere.
 - `AI_NARRATION`: `off` or `pilot`. Default `off`; `pilot` requires business consent.
-- Per business: `ai_narration_consent` (owner-set, audited, revocable).
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3a10e2c83811ec185778255027184a66b9d4c8462f38ee82e97de35384c42c18 -->
+
+- Per business: capability enable flags for briefing, evidence cards and review workspace, plus `ai_narration_consent` (owner-set, audited, revocable). Deployment capability flags and business flags must both allow a capability; either scope can disable it. Task 2a supplies the local controls before cohort 0.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Provider: `COPILOT_*` unset in the pilot by default.
 - Legacy `POST /api/v1/copilot`: gated by `AI_NARRATION`, consent and a server flag, or removed. Never open by default.
 
@@ -455,7 +534,13 @@ Flags are read server-side per request. Do not cache a flag across a business bo
 
 1. Set `AI_NARRATION=off` at deployment, or revoke `ai_narration_consent` for the business.
 2. Confirm the next card renders the deterministic template and the provider is not called.
-3. If the briefing itself is unsafe, set `AI_BRIEFING=off`; the dashboard keeps its normal KPIs.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fbac93d3dbc8f972d0196257c048ae3c20976c2639a9c5752aae54fd2add583d -->
+
+3. If local assistance is unsafe, disable the affected briefing, evidence-card or review capability at deployment or business scope; confirm it disappears within 5 minutes and the normal screens remain usable. `AI_BRIEFING=off` disables the briefing while preserving normal dashboard KPIs.
+
+<!-- /coderabbit-ai-generated:v1 -->
 4. No database rollback, no migration reversal, no deletion of audit records.
 5. Record the incident, cohort, first and last seen time, and the flag change in the runbook.
 
@@ -493,7 +578,7 @@ A model, prompt, template, threshold or copy change is a behaviour change. It ne
 
 | # | Decision | Recommendation | Owner | Due |
 |---|---|---|---|---|
-| 1 | Is remote narration allowed in the first pilot cohort? | **No.** Local-only for cohort 1. Opt-in narration for cohort 2 after two clean weeks and a payload review. | Founder | Before Task 8 |
+| 1 | Is remote narration allowed in the first pilot cohort? | **No.** Local-only for cohort 1. <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:17a04bff210041a6fc85cf0f5b3f5e7a725514eb337bf750645d71b9d6c9e996 -->Opt-in narration for cohort 3 after two clean weeks<!-- /coderabbit-ai-generated:v1 --> and a payload review. | Founder | Before Task 8 |
 | 2 | Which five signals lead? | Overdue receivables, unmatched money, GST readiness, low stock, period-close status. Payables due is the sixth, behind a flag. | Founder + CA | Before Task 3 |
 | 3 | Who signs compliance wording? | A named CA signs the copy deck, the five sample cards and any GST or payment string change. The founder signs product claims. | Founder | Before Task 2 ships |
 | 4 | Telemetry retention and scope? | Aggregate counters only, 90 days, no prompts, responses, amounts, names or IDs. Incident evidence is kept separately with consent. | Founder | Before Task 10 |
@@ -637,8 +722,16 @@ Invariants enforced by the type and by tests: no mutation action ID; `next` is a
 - "Unable to verify. The receivables report is unavailable."
 - "No verified issues in the 5 checks that ran." (only after listing the five)
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e88163c299795e5f907fdc291f3389e305c0fe152ba6426b2ed33ea774ce0835 -->
+
 **Banned patterns**
 
+Apply the section 3 matching rule; explicit negated disclaimers above are allowed.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 - "Paid", "settled", "filed", "compliant" or "matched" as assistant claims.
 - "All clear" without naming the checks.
 - "I checked", "I fixed", "I reconciled".
@@ -672,7 +765,7 @@ Invariants enforced by the type and by tests: no mutation action ID; `next` is a
 | 14 | Model returns an unknown action ID | Rejected; template used |
 | 15 | Model times out | Template within 2.5 s |
 | 16 | Provider 500 or circuit open | Template; no retry storm |
-| 17 | High-confidence wrong claim | Rejected by source, digit and verb checks |
+| <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:325dbf156bd3569ad72f0a0b037fddd3a4c54dd859aeefea5aee97205f640a64 --> 17 | High-confidence wrong claim, including a zero-overdue variant for an overdue signal | Rejected by approved-variant predicate comparison against server facts; deterministic template used <!-- /coderabbit-ai-generated:v1 --> |
 | 18 | Hindi rendering | No truncation; no mixed system state |
 | 19 | 360 px, keyboard, screen reader | All actions reachable; focus visible |
 | 20 | Locked period | Read-only; mutation actions blocked server-side |

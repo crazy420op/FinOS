@@ -1,8 +1,12 @@
 import { defineConfig } from "@playwright/test";
 
-const testUrl = process.env.FINOS_TEST_URL ?? "http://localhost:3000";
+const explicitUrl = process.env.FINOS_TEST_URL;
+const port = process.env.PORT ?? (explicitUrl ? new URL(explicitUrl).port || (new URL(explicitUrl).protocol === "https:" ? "443" : "80") : "3000");
+const testUrl = explicitUrl ?? `http://localhost:${port}`;
 const parsedUrl = new URL(testUrl);
-const port = process.env.PORT ?? (parsedUrl.port || "3000");
+if (explicitUrl && process.env.PORT && port !== (parsedUrl.port || (parsedUrl.protocol === "https:" ? "443" : "80"))) {
+  throw new Error("FINOS_TEST_URL conflicts with PORT");
+}
 const isCustomUrl = Boolean(process.env.FINOS_TEST_URL);
 const isCI = Boolean(process.env.CI);
 
@@ -18,10 +22,10 @@ export default defineConfig({
     reducedMotion: "reduce",
   },
   // The release harness owns the production server's startup and teardown.
-  webServer: process.env.FINOS_TEST_PRODUCTION === "1" ? undefined : {
+  ...(explicitUrl && process.env.FINOS_TEST_PRODUCTION === "1" ? {} : { webServer: {
     command: `npx next dev -p ${port}`,
     url: testUrl,
     reuseExistingServer: !isCI && !isCustomUrl,
     timeout: 120000,
-  },
+  } }),
 });

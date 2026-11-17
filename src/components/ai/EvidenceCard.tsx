@@ -1,4 +1,5 @@
 "use client";
+import { signalSnapshotIdentity } from "@/lib/ai/signals";
 
 import { Sparkles, ArrowUpRight, Wand2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -177,7 +178,8 @@ function useNarration(signal: AttentionSignal | null, locale: string, capabiliti
         res.signalId === signal.id &&
         res.period === signal.period &&
         res.locale === expectedLocale &&
-        res.asOf === signal.asOf
+        res.asOf === signal.asOf &&
+        res.snapshotIdentity === signalSnapshotIdentity(signal)
       ) {
         setNarrationText(res.narration);
         setNarrationSource(res.source);

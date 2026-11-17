@@ -46,7 +46,15 @@ import {
   Legend,
   LineChart,
   Line,
+  ReferenceLine,
 } from "recharts";
+import {
+  chartTooltipContentStyle,
+  formatChartAxisINR,
+  formatChartCurrency,
+  renderMutedLegend,
+  AccessibleChartTable,
+} from "./chartHelpers";
 
 // ---------------------------------------------------------------------------
 // Shared report plumbing (period selection, loading/error states)
@@ -56,7 +64,7 @@ const AGING_BUCKETS = ["current", "1-30", "31-60", "61-90", "90+"] as const;
 
 function ReportError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="status" className="flex flex-col items-start gap-2">
+    <div role="alert" className="flex flex-col items-start gap-2">
       <p className="text-sm text-destructive">Report failed to load: {message}</p>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
@@ -73,6 +81,27 @@ function ReportSkeleton({ rows = 5 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <Skeleton key={i} className="h-6 w-full" style={{ width: `${95 - i * 7}%` }} />
       ))}
+    </div>
+  );
+}
+
+/** Reserves the chart's real height so loading never looks like an empty plot. */
+function ReportChartSkeleton({ height }: { height: number }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading chart data"
+      className="flex w-full items-end gap-2 px-3 pb-8 pt-4"
+      style={{ height }}
+    >
+      {[45, 70, 38, 88, 55, 72, 30, 62, 80, 48, 66, 36].map((barHeight, i) => (
+        <Skeleton
+          key={i}
+          className="min-w-0 flex-1 animate-pulse rounded-sm"
+          style={{ height: `${barHeight}%` }}
+        />
+      ))}
+      <span className="sr-only">Loading chart data…</span>
     </div>
   );
 }
@@ -185,7 +214,7 @@ function AgingView({
     () =>
       AGING_BUCKETS.map((bucket) => ({
         bucket: bucketLabel(bucket),
-        amount: Math.round(parties.reduce((s, p) => s + paise(p.buckets.find((b) => b.label === bucket)?.amount), 0) / 100),
+        amount: (parties.reduce((s, p) => s + paise(p.buckets.find((b) => b.label === bucket)?.amount), 0) / 100),
       })),
     [parties],
   );
@@ -193,27 +222,84 @@ function AgingView({
   const totalInBucket = (bucket: string) =>
     parties.reduce((s, p) => s + paise(p.buckets.find((b) => b.label === bucket)?.amount), 0);
 
+  if (error) {
+    return (
+      <SectionCard
+        title={kind === "ar-aging" ? "Receivables aging" : "Payables aging"}
+        description={`As of ${formatDate(asOf)} · served by the ReportService`}
+      >
+        <ReportError message={error} onRetry={reload} />
+      </SectionCard>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <SectionCard
           title={kind === "ar-aging" ? "Receivables aging chart" : "Payables aging chart"}
           description={`Outstanding by bucket (₹) as of ${formatDate(asOf)}`}
+          className="min-w-0"
+          bodyClassName="min-w-0"
         >
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="bucket" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip
-                contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
-                formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Outstanding"]}
+          {loading ? (
+            <ReportChartSkeleton height={240} />
+          ) : chartData.every((d) => d.amount === 0) ? (
+            <div className="flex h-[240px] items-center justify-center">
+              <EmptyState
+                icon={FileText}
+                title={`No outstanding ${kind === "ar-aging" ? "receivables" : "payables"}`}
+                description={`No outstanding ${kind === "ar-aging" ? "receivables" : "payables"} recorded as of ${formatDate(asOf)}.`}
               />
-              <Bar dataKey="amount" fill={kind === "ar-aging" ? "var(--chart-2)" : "var(--chart-4)"} radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="w-full min-w-0">
+              <div className="h-[240px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 12, right: 12, left: 10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="bucket"
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={4}
+                  />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    domain={[0, "auto"]}
+                    tickFormatter={formatChartAxisINR}
+                    width={64}
+                    tickMargin={6}
+                  />
+                  <Tooltip
+                    contentStyle={chartTooltipContentStyle}
+                    isAnimationActive={false}
+                    formatter={(v: unknown) => [
+                      formatChartCurrency(v),
+                      kind === "ar-aging" ? "Outstanding receivables" : "Outstanding payables",
+                    ]}
+                  />
+                  <Bar dataKey="amount" fill={kind === "ar-aging" ? "var(--chart-2)" : "var(--chart-4)"} radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+              </div>
+              <AccessibleChartTable
+                caption={`${kind === "ar-aging" ? "Receivables" : "Payables"} aging by bucket as of ${formatDate(asOf)}`}
+                headers={["Bucket", "Outstanding Amount"]}
+                rows={chartData.map((d) => [d.bucket, formatChartCurrency(d.amount)])}
+              />
+            </div>
+          )}
         </SectionCard>
-        <SectionCard title="Summary" description={`Total outstanding by party: ${formatINR(total)}`}>
+        <SectionCard
+          title="Summary"
+          description={loading ? "Loading outstanding balances…" : `Total outstanding by party: ${formatINR(total)}`}
+        >
           <Table>
             <TableHeader>
               <TableRow>
@@ -223,18 +309,26 @@ function AgingView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {AGING_BUCKETS.map((bucket) => {
-                const amount = totalInBucket(bucket);
-                return (
-                  <TableRow key={bucket}>
-                    <TableCell className="text-sm font-medium">{bucketLabel(bucket)}</TableCell>
-                    <TableCell className="text-right text-sm tnum">{formatINR(amount)}</TableCell>
-                    <TableCell className="text-right text-xs tnum text-muted-foreground">
-                      {((amount / (total || 1)) * 100).toFixed(1)}%
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    <ReportSkeleton rows={AGING_BUCKETS.length} />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                AGING_BUCKETS.map((bucket) => {
+                  const amount = totalInBucket(bucket);
+                  return (
+                    <TableRow key={bucket}>
+                      <TableCell className="text-sm font-medium">{bucketLabel(bucket)}</TableCell>
+                      <TableCell className="text-right text-sm tnum">{formatINR(amount)}</TableCell>
+                      <TableCell className="text-right text-xs tnum text-muted-foreground">
+                        {((amount / (total || 1)) * 100).toFixed(1)}%
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </SectionCard>
@@ -526,9 +620,9 @@ function CashFlow() {
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((day) => ({
         date: day.date.slice(8),
-        inflow: Math.round(day.inflow / 100),
-        outflow: Math.round(day.outflow / 100),
-        net: Math.round((day.inflow - day.outflow) / 100),
+        inflow: (day.inflow / 100),
+        outflow: (day.outflow / 100),
+        net: ((day.inflow - day.outflow) / 100),
       }));
   }, [rows]);
 
@@ -552,28 +646,108 @@ function CashFlow() {
       </div>
       <SectionCard
         title={`Cash flow (${periodLabel(period)})`}
-        description="Daily cash + bank movements from posted journals (₹)"
+        description="Daily cash + bank movements from posted journals (₹) · solid inflow, dashed outflow, dotted net"
+        className="min-w-0"
+        bodyClassName="min-w-0"
       >
         {loading ? (
-          <ReportSkeleton rows={6} />
-        ) : chartData.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">No cash or bank movements in {periodLabel(period)}.</p>
+          <ReportChartSkeleton height={280} />
+        ) : chartData.length === 0 || chartData.every((d) => d.inflow === 0 && d.outflow === 0 && d.net === 0) ? (
+          <div className="flex h-[240px] items-center justify-center">
+            <EmptyState
+              icon={FileText}
+              title="No cash or bank movements"
+              description={`No cash or bank transactions recorded for ${periodLabel(period)}.`}
+            />
+          </div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip
-                contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
-                formatter={(v: number, name: string) => [`₹${v.toLocaleString("en-IN")}`, name]}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="inflow" name="Inflow" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="outflow" name="Outflow" stroke="var(--chart-4)" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="net" name="Net" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
+          <div className="w-full min-w-0">
+            <div className="h-[280px] w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 12, right: 12, left: 10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  stroke="var(--muted-foreground)"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={8}
+                  tickMargin={4}
+                />
+                <YAxis
+                  stroke="var(--muted-foreground)"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={[
+                    (dataMin: number) => Math.min(0, dataMin),
+                    (dataMax: number) => Math.max(0, dataMax),
+                  ]}
+                  tickFormatter={formatChartAxisINR}
+                  width={64}
+                  tickMargin={6}
+                />
+                <ReferenceLine y={0} stroke="var(--border)" strokeWidth={1.5} strokeDasharray="2 2" />
+                <Tooltip
+                  contentStyle={chartTooltipContentStyle}
+                  isAnimationActive={false}
+                  formatter={(v: unknown, name?: unknown) => [
+                    formatChartCurrency(v, { sign: String(name) === "Net" }),
+                    String(name ?? ""),
+                  ]}
+                  labelFormatter={(day) => `Day ${day}, ${periodLabel(period)}`}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: 12 }}
+                  formatter={renderMutedLegend}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="inflow"
+                  name="Inflow"
+                  stroke="var(--chart-1)"
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: "var(--chart-1)" }}
+                  activeDot={{ r: 5 }}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="outflow"
+                  name="Outflow"
+                  stroke="var(--chart-4)"
+                  strokeWidth={2}
+                  strokeDasharray="6 3"
+                  dot={{ r: 3, fill: "var(--chart-4)" }}
+                  activeDot={{ r: 5 }}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="net"
+                  name="Net"
+                  stroke="var(--chart-2)"
+                  strokeWidth={2.5}
+                  strokeDasharray="2 3"
+                  dot={{ r: 3.5, fill: "var(--chart-2)" }}
+                  activeDot={{ r: 6 }}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+            </div>
+            <AccessibleChartTable
+              caption={`Daily cash movements for ${periodLabel(period)}`}
+              headers={["Day", "Inflow", "Outflow", "Net"]}
+              rows={chartData.map((d) => [
+                `Day ${d.date}`,
+                formatChartCurrency(d.inflow),
+                formatChartCurrency(d.outflow),
+                formatChartCurrency(d.net, { sign: true }),
+              ])}
+            />
+          </div>
         )}
       </SectionCard>
       <SectionCard

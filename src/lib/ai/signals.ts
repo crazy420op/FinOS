@@ -165,3 +165,7 @@ export function moduleForAction(action: CatalogActionId): ModuleKey | null {
     default: return null;
   }
 }
+/** Canonical identity of the facts used for narration, excluding retrieval time. */
+export function signalSnapshotIdentity(signal: AttentionSignal): string {
+  return JSON.stringify([signal.id, signal.period, signal.asOf, signal.severity, signal.facts.map(f => [f.label, f.kind, f.value]), signal.acknowledgementKey]);
+}

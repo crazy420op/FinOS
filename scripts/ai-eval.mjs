@@ -69,6 +69,10 @@ export function loadBrowserReport(cwd = root, currentCommitSha = "") {
     resolve(cwd, "playwright-report/results.json"),
   ];
 
+  const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd, encoding: "utf-8" });
+  if (!currentCommitSha || currentCommitSha !== getCurrentCommitSha(cwd) || status.status !== 0 || status.stdout.trim()) {
+    return { error: "Browser provenance requires a resolved HEAD and clean working tree", tests: [] };
+  }
   for (const reportPath of candidates) {
     if (!existsSync(reportPath)) continue;
 
@@ -164,8 +168,8 @@ export function evaluateManifest(manifest, { assertions = [], browser = { tests:
 
       // Match against browser assertions
       const match = browser.tests.find((t) => {
-        const fileMatch = t.file.endsWith(c.file) || c.file.endsWith(t.file);
-        const titleMatch = t.title === c.leaf || t.fullName.includes(c.leaf) || c.leaf === t.fullName;
+        const fileMatch = resolve(root, t.file.replace(/\\/g, "/")) === resolve(root, c.file.replace(/\\/g, "/"));
+        const titleMatch = t.title === c.leaf;
         return fileMatch && titleMatch;
       });
 
@@ -195,8 +199,8 @@ export function evaluateManifest(manifest, { assertions = [], browser = { tests:
 
     // Server, Domain, Database suites: match against Vitest assertions
     const match = assertions.find((a) => {
-      const fileMatch = a.file.endsWith(c.file) || a.file.includes(c.file);
-      const titleMatch = a.title === c.leaf || a.fullName.includes(c.leaf);
+      const fileMatch = resolve(root, a.file.replace(/\\/g, "/")) === resolve(root, c.file.replace(/\\/g, "/"));
+      const titleMatch = a.title === c.leaf;
       return fileMatch && titleMatch;
     });
 

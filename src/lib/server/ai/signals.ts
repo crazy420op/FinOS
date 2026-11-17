@@ -351,7 +351,10 @@ export function buildAttentionSignals(
     ["receivables.overdue", () => receivables(workspace, asOf)],
     ["money.unmatched", () => unmatchedMoney(workspace, asOf)],
     ["gst.readiness", () => gstReadiness(workspace, period, from, asOf)],
-    ["stock.low", () => lowStock(workspace, asOf)],
+    ["stock.low", () => {
+      if (asOf !== today) throw new Error("Historical stock report unavailable");
+      return lowStock(workspace, asOf);
+    }],
     ["payables.due", () => payables(workspace, asOf)],
     ["period.close", () => closedPeriod(workspace, period, asOf)],
   ];

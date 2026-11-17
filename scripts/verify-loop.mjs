@@ -2,8 +2,9 @@
 // Implements: read -> change -> run -> observe -> fix -> recheck cycle
 
 import { execSync } from 'child_process';
-import { readFileSync, writeFileSync, existsSync } from 'fs';
-import { dirname, join } from 'path';
+import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { join, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import chalk from 'chalk';
 
 export class VerificationLoop {
@@ -25,11 +26,12 @@ export class VerificationLoop {
     try {
       const content = readFileSync(this.specPath, 'utf8');
       const requirements = this.parseRequirements(content);
+      if (!requirements.length) throw new Error("Specification contains no requirements");
       this.log(`Loaded ${requirements.length} requirements`);
       return requirements;
     } catch (e) {
       this.log(`Failed to read spec: ${e.message}`, 'error');
-      return [];
+      throw e;
     }
   }
 
@@ -39,19 +41,20 @@ export class VerificationLoop {
     let currentReq = null;
 
     for (const line of lines) {
-      if (line.startsWith('## ') && !line.includes('Evidence') && !line.includes('Verification')) {
+      if (line.startsWith('## ')) {
         // New section, might be a requirement
         if (currentReq && currentReq.criteria.length > 0) {
           requirements.push(currentReq);
         }
+        if (line.includes('Evidence') || line.includes('Verification')) { currentReq = null; continue; }
         currentReq = {
-          title: line.replace('# ', '').trim(),
+          title: line.replace(/^## /, '').trim(),
           criteria: [],
           evidence: []
         };
-      } else if (currentReq && line.includes(' - ') && !line.includes('Evidence so far:')) {
+      } else if (currentReq && /^\s*[-*+]\s+/.test(line) && !line.includes('Evidence so far:')) {
         // Requirement line
-        const trimmed = line.replace(' - ', '').trim();
+        const trimmed = line.replace(/^\s*[-*+]\s+/, '').replace(/^\[[ xX]\]\s*/, '').trim();
         if (trimmed && !trimmed.startsWith('[')) {
           currentReq.criteria.push(trimmed);
         }
@@ -70,7 +73,7 @@ export class VerificationLoop {
     const evidence = [];
     const failures = [];
 
-    for (const criterion of req.criteria.slice(0, 3)) { // Check first 3 criteria
+    for (const criterion of req.criteria) {
       try {
         const result = await this.evaluateCriterion(criterion, iteration);
         evidence.push({
@@ -106,7 +109,7 @@ export class VerificationLoop {
       requirement: req.title,
       iteration,
       timestamp: new Date().toISOString(),
-      criteriaChecked: req.criteria.slice(0, 3).length,
+      criteriaChecked: req.criteria.length,
       evidence,
       failures,
       passed,
@@ -136,12 +139,7 @@ export class VerificationLoop {
       }
     }
 
-    // Generic file check
-    if (criterion.toLowerCase().includes('file ') || criterion.toLowerCount('exists')) {
-      return this.checkFileExists(criterion);
-    }
-
-    return { passed: true, output: 'No automated check available' };
+    return { passed: false, unsupported: true, output: 'No automated check available' };
   }
 
   async runVerify() {
@@ -182,9 +180,9 @@ export class VerificationLoop {
 
   async runTests() {
     try {
-      const vitest = execSync('npx vitest run --silent', { stdio: 'pipe' });
-      const testCount = vitest.stdout.match(/\d+ passed/)?.length || 0;
-      return { passed: testCount > 0, output: `Tests: ${vitest.stdout.trim()}` };
+      const vitest = execSync('npx vitest run --silent', { stdio: 'pipe', encoding: 'utf8' });
+      const testCount = Number(vitest.match(/(\d+) passed/)?.[1] ?? 0);
+      return { passed: testCount > 0, output: `Tests: ${vitest.trim()}` };
     } catch (e) {
       return { passed: false, output: e.stdout?.toString() || 'Tests failed' };
     }
@@ -256,7 +254,7 @@ export class VerificationLoop {
   async run() {
     this.log('Starting verification loop', 'info');
     const requirements = await this.readSpecification();
-    let allPassed = true;
+    mkdirSync(this.evidenceDir, { recursive: true });
     const results = [];
 
     for (let i = 0; i < this.maxIterations; i++) {
@@ -268,7 +266,6 @@ export class VerificationLoop {
         const result = await this.checkRequirement(req, i + 1);
         results.push(result);
         if (!result.passed) {
-          allPassed = false;
           iterationPassed = false;
         }
         iterationResults.push(result);
@@ -318,7 +315,8 @@ export class VerificationLoop {
 }
 
 // Usage example
-if (import.meta?.url === import.meta?.url) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const loop = new VerificationLoop({ verbose: true });
-  await loop.run();
+  const results = await loop.run();
+  if (results.some(result => !result.passed)) process.exitCode = 1;
 }

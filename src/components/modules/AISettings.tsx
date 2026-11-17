@@ -115,7 +115,7 @@ export function AISettings() {
   }, [consent, narrationEnabled, providerEnabled, modelId]);
 
   const save = async () => {
-    if (!businessId) return;
+    if (!businessId || saving || revoking) return;
     setSaving(true);
     setError(null);
     const token = csrfToken();
@@ -365,14 +365,14 @@ export function AISettings() {
                 if (!confirm("Save current settings?")) return;
                 save();
               }}
-              disabled={!dirty || saving}
+              disabled={!dirty || saving || revoking}
             >
               {saving ? "Saving..." : "Save settings"}
             </Button>
             <Button
               variant="destructive"
               onClick={revoke}
-              disabled={revoking}
+              disabled={saving || revoking}
             >
               {revoking ? "Revoking..." : "Revoke all consent"}
             </Button>

@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/copilot/narrative";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildAttentionSignals, isValidPeriod } from "@/lib/server/ai/signals";
+import { signalSnapshotIdentity } from "@/lib/ai/signals";
 import { kolkataToday } from "@/lib/server/ai/signals";
 
 // Valid signal IDs that can be narrated (GST readiness is explicitly excluded from provider calls)
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
 
     // 5. Check AI_BRIEFING flag - if off, narration also off
     const aiBriefingMode = (process.env.AI_BRIEFING ?? "local").trim();
-    if (aiBriefingMode === "off") {
+    if (aiBriefingMode === "off" || process.env.FINOS_AI_KILL_SWITCH === "true" || process.env.AI_KILL_SWITCH === "true") {
       return apiError(404, "NARRATION_DISABLED", "Narration not available");
     }
 
@@ -130,6 +131,7 @@ export async function POST(request: Request) {
       period: result.period,
       locale: result.locale,
       asOf: result.asOf,
+      snapshotIdentity: signalSnapshotIdentity(signal),
       assisted: result.assisted,
       ...(result.verifiedPin ? { verifiedPin: result.verifiedPin } : {}),
     });

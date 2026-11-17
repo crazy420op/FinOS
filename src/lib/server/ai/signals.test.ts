@@ -121,7 +121,16 @@ describe("attention signals", () => {
     expect(payables?.narrationEligible).toBe(true);
   });
 
-  it("reports low stock and a closed period", () => {
+  it("does not label current stock quantities as historical", () => {
+    const workspace = makeWorkspace({ stock: [{ itemId: "item-low", quantity: "0" }] });
+    const spy = vi.spyOn(workspace.services.reports, "stockReport");
+    const feed = buildAttentionSignals(workspace, "2026-10", "2026-11-15");
+    expect(spy).not.toHaveBeenCalled();
+    expect(feed.checks.unavailable).toContain("stock.low");
+    expect(feed.signals.some(s => s.id === "stock.low")).toBe(false);
+  });
+
+  it("reports current low stock and a closed period", () => {
     const feed = buildAttentionSignals(
       makeWorkspace({
         stock: [
@@ -137,7 +146,7 @@ describe("attention signals", () => {
         periods: [{ periodKey: "2026-10", status: "CLOSED", closedAt: "2026-11-01T06:00:00.000Z" }],
       }),
       "2026-10",
-      "2026-11-15",
+      "2026-10-31",
     );
 
     const stock = feed.signals.find((signal) => signal.id === "stock.low");
@@ -318,8 +327,8 @@ describe("attention signals", () => {
     );
 
     expect(feed.signals.some((signal) => signal.id === "payables.due")).toBe(true);
-    expect(feed.checks.ran).toBe(5);
-    expect(feed.checks.unavailable).toEqual(["receivables.overdue"]);
+    expect(feed.checks.ran).toBe(4);
+    expect(feed.checks.unavailable).toEqual(["receivables.overdue", "stock.low"]);
   });
 
   it("only carries navigation actions, fixed report paths and 1-4 facts", () => {

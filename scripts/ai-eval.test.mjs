@@ -294,3 +294,33 @@ describe("Evaluation Runner: runAiEval subprocess handling", () => {
     );
   });
 });
+
+it("rejects suffix paths and titles containing the expected leaf", () => {
+  const manifest = [{ id: 1, file: "src/foo.test.ts", leaf: "exact", suite: "server", status: "VERIFIED" }];
+  for (const assertion of [
+    { file: "prefix/src/foo.test.ts", title: "exact", fullName: "exact", status: "passed" },
+    { file: "src/foo.test.ts", title: "not exact", fullName: "suite exact", status: "passed" },
+  ]) assert.equal(evaluateManifest(manifest, { assertions: [assertion] }).exitCode, 1);
+});
+
+it("rejects browser evidence from dirty or unresolved source", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const { loadBrowserReport, getCurrentCommitSha } = await import('./ai-eval.mjs');
+  const cwd = mkdtempSync(join(tmpdir(), 'finos-provenance-'));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  try {
+    git('init'); git('config', 'user.name', 'Synthetic Test'); git('config', 'user.email', 'test@example.invalid');
+    writeFileSync(join(cwd, '.gitignore'), '.eval-cache/\n');
+    git('add', '.gitignore'); git('commit', '-m', 'fixture');
+    const sha = getCurrentCommitSha(cwd);
+    mkdirSync(join(cwd, '.eval-cache'));
+    writeFileSync(join(cwd, '.eval-cache/browser-report.json'), JSON.stringify({ commitSha: sha, tests: [] }));
+    assert.equal(loadBrowserReport(cwd, sha).error, null);
+    assert.match(loadBrowserReport(cwd, '').error, /resolved HEAD/);
+    writeFileSync(join(cwd, 'source.ts'), 'changed');
+    assert.match(loadBrowserReport(cwd, sha).error, /clean working tree/);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});

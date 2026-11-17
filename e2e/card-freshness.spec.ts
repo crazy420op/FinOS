@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signalSnapshotIdentity, type AttentionSignal } from "../src/lib/ai/signals";
 import { BUSINESS, SEED } from "../src/lib/seed";
 
 const permissions = [
@@ -425,6 +426,23 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
     await expect(badge).toBeVisible();
     await expect(badge).toHaveText("Template");
   });
+
+  for (const matching of [true, false]) {
+    test(`narration ${matching ? "accepts matching" : "rejects changed"} fact snapshot with identical signal and date`, async ({ page, baseURL }) => {
+      await setupFreshness(page, baseURL!);
+      const displayed = mockFeed.signals[0] as AttentionSignal;
+      const narrated = matching ? displayed : { ...displayed, facts: [{ label: "partiesOverdue", kind: "count" as const, value: "9" }] };
+      await page.route("**/api/v1/ai/narrate", route => route.fulfill({ json: { data: {
+        signalId: displayed.id, period: displayed.period, locale: "en", asOf: displayed.asOf,
+        snapshotIdentity: signalSnapshotIdentity(narrated), narration: "Provider wording", source: "provider",
+      } } }));
+      await page.getByLabel("Toggle menu").click();
+      await page.getByRole("button", { name: "Sales" }).click();
+      const card = page.locator('[data-assistant-card="deterministic"]');
+      await card.getByRole("button", { name: "Rephrase with AI" }).click();
+      await expect(card.locator(`[data-narration-source="${matching ? "provider" : "template"}"]`)).toContainText(matching ? "Provider wording" : "3 parties overdue");
+    });
+  }
 
   test("loading state renders accessible busy indicator", async ({ page, baseURL }) => {
     // Delay feed by 2000ms

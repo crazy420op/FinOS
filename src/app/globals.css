@@ -55,87 +55,87 @@
   color-scheme: light;
   /* finOS light theme: clean neutral canvas, emerald identity, slate text */
   --background: oklch(0.985 0.004 250);
-  --foreground: oklch(0.2 0.015 250);
+  --foreground: oklch(0.18 0.015 250);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.015 250);
+  --card-foreground: oklch(0.18 0.015 250);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.015 250);
-  --primary: oklch(0.52 0.14 162);
+  --popover-foreground: oklch(0.18 0.015 250);
+  --primary: oklch(0.50 0.14 162);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.96 0.006 250);
-  --secondary-foreground: oklch(0.35 0.02 250);
-  --muted: oklch(0.965 0.006 250);
-  --muted-foreground: oklch(0.5 0.015 250);
-  --accent: oklch(0.95 0.012 162);
-  --accent-foreground: oklch(0.3 0.06 162);
-  --destructive: oklch(0.58 0.22 25);
+  --secondary-foreground: oklch(0.30 0.02 250);
+  --muted: oklch(0.962 0.006 250);
+  --muted-foreground: oklch(0.44 0.015 250);
+  --accent: oklch(0.95 0.015 162);
+  --accent-foreground: oklch(0.28 0.06 162);
+  --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.58 0.14 152);
+  --success: oklch(0.52 0.15 152);
   --success-foreground: oklch(0.99 0 0);
   /* Violet means attention; red remains reserved for errors. */
-  --warning: oklch(0.55 0.18 290);
+  --warning: oklch(0.52 0.18 290);
   --warning-foreground: oklch(0.99 0 0);
-  --info: oklch(0.58 0.1 230);
+  --info: oklch(0.52 0.12 230);
   --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.91 0.008 250);
-  --input: oklch(0.91 0.008 250);
-  --ring: oklch(0.52 0.14 162);
-  --chart-1: oklch(0.52 0.14 162);
-  --chart-2: oklch(0.54 0.16 245);
-  --chart-3: oklch(0.58 0.18 290);
-  --chart-4: oklch(0.6 0.04 250);
-  --chart-5: oklch(0.62 0.18 22);
-  --sidebar: oklch(0.98 0.004 250);
-  --sidebar-foreground: oklch(0.2 0.015 250);
-  --sidebar-primary: oklch(0.52 0.14 162);
+  --border: oklch(0.89 0.008 250);
+  --input: oklch(0.89 0.008 250);
+  --ring: oklch(0.50 0.14 162);
+  --chart-1: oklch(0.50 0.14 162);
+  --chart-2: oklch(0.52 0.16 245);
+  --chart-3: oklch(0.55 0.18 290);
+  --chart-4: oklch(0.55 0.04 250);
+  --chart-5: oklch(0.58 0.18 22);
+  --sidebar: oklch(0.982 0.004 250);
+  --sidebar-foreground: oklch(0.18 0.015 250);
+  --sidebar-primary: oklch(0.50 0.14 162);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.95 0.012 162);
-  --sidebar-accent-foreground: oklch(0.3 0.06 162);
-  --sidebar-border: oklch(0.91 0.008 250);
-  --sidebar-ring: oklch(0.52 0.14 162);
+  --sidebar-accent: oklch(0.945 0.015 162);
+  --sidebar-accent-foreground: oklch(0.25 0.06 162);
+  --sidebar-border: oklch(0.89 0.008 250);
+  --sidebar-ring: oklch(0.50 0.14 162);
 }
 
 .dark {
   color-scheme: dark;
   /* finOS dark theme: clean neutral canvas, emerald identity */
   --background: oklch(0.14 0.01 250);
-  --foreground: oklch(0.96 0.005 250);
+  --foreground: oklch(0.97 0.005 250);
   --card: oklch(0.18 0.012 250);
-  --card-foreground: oklch(0.96 0.005 250);
+  --card-foreground: oklch(0.97 0.005 250);
   --popover: oklch(0.18 0.012 250);
-  --popover-foreground: oklch(0.96 0.005 250);
-  --primary: oklch(0.68 0.15 162);
-  --primary-foreground: oklch(0.14 0.01 250);
-  --secondary: oklch(0.23 0.012 250);
-  --secondary-foreground: oklch(0.96 0.005 250);
+  --popover-foreground: oklch(0.97 0.005 250);
+  --primary: oklch(0.70 0.15 162);
+  --primary-foreground: oklch(0.12 0.01 250);
+  --secondary: oklch(0.24 0.012 250);
+  --secondary-foreground: oklch(0.97 0.005 250);
   --muted: oklch(0.23 0.012 250);
-  --muted-foreground: oklch(0.68 0.01 250);
+  --muted-foreground: oklch(0.74 0.01 250);
   --accent: oklch(0.26 0.03 162);
-  --accent-foreground: oklch(0.92 0.03 162);
-  --destructive: oklch(0.7 0.2 25);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.68 0.15 152);
-  --success-foreground: oklch(0.14 0.01 250);
-  --warning: oklch(0.74 0.16 290);
-  --warning-foreground: oklch(0.16 0.04 290);
-  --info: oklch(0.68 0.12 230);
-  --info-foreground: oklch(0.14 0.01 250);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.68 0.15 162);
-  --chart-1: oklch(0.68 0.15 162);
-  --chart-2: oklch(0.7 0.16 245);
-  --chart-3: oklch(0.75 0.17 290);
-  --chart-4: oklch(0.65 0.04 250);
-  --chart-5: oklch(0.72 0.18 22);
+  --accent-foreground: oklch(0.95 0.03 162);
+  --destructive: oklch(0.72 0.2 25);
+  --destructive-foreground: oklch(0.12 0.01 250);
+  --success: oklch(0.70 0.15 152);
+  --success-foreground: oklch(0.12 0.01 250);
+  --warning: oklch(0.76 0.16 290);
+  --warning-foreground: oklch(0.12 0.04 290);
+  --info: oklch(0.72 0.12 230);
+  --info-foreground: oklch(0.12 0.01 250);
+  --border: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.70 0.15 162);
+  --chart-1: oklch(0.70 0.15 162);
+  --chart-2: oklch(0.72 0.16 245);
+  --chart-3: oklch(0.77 0.17 290);
+  --chart-4: oklch(0.68 0.04 250);
+  --chart-5: oklch(0.74 0.18 22);
   --sidebar: oklch(0.16 0.012 250);
-  --sidebar-foreground: oklch(0.96 0.005 250);
-  --sidebar-primary: oklch(0.68 0.15 162);
-  --sidebar-primary-foreground: oklch(0.14 0.01 250);
-  --sidebar-accent: oklch(0.23 0.012 250);
-  --sidebar-accent-foreground: oklch(0.92 0.03 162);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.68 0.15 162);
+  --sidebar-foreground: oklch(0.97 0.005 250);
+  --sidebar-primary: oklch(0.70 0.15 162);
+  --sidebar-primary-foreground: oklch(0.12 0.01 250);
+  --sidebar-accent: oklch(0.24 0.015 162);
+  --sidebar-accent-foreground: oklch(0.95 0.03 162);
+  --sidebar-border: oklch(1 0 0 / 14%);
+  --sidebar-ring: oklch(0.70 0.15 162);
 }
 
 @layer base {
@@ -145,6 +145,8 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "tnum" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   ::selection {
     background: color-mix(in oklab, var(--primary) 35%, transparent);
@@ -173,9 +175,23 @@
   }
 }
 
-/* Recharts sets inline series colors on labels; keep small text readable. */
+/* Recharts legibility, responsive containment, and grid borders */
+.recharts-responsive-container {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
 .recharts-legend-item-text {
   color: var(--muted-foreground) !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+}
+.recharts-cartesian-axis-tick-value {
+  font-size: 0.75rem;
+  fill: var(--muted-foreground) !important;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--border) !important;
+  stroke-opacity: 0.7 !important;
 }
 
 /* slim custom scrollbar */

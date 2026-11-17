@@ -743,7 +743,151 @@ function CustomFieldsTab() {
           </div>
         )}
       </SectionCard>
+      <CustomFieldDialog open={open} editing={editing} onClose={() => setOpen(false)} onSubmit={handleSubmit} />
     </div>
+  );
+}
+
+function CustomFieldDialog({
+  open,
+  editing,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  editing: CustomField | null;
+  onClose: () => void;
+  onSubmit: (field: Omit<CustomField, "id">) => void;
+}) {
+  const [label, setLabel] = useState("");
+  const [entity, setEntity] = useState<CustomFieldEntity>("party");
+  const [type, setType] = useState<CustomFieldType>("text");
+  const [required, setRequired] = useState(false);
+  const [optionsText, setOptionsText] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    if (editing) {
+      setLabel(editing.label);
+      setEntity(editing.entity);
+      setType(editing.type);
+      setRequired(editing.required);
+      setOptionsText(editing.options.join("\n"));
+    } else {
+      setLabel("");
+      setEntity("party");
+      setType("text");
+      setRequired(false);
+      setOptionsText("");
+    }
+  }, [open, editing]);
+
+  function submit() {
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    const options =
+      type === "select"
+        ? optionsText
+            .split("\n")
+            .map((o) => o.trim())
+            .filter(Boolean)
+        : [];
+    onSubmit({ label: trimmed, entity, type, required, options });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {editing ? "Edit custom field" : "Add custom field"}
+          </DialogTitle>
+          <DialogDescription>
+            Configure how this field appears on its entity form.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="cf-label">Label</Label>
+            <Input
+              id="cf-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. PAN, GST category, Batch no."
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="cf-entity">Entity</Label>
+              <Select
+                value={entity}
+                onValueChange={(v) => setEntity(v as CustomFieldEntity)}
+              >
+                <SelectTrigger id="cf-entity" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="party">Party</SelectItem>
+                  <SelectItem value="item">Item</SelectItem>
+                  <SelectItem value="invoice">Invoice</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cf-type">Type</Label>
+              <Select
+                value={type}
+                onValueChange={(v) => setType(v as CustomFieldType)}
+              >
+                <SelectTrigger id="cf-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="text">Text</SelectItem>
+                  <SelectItem value="number">Number</SelectItem>
+                  <SelectItem value="date">Date</SelectItem>
+                  <SelectItem value="select">Select</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {type === "select" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="cf-options">Options (one per line)</Label>
+              <Textarea
+                id="cf-options"
+                value={optionsText}
+                onChange={(e) => setOptionsText(e.target.value)}
+                placeholder={"Option A\nOption B\nOption C"}
+                className="min-h-20"
+              />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between rounded-md border border-border p-3">
+            <div>
+              <p className="text-sm font-medium">Required field</p>
+              <p className="text-xs text-muted-foreground">
+                Block posting until this field is filled.
+              </p>
+            </div>
+            <Switch checked={required} onCheckedChange={setRequired} />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={!label.trim()}>
+            {editing ? "Save changes" : "Add field"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
