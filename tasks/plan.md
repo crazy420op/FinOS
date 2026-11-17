@@ -25,3 +25,5 @@ requires a complete customer identity lifecycle and commercial/privacy processes
 
 Verification: focused regression tests after each slice, then required-DB full verification, image build,
 isolated production HTTP smoke and current dependency audit. No real financial records are test targets.
+
+A separate planning proposal is retained in [safe AI assistance](../docs/proposals/safe-ai-assistance-plan.md). It does not replace these production-readiness records.

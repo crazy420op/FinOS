@@ -13,3 +13,5 @@ Hosting, DNS activation, off-site backup/restore, alert delivery and accountant
 acceptance remain external go-live gates; see docs/PILOT-DEPLOYMENT.md.
 
 Checkpoints: verify runtime changes before packaging; verify packaging before final release checks.
+
+A separate planning proposal is retained in [safe AI assistance](../docs/proposals/safe-ai-assistance-todo.md). It does not replace these production-readiness records.

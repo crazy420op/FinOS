@@ -1,6 +1,6 @@
 # FinOS working agreement
 
-Read AGENTS.md for the installed Next.js documentation requirement. Work from this package directory, not its parent workspace.
+Read AGENTS.md for the full provider-neutral agent guide, including the installed Next.js documentation requirement. Work from this package directory, not its parent workspace.
 
 ## Commands
 
@@ -16,11 +16,11 @@ Read AGENTS.md for the installed Next.js documentation requirement. Work from th
 
 ## Decisions that must survive sessions
 
-- Build on the original compact, fully labeled FinOS interface. The Bahi/dock/paper redesign was rejected; old design artifacts are historical. See REDESIGN-RESET.md and PALETTE-DECISION.md when changing presentation.
+- Build on the original compact, fully labeled FinOS interface. The Bahi/dock/paper redesign was rejected; old design artifacts are historical. See docs/history/REDESIGN-RESET.md and docs/history/PALETTE-DECISION.md when changing presentation.
 - Preserve existing uncommitted work. Commit, push, deploy, and real financial mutations require authorization from the current user request/session.
 - JEV's supplied local engine is a deterministic mock. Its scores are not evidence of model capability, visual quality, or safety.
 - Prefer bounded independent review tasks, with one writer per file. Delegate model selection follows the user's provider preferences; do not substitute providers silently.
 - Reproduce bugs before fixing them. Report exact checks and limits, not unverified claims of completion. A reviewer score is an opinion, never a substitute for tests.
 - Keep task handoffs short: accepted scope, changed files, check outcomes, remaining work. Load only the relevant source and current decision records.
 
-For repeatable verification and handoff steps, use `.claude/skills/finos-verify/SKILL.md`. Setup details and hook limitations: `docs/agent-workflow.md`.
+For repeatable verification and handoff steps, use `docs/agent-workflow.md` and the portable `npm run verify` command. This checkout does not include the historical `.claude/skills/finos-verify/SKILL.md` package.
