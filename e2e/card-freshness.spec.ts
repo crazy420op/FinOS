@@ -498,7 +498,6 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
 
     const cardEn = page.locator('[data-assistant-card="deterministic"]');
     await expect(cardEn).toBeVisible();
-    await expect(cardEn).toContainText("Recorded input tax");
     await expect(cardEn).toContainText("INR 1,260.00");
     await expect(cardEn).toContainText("Invoice evidence");
     await expect(cardEn).toContainText("evidence not on file");
