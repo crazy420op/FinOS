@@ -418,6 +418,93 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
     await expect(card).toHaveCount(0);
   });
 
+  test("gst card renders recorded input tax and evidence not on file with source link and no rephrase in en and hi", async ({ page, baseURL }) => {
+    const gstFeed = {
+      period: BUSINESS.period,
+      asOf: `${BUSINESS.period}-31`,
+      generatedAt: "2026-10-15T12:00:00.000Z",
+      expiresAt: "2026-10-15T16:00:00.000Z",
+      signals: [
+        {
+          id: "gst.readiness",
+          severity: "attention",
+          cadence: "chronic",
+          period: BUSINESS.period,
+          asOf: `${BUSINESS.period}-31`,
+          facts: [
+            { label: "recordedInputTax", kind: "money", value: "INR 1,260.00" },
+            { label: "invoiceEvidence", kind: "text", value: "evidence not on file" },
+          ],
+          source: {
+            label: "gst-preparation",
+            path: `/api/v1/gst?kind=gstr3b&from=${BUSINESS.period}-01&to=${BUSINESS.period}-31`,
+          },
+          next: { actionId: "nav.gst", label: "Open GST workpaper" },
+          freshness: {
+            maxAgeMinutes: 240,
+            stale: false,
+            generatedAt: "2026-10-15T12:00:00.000Z",
+            expiresAt: "2026-10-15T16:00:00.000Z",
+          },
+          acknowledgementKey: `gst:${BUSINESS.period}:0:0:0:126000`,
+          amountPaise: "126000",
+          narrationEligible: false,
+        },
+      ],
+      checks: { total: 6, ran: 6, unavailable: [] },
+      capabilities: { narrationAvailable: true },
+    };
+
+    // 1. English rendering
+    await setupFreshness(page, baseURL!, { feed: gstFeed, locale: "en" });
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "GST" }).click();
+
+    const cardEn = page.locator('[data-assistant-card="deterministic"]');
+    await expect(cardEn).toBeVisible();
+    await expect(cardEn).toContainText("Recorded input tax");
+    await expect(cardEn).toContainText("INR 1,260.00");
+    await expect(cardEn).toContainText("Invoice evidence");
+    await expect(cardEn).toContainText("evidence not on file");
+
+    // No Rephrase button because narrationEligible is false
+    await expect(cardEn.getByRole("button", { name: "Rephrase with AI" })).toHaveCount(0);
+
+    // Source link points to GST preparation
+    await expect(cardEn.locator('a[href*="/api/v1/gst"]')).toBeVisible();
+
+    // Strict absence of statutory claims
+    const textEn = (await cardEn.textContent()) ?? "";
+    expect(textEn.toLowerCase()).not.toContain("claimable");
+    expect(textEn.toLowerCase()).not.toContain("eligible");
+    expect(textEn.toLowerCase()).not.toContain("missing itc");
+    expect(textEn.toLowerCase()).not.toContain("unclaimed");
+
+    // 2. Hindi rendering
+    await setupFreshness(page, baseURL!, { feed: gstFeed, locale: "hi" });
+    await page.getByLabel("Toggle menu").click();
+    await page.getByRole("button", { name: "GST" }).click();
+
+    const cardHi = page.locator('[data-assistant-card="deterministic"]');
+    await expect(cardHi).toBeVisible();
+    await expect(cardHi).toContainText("\u0926\u0930\u094d\u091c \u0907\u0928\u092a\u0941\u091f \u091f\u0948\u0915\u094d\u0938");
+    await expect(cardHi).toContainText("INR 1,260.00");
+    await expect(cardHi).toContainText("\u091a\u093e\u0932\u093e\u0928 \u0938\u093e\u0915\u094d\u0937\u094d\u092f");
+    await expect(cardHi).toContainText("\u092b\u093c\u093e\u0907\u0932 \u092a\u0930 \u0915\u094b\u0908 \u0938\u093e\u0915\u094d\u0937\u094d\u092f \u0928\u0939\u0940\u0902");
+
+    // No raw English facts in Hindi state
+    const textHi = (await cardHi.textContent()) ?? "";
+    expect(textHi).not.toContain("evidence not on file");
+    expect(textHi).not.toContain("Recorded input tax");
+    expect(textHi).not.toContain("Invoice evidence");
+    expect(textHi.toLowerCase()).not.toContain("claimable");
+    expect(textHi.toLowerCase()).not.toContain("eligible");
+
+    // No Rephrase button in Hindi either
+    await expect(cardHi.getByRole("button", { name: "Rephrase with AI" })).toHaveCount(0);
+    await expect(cardHi.locator('a[href*="/api/v1/gst"]')).toBeVisible();
+  });
+
   test("stale behavior: hides expired signals when expiresAt has passed", async ({ page, baseURL }) => {
     // Current test time is 12:00:00Z. Set expiresAt to 11:00:00Z (already expired!)
     const expiredFeed = {

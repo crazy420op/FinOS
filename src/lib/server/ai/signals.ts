@@ -221,20 +221,12 @@ function gstReadiness(
         invoice.lines.some((line) => line.hsn.trim().length === 0),
     ).length;
 
-  // Server-owned invoice evidence availability grounded in purchase documents
-  const postedBills = (workspace.store.listBills ? workspace.store.listBills(workspace.businessId) : [])
-    .filter(
-      (bill) =>
-        bill.status === "POSTED" &&
-        bill.billDate >= from &&
-        bill.billDate <= asOf,
-    );
-  const billsWithoutEvidence = postedBills.filter(
-    (b) => !b.supplierRef || b.supplierRef.trim().length === 0,
-  ).length;
-
+  // Server-owned invoice evidence availability grounded in purchase documents.
+  // In FinOS, absent an external matching engine/source (e.g. GSTR-2B sync),
+  // recorded input tax from purchase documents has its invoice evidence as "evidence not on file".
+  // A purchase invoice alone does NOT establish matched external evidence.
   const inputTax = summary.inputTax ?? Money.zero();
-  const hasRecordedInputTaxWithoutEvidence = inputTax.isPositive() && (billsWithoutEvidence > 0 || postedBills.length === 0);
+  const hasRecordedInputTaxWithoutEvidence = inputTax.isPositive();
 
   if (variance.isZero() && unresolved === 0 && missingHsn === 0 && !hasRecordedInputTaxWithoutEvidence) return null;
 
@@ -266,7 +258,7 @@ function gstReadiness(
     },
     next: { actionId: "nav.gst", label: "Open GST workpaper" },
     freshness: createFreshness(240),
-    acknowledgementKey: `gst:${period}:${variance.paise}:${unresolved}:${missingHsn}:${inputTax.paise}:${billsWithoutEvidence}`,
+    acknowledgementKey: `gst:${period}:${variance.paise}:${unresolved}:${missingHsn}:${inputTax.paise}`,
     amountPaise,
     narrationEligible: false, // GST readiness NEVER narrated
   };

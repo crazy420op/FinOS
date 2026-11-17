@@ -123,7 +123,7 @@ export function DailyBriefing({ className = "" }: { className?: string }) {
                     {others.map((fact) => (
                       <span key={fact.label}>
                         {copy.factLabels[fact.label] ?? fact.label}{" "}
-                        <span className="font-medium text-foreground">{fact.value}</span>
+                        <span className="font-medium text-foreground">{copy.factLabels[fact.value] ?? fact.value}</span>
                       </span>
                     ))}
                     <span>{copy.asOf(formatAsOf(signal.asOf))}</span>

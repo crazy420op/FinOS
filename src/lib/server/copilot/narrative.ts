@@ -69,9 +69,16 @@ export interface ProviderVerificationResult {
 
 /**
  * Verifies provider response metadata against configured pin and consent model.
- * Fail-closed: missing model, model drift, or fingerprint mismatch returns valid: false.
- * Note on limitations: An alias like 'gpt-4o-mini' cannot detect silent provider weight updates
- * unless the provider exposes an immutable snapshot version or changes its system_fingerprint.
+ * Fail-closed: missing model, changed model version, or fingerprint mismatch returns valid: false.
+ *
+ * Exact match is strictly enforced with no permissive prefix matching.
+ *
+ * Limitation note on mutable aliases:
+ * If configured with a mutable alias like 'gpt-4o-mini' without an immutable snapshot pin
+ * (e.g. 'gpt-4o-mini-2024-07-18') or a pinned system_fingerprint, the system cannot detect
+ * silent backend weight updates where the provider retains the exact alias string.
+ * FinOS defaults to local deterministic templates whenever identity drifts, and never
+ * invents a fake immutable pin when using a mutable alias.
  */
 export function verifyProviderIdentity(
   responseIdentity: ProviderHandshakeIdentity,
@@ -84,21 +91,14 @@ export function verifyProviderIdentity(
     return { valid: false, reason: "missing_model_in_response" };
   }
 
-  // If explicit model pin is configured, returned model must match the configured pin exactly
-  if (expectedPin && expectedPin.trim().length > 0) {
-    if (returnedModel !== expectedPin.trim()) {
-      return { valid: false, reason: "model_pin_mismatch" };
-    }
-  } else {
-    // Expected model from consent/config:
-    // Returned model must match exact expectedModel or start with expectedModel prefix (e.g. gpt-4o-mini-2024-07-18 vs gpt-4o-mini)
-    // Drift to another model family (e.g. gpt-4o, gpt-4.5) or unexpected version fails closed
-    if (returnedModel !== expectedModel.trim() && !returnedModel.startsWith(`${expectedModel.trim()}-`)) {
-      return { valid: false, reason: "model_identity_mismatch" };
-    }
+  // Exact configured pin or consent model identity required — NO permissive prefix matching.
+  // Permissive prefixes (e.g. startsWith) allow silent version drift and violate the simulated drift gate.
+  const targetModel = expectedPin && expectedPin.trim().length > 0 ? expectedPin.trim() : expectedModel.trim();
+  if (returnedModel !== targetModel) {
+    return { valid: false, reason: expectedPin ? "model_pin_mismatch" : "model_identity_mismatch" };
   }
 
-  // If system fingerprint pinning is configured, verify returned fingerprint matches
+  // If system fingerprint pinning is configured, verify returned fingerprint matches exactly
   if (expectedFingerprint && expectedFingerprint.trim().length > 0) {
     const returnedFingerprint = responseIdentity.system_fingerprint?.trim();
     if (!returnedFingerprint || returnedFingerprint !== expectedFingerprint.trim()) {
@@ -106,7 +106,7 @@ export function verifyProviderIdentity(
     }
   }
 
-  return { valid: true, verifiedPin: expectedPin?.trim() || returnedModel };
+  return { valid: true, verifiedPin: returnedModel };
 }
 
 export interface NarrationConfig {

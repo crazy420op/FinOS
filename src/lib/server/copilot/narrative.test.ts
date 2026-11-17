@@ -16,6 +16,7 @@ import {
   __getNarrationRateLimitStoreSize,
   isReleaseEligible,
   readNarrationRequest,
+  verifyProviderIdentity,
 } from "./narrative";
 import {
   renderDeterministicNarration,
@@ -962,6 +963,63 @@ describe("narrative - bounded narration adapter", () => {
       expect(result.assisted).toBe(false);
       expect(result.verifiedPin).toBeUndefined();
       expect(result.narration).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
+
+      // 1b. Permissive prefix drift fails closed (NO permissive prefix allowed: e.g. gpt-4o-mini-2024-07-18 vs gpt-4o-mini alias)
+      const prefixDriftFetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            model: "gpt-4o-mini-2024-07-18",
+            choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      const prefixDriftResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        { ...config, fetchFn: prefixDriftFetchFn as unknown as typeof fetch },
+      );
+      expect(prefixDriftResult.source).toBe("template");
+      expect(prefixDriftResult.assisted).toBe(false);
+      expect(prefixDriftResult.verifiedPin).toBeUndefined();
+
+      // Direct verifyProviderIdentity tests:
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini-2024-07-18" }, "gpt-4o-mini")).toEqual({
+        valid: false,
+        reason: "model_identity_mismatch",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini" }, "gpt-4o-mini")).toEqual({
+        valid: true,
+        verifiedPin: "gpt-4o-mini",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini-2024-07-18" }, "gpt-4o-mini", "gpt-4o-mini-2024-07-18")).toEqual({
+        valid: true,
+        verifiedPin: "gpt-4o-mini-2024-07-18",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini-2024-11-20" }, "gpt-4o-mini", "gpt-4o-mini-2024-07-18")).toEqual({
+        valid: false,
+        reason: "model_pin_mismatch",
+      });
+      expect(verifyProviderIdentity({}, "gpt-4o-mini")).toEqual({
+        valid: false,
+        reason: "missing_model_in_response",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini" }, "gpt-4o-mini", undefined, "fp_123")).toEqual({
+        valid: false,
+        reason: "system_fingerprint_mismatch",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini", system_fingerprint: "fp_456" }, "gpt-4o-mini", undefined, "fp_123")).toEqual({
+        valid: false,
+        reason: "system_fingerprint_mismatch",
+      });
+      expect(verifyProviderIdentity({ model: "gpt-4o-mini", system_fingerprint: "fp_123" }, "gpt-4o-mini", undefined, "fp_123")).toEqual({
+        valid: true,
+        verifiedPin: "gpt-4o-mini",
+      });
 
       // 2. Missing model in response fails closed
       const missingModelFetch = vi.fn(async () => {

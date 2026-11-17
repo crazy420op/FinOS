@@ -208,7 +208,10 @@ describe("attention signals", () => {
   });
 
   it("reports recorded input tax and evidence not on file with no claimable amount when purchase invoice has no matching evidence", () => {
-    // GST fixture: purchase bill recorded with input tax of INR 1,260.00, but no matching supplier invoice evidence on file
+    // GST fixture: purchase bill recorded with input tax of INR 1,260.00.
+    // Even when the bill has an internal supplierRef ("SUP-INV-2026-999"),
+    // FinOS has no external match source (no GSTR-2B match engine),
+    // so invoice evidence is deterministically reported as "evidence not on file".
     const recordedTax = Money.fromRupees("1260.00");
     const feed = buildAttentionSignals(
       makeWorkspace({
@@ -226,7 +229,7 @@ describe("attention signals", () => {
             id: "bill-1",
             status: "POSTED",
             billDate: "2026-10-15",
-            supplierRef: "", // evidence not on file!
+            supplierRef: "SUP-INV-2026-999", // Invoice exists in FinOS, but absence of external match source => evidence not on file
             totals: {
               tax: recordedTax,
             },
@@ -268,7 +271,7 @@ describe("attention signals", () => {
     expect(enSummary).not.toContain("claimable");
     expect(enSummary).not.toContain("eligible");
 
-    // 6. Hindi UI summary formatting with approved copy
+    // 6. Hindi UI summary formatting with approved copy (no raw English facts in Hindi state)
     const hiCopy = signalCopy("hi");
     const hiSummary = gst?.facts
       .map((f) => `${hiCopy.factLabels[f.label] ?? f.label}: ${hiCopy.factLabels[f.value] ?? f.value}`)
@@ -277,6 +280,31 @@ describe("attention signals", () => {
     expect(hiSummary).toContain("चालान साक्ष्य: फ़ाइल पर कोई साक्ष्य नहीं");
     expect(hiSummary).not.toContain("claimable");
     expect(hiSummary).not.toContain("eligible");
+    expect(hiSummary).not.toContain("evidence not on file");
+
+    // 7. Verify AttentionSignal 1-4 facts budget contract is strictly respected when multiple facts arise
+    const multiFactFeed = buildAttentionSignals(
+      makeWorkspace({
+        gst: {
+          reconciliation: {
+            outputVariance: Money.fromRupees("5.00"),
+            inputVariance: Money.zero(),
+            balanced: false,
+          },
+          unresolved: [{ reason: "legacy" }, { reason: "legacy" }],
+          inputTax: recordedTax,
+        },
+        invoices: [
+          { status: "POSTED", invoiceDate: "2026-10-04", lines: [{ hsn: "" }] },
+        ],
+      }),
+      "2026-10",
+      "2026-10-31",
+    );
+    const multiGst = multiFactFeed.signals.find((s) => s.id === "gst.readiness");
+    expect(multiGst).toBeDefined();
+    expect(multiGst!.facts.length).toBeGreaterThanOrEqual(1);
+    expect(multiGst!.facts.length).toBeLessThanOrEqual(4);
   });
 
   it("keeps one failed read from hiding the other checks", () => {
