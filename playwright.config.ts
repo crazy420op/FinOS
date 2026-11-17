@@ -17,7 +17,8 @@ export default defineConfig({
     viewport: { width: 320, height: 800 },
     reducedMotion: "reduce",
   },
-  webServer: {
+  // The release harness owns the production server's startup and teardown.
+  webServer: process.env.FINOS_TEST_PRODUCTION === "1" ? undefined : {
     command: `npx next dev -p ${port}`,
     url: testUrl,
     reuseExistingServer: !isCI && !isCustomUrl,
