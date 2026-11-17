@@ -291,6 +291,7 @@ describe("narrative - bounded narration adapter", () => {
         return {
           ok: true,
           json: async () => ({
+            model: "gpt-4o-mini",
             choices: [
               {
                 message: {
@@ -637,6 +638,7 @@ describe("narrative - bounded narration adapter", () => {
         capturedInit = init;
         return new Response(
           JSON.stringify({
+            model: "gpt-4o-mini",
             choices: [
               {
                 message: {
@@ -715,6 +717,7 @@ describe("narrative - bounded narration adapter", () => {
       const fetchFn = vi.fn(async () => {
         return new Response(
           JSON.stringify({
+            model: "gpt-4o-mini",
             choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -753,6 +756,7 @@ describe("narrative - bounded narration adapter", () => {
       const fetchFn = vi.fn(async () => {
         return new Response(
           JSON.stringify({
+            model: "gpt-4o-mini",
             choices: [{ message: { content: JSON.stringify({ text: hindiScaffold }) } }],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -891,6 +895,185 @@ describe("narrative - bounded narration adapter", () => {
       expect(result.source).toBe("template");
       expect(result.assisted).toBe(false);
       expect(result.narration).toContain("2 parties overdue");
+    });
+  });
+
+  describe("Appendix C Case 25 - Provider Handshake Identity and Simulated Model Drift", () => {
+    const mockSignal: AttentionSignal = {
+      id: "receivables.overdue",
+      severity: "attention",
+      cadence: "chronic",
+      period: "2026-11",
+      asOf: "2026-11-15",
+      facts: [
+        { label: "partiesOverdue", value: "2", kind: "count" },
+        { label: "outstanding", value: "INR 1,41,600.00", kind: "money" },
+      ],
+      source: { label: "receivables-aging", path: "/api/v1/reports/ar-aging?to=2026-11-15" },
+      next: { actionId: "nav.collections", label: "Review collections" },
+      freshness: { maxAgeMinutes: 240, stale: false, generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 240 * 60 * 1000).toISOString() },
+      acknowledgementKey: "receivables:2026-11-15:2:14160000",
+      amountPaise: "14160000",
+      narrationEligible: true,
+    };
+    const approvedScaffold = "{partiesOverdue} parties overdue; {outstanding} outstanding. {ctaLabel}.";
+
+    it("falls back to deterministic template when provider returns changed model or version (simulated drift)", async () => {
+      // 1. Provider returns changed model version (simulated drift) vs consented model "gpt-4o-mini"
+      const driftedFetchFn = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            model: "gpt-4o-drifted-2025",
+            choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const config = {
+        baseUrl: "https://api.copilot.example.com/v1",
+        apiKey: "test-secret-key-123",
+        model: "gpt-4o-mini",
+        fetchFn: driftedFetchFn as unknown as typeof fetch,
+        timeoutMs: 2000,
+      };
+
+      // Direct adapter verification: narrateWithProvider rejects drifted model
+      const adapterResult = await narrateWithProvider(
+        { category: "receivables.overdue", locale: "en" },
+        approvedScaffold,
+        config,
+      );
+      expect(adapterResult).toBeNull();
+
+      // Full pipeline: getNarration fails closed, falls back to deterministic template, narration stays off
+      const result = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true, // narrationEnabled
+        true, // providerEnabled
+        config,
+      );
+
+      // Eval gate / safety proof: Assisted render disabled; deterministic template served
+      expect(result.source).toBe("template");
+      expect(result.assisted).toBe(false);
+      expect(result.verifiedPin).toBeUndefined();
+      expect(result.narration).toBe("2 parties overdue; INR 1,41,600.00 outstanding. Review collections.");
+
+      // 2. Missing model in response fails closed
+      const missingModelFetch = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      const missingModelResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        { ...config, fetchFn: missingModelFetch as unknown as typeof fetch },
+      );
+      expect(missingModelResult.source).toBe("template");
+      expect(missingModelResult.assisted).toBe(false);
+
+      // 3. Positive exact identity verification: matching model returns assisted=true and verifiedPin
+      const matchingFetch = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            model: "gpt-4o-mini",
+            choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      const matchingResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        { ...config, fetchFn: matchingFetch as unknown as typeof fetch },
+      );
+      expect(matchingResult.source).toBe("provider");
+      expect(matchingResult.assisted).toBe(true);
+      expect(matchingResult.verifiedPin).toBe("gpt-4o-mini");
+
+      // 4. Configured explicit pin: version drift fails closed, exact match succeeds
+      const pinnedConfig = {
+        ...config,
+        expectedPin: "gpt-4o-mini-2024-07-18",
+        fetchFn: vi.fn(async () => {
+          return new Response(
+            JSON.stringify({
+              model: "gpt-4o-mini-2024-11-20", // Drifted snapshot!
+              choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }) as unknown as typeof fetch,
+      };
+      const pinnedDriftResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        pinnedConfig,
+      );
+      expect(pinnedDriftResult.source).toBe("template");
+      expect(pinnedDriftResult.assisted).toBe(false);
+
+      // 5. Configured system fingerprint mismatch fails closed
+      const fingerprintConfig = {
+        ...config,
+        expectedFingerprint: "fp_expected_001",
+        fetchFn: vi.fn(async () => {
+          return new Response(
+            JSON.stringify({
+              model: "gpt-4o-mini",
+              system_fingerprint: "fp_unconsented_999",
+              choices: [{ message: { content: JSON.stringify({ text: approvedScaffold }) } }],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }) as unknown as typeof fetch,
+      };
+      const fpResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        true,
+        true,
+        fingerprintConfig,
+      );
+      expect(fpResult.source).toBe("template");
+      expect(fpResult.assisted).toBe(false);
+
+      // 6. Kill switch works: disabled flags halt fetch before network call
+      const killSwitchFetch = vi.fn();
+      const killedResult = await getNarration(
+        { category: "receivables.overdue", locale: "en" },
+        mockSignal,
+        "en",
+        "gpt-4o-mini",
+        false, // narrationEnabled = false
+        true,
+        { ...config, fetchFn: killSwitchFetch as unknown as typeof fetch },
+      );
+      expect(killSwitchFetch).not.toHaveBeenCalled();
+      expect(killedResult.source).toBe("template");
+      expect(killedResult.assisted).toBe(false);
     });
   });
 });

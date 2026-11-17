@@ -218,7 +218,11 @@ function summary(signal: AttentionSignal | undefined, state: SignalState, copy: 
   if (state === "unavailable") return "Unable to verify right now.";
   if (!signal) return "No verified exception in this period.";
   return signal.facts
-    .map((fact) => `${copy.factLabels[fact.label] ?? fact.label}: ${fact.value}`)
+    .map((fact) => {
+      const label = copy.factLabels[fact.label] ?? fact.label;
+      const value = copy.factLabels[fact.value] ?? fact.value;
+      return `${label}: ${value}`;
+    })
     .join(" · ");
 }
 

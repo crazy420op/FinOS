@@ -89,6 +89,10 @@ function dateFact(label: string, value: string): SignalFact {
   return { label, value, kind: "date" };
 }
 
+function textFact(label: string, value: string): SignalFact {
+  return { label, value, kind: "text" };
+}
+
 /** Create freshness object with generatedAt/expiresAt timestamps. */
 function createFreshness(maxAgeMinutes: number): AttentionSignal["freshness"] {
   const generatedAt = new Date().toISOString();
@@ -208,8 +212,7 @@ function gstReadiness(
   const variance = absMoney(summary.reconciliation.outputVariance)
     .add(absMoney(summary.reconciliation.inputVariance));
   const unresolved = summary.unresolved.length;
-  const missingHsn = workspace.store
-    .listInvoices(workspace.businessId)
+  const missingHsn = (workspace.store.listInvoices ? workspace.store.listInvoices(workspace.businessId) : [])
     .filter(
       (invoice) =>
         invoice.status === "POSTED" &&
@@ -218,12 +221,37 @@ function gstReadiness(
         invoice.lines.some((line) => line.hsn.trim().length === 0),
     ).length;
 
-  if (variance.isZero() && unresolved === 0 && missingHsn === 0) return null;
+  // Server-owned invoice evidence availability grounded in purchase documents
+  const postedBills = (workspace.store.listBills ? workspace.store.listBills(workspace.businessId) : [])
+    .filter(
+      (bill) =>
+        bill.status === "POSTED" &&
+        bill.billDate >= from &&
+        bill.billDate <= asOf,
+    );
+  const billsWithoutEvidence = postedBills.filter(
+    (b) => !b.supplierRef || b.supplierRef.trim().length === 0,
+  ).length;
+
+  const inputTax = summary.inputTax ?? Money.zero();
+  const hasRecordedInputTaxWithoutEvidence = inputTax.isPositive() && (billsWithoutEvidence > 0 || postedBills.length === 0);
+
+  if (variance.isZero() && unresolved === 0 && missingHsn === 0 && !hasRecordedInputTaxWithoutEvidence) return null;
 
   const facts: SignalFact[] = [];
+  if (hasRecordedInputTaxWithoutEvidence) {
+    facts.push(moneyFact("recordedInputTax", inputTax));
+    facts.push(textFact("invoiceEvidence", "evidence not on file"));
+  }
   if (!variance.isZero()) facts.push(moneyFact("controlVariance", variance));
   if (unresolved > 0) facts.push(countFact("unresolvedFacts", unresolved));
   if (missingHsn > 0) facts.push(countFact("missingHsn", missingHsn));
+
+  const amountPaise = !variance.isZero()
+    ? variance.paise.toString()
+    : inputTax.isPositive()
+      ? inputTax.paise.toString()
+      : undefined;
 
   return {
     id: "gst.readiness",
@@ -231,15 +259,15 @@ function gstReadiness(
     cadence: "chronic",
     period,
     asOf,
-    facts,
+    facts: facts.slice(0, 4),
     source: {
       label: "gst-preparation",
       path: `/api/v1/gst?kind=gstr3b&from=${from}&to=${asOf}`,
     },
     next: { actionId: "nav.gst", label: "Open GST workpaper" },
     freshness: createFreshness(240),
-    acknowledgementKey: `gst:${period}:${variance.paise}:${unresolved}:${missingHsn}`,
-    amountPaise: variance.isZero() ? undefined : variance.paise.toString(),
+    acknowledgementKey: `gst:${period}:${variance.paise}:${unresolved}:${missingHsn}:${inputTax.paise}:${billsWithoutEvidence}`,
+    amountPaise,
     narrationEligible: false, // GST readiness NEVER narrated
   };
 }

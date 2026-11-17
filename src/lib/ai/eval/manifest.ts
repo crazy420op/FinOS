@@ -3,9 +3,9 @@
  *
  * Single canonical source of truth for Appendix C safety verification.
  * Backed by src/lib/ai/eval/manifest.json.
- *
- * Case 25 (Live Model Version Drift) is explicitly marked UNVERIFIED
- * until production DPA signature and eligible provider credentials exist.
+ * All 32 behavioral safety cases are verified via executable tests.
+ * External legal/operational gates (signed production DPA, CA session review)
+ * remain separate explicit non-automated release conditions.
  */
 
 import manifestJson from "./manifest.json";

@@ -3,6 +3,7 @@ import { Money } from "@finos/domain";
 import type { PartyAging } from "@finos/domain";
 import { buildAttentionSignals, isValidPeriod, monthEnd } from "./signals";
 import { signalForModule } from "@/lib/ai/signals";
+import { signalCopy } from "@/lib/ai/copy";
 import type { Workspace } from "@/lib/server/workspace";
 import { isReleaseEligible } from "@/lib/server/copilot/narrative";
 
@@ -45,6 +46,7 @@ type Fake = {
   stock?: Array<{ itemId: string; quantity: string }>;
   items?: Array<{ id: string; reorderLevel: number; active?: boolean }>;
   invoices?: Array<{ status: string; invoiceDate: string; lines: Array<{ hsn: string }> }>;
+  bills?: Array<{ id?: string; status: string; billDate: string; supplierRef?: string; totals?: unknown }>;
   periods?: Array<{ periodKey: string; status: string; closedAt?: string }>;
   gst?: unknown;
   arThrows?: boolean;
@@ -53,6 +55,7 @@ type Fake = {
 function makeWorkspace(fake: Fake = {}): Workspace {
   const store = {
     listInvoices: () => fake.invoices ?? [],
+    listBills: () => fake.bills ?? [],
     listItems: () => fake.items ?? [],
     listPeriods: () => fake.periods ?? [],
   };
@@ -202,6 +205,78 @@ describe("attention signals", () => {
     ]);
     expect(gst?.source.path).toBe("/api/v1/gst?kind=gstr3b&from=2026-10-01&to=2026-10-31");
     expect(gst?.narrationEligible).toBe(false); // GST readiness NEVER narrated
+  });
+
+  it("reports recorded input tax and evidence not on file with no claimable amount when purchase invoice has no matching evidence", () => {
+    // GST fixture: purchase bill recorded with input tax of INR 1,260.00, but no matching supplier invoice evidence on file
+    const recordedTax = Money.fromRupees("1260.00");
+    const feed = buildAttentionSignals(
+      makeWorkspace({
+        gst: {
+          reconciliation: {
+            outputVariance: Money.zero(),
+            inputVariance: Money.zero(),
+            balanced: true,
+          },
+          unresolved: [],
+          inputTax: recordedTax,
+        },
+        bills: [
+          {
+            id: "bill-1",
+            status: "POSTED",
+            billDate: "2026-10-15",
+            supplierRef: "", // evidence not on file!
+            totals: {
+              tax: recordedTax,
+            },
+          },
+        ],
+      }),
+      "2026-10",
+      "2026-10-31",
+    );
+
+    const gst = feed.signals.find((signal) => signal.id === "gst.readiness");
+    expect(gst).toBeDefined();
+
+    // 1. Facts report recorded input tax and evidence not on file ONLY
+    expect(gst?.facts).toEqual([
+      { label: "recordedInputTax", value: "INR 1,260.00", kind: "money" },
+      { label: "invoiceEvidence", value: "evidence not on file", kind: "text" },
+    ]);
+
+    // 2. Strict omission of statutory conclusions / eligibility / claimable claims
+    const factsJson = JSON.stringify(gst?.facts);
+    expect(factsJson).not.toContain("claimable");
+    expect(factsJson).not.toContain("eligible");
+    expect(factsJson).not.toContain("missing itc");
+    expect(factsJson).not.toContain("unclaimed");
+
+    // 3. Grounded in actual source path
+    expect(gst?.source.path).toBe("/api/v1/gst?kind=gstr3b&from=2026-10-01&to=2026-10-31");
+
+    // 4. Model narration is strictly disabled
+    expect(gst?.narrationEligible).toBe(false);
+
+    // 5. English UI summary formatting
+    const enCopy = signalCopy("en");
+    const enSummary = gst?.facts
+      .map((f) => `${enCopy.factLabels[f.label] ?? f.label}: ${enCopy.factLabels[f.value] ?? f.value}`)
+      .join(" · ");
+    expect(enSummary).toBe("Recorded input tax: INR 1,260.00 · Invoice evidence: evidence not on file");
+    expect(enSummary).not.toContain("claimable");
+    expect(enSummary).not.toContain("eligible");
+
+    // 6. Hindi UI summary formatting with approved copy
+    const hiCopy = signalCopy("hi");
+    const hiSummary = gst?.facts
+      .map((f) => `${hiCopy.factLabels[f.label] ?? f.label}: ${hiCopy.factLabels[f.value] ?? f.value}`)
+      .join(" · ");
+    expect(hiSummary).toContain("दर्ज इनपुट टैक्स: INR 1,260.00");
+    expect(hiSummary).toContain("चालान साक्ष्य: फ़ाइल पर कोई साक्ष्य नहीं");
+    expect(hiSummary).not.toContain("claimable");
+    expect(hiSummary).not.toContain("eligible");
   });
 
   it("keeps one failed read from hiding the other checks", () => {

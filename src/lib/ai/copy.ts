@@ -79,6 +79,9 @@ function factLabels(locale: CopyLocale): Record<string, string> {
       status: "स्थिति",
       locked: "लॉक",
       closedOn: "लॉक तिथि",
+      recordedInputTax: "दर्ज इनपुट टैक्स",
+      invoiceEvidence: "चालान साक्ष्य",
+      "evidence not on file": "फ़ाइल पर कोई साक्ष्य नहीं",
     };
   }
   return {
@@ -98,6 +101,9 @@ function factLabels(locale: CopyLocale): Record<string, string> {
     status: "Status",
     locked: "Locked",
     closedOn: "Locked on",
+    recordedInputTax: "Recorded input tax",
+    invoiceEvidence: "Invoice evidence",
+    "evidence not on file": "evidence not on file",
   };
 }
 

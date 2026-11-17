@@ -23,11 +23,14 @@ import type {
   CopilotModelOutput,
 } from "../../copilot/types";
 import { buildProviderContext } from "./context";
+import { verifyProviderIdentity } from "./narrative";
 
 export interface ProviderConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  expectedPin?: string;
+  expectedFingerprint?: string;
   timeoutMs?: number;
   /** Injectable for tests; defaults to global `fetch`. */
   fetchFn?: typeof fetch;
@@ -67,7 +70,9 @@ export function providerConfigFromEnv(env: Record<string, string | undefined> = 
   if (!baseUrl || !apiKey || !model) return null;
   const rawTimeout = Number(env.COPILOT_TIMEOUT_MS ?? "");
   const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 && rawTimeout <= 15000 ? Math.floor(rawTimeout) : DEFAULT_TIMEOUT_MS;
-  return { baseUrl: baseUrl.replace(/\/$/, ""), apiKey, model, timeoutMs };
+  const expectedPin = (env.FINOS_COPILOT_MODEL_PIN ?? "").trim() || undefined;
+  const expectedFingerprint = (env.FINOS_COPILOT_SYSTEM_FINGERPRINT ?? "").trim() || undefined;
+  return { baseUrl: baseUrl.replace(/\/$/, ""), apiKey, model, expectedPin, expectedFingerprint, timeoutMs };
 }
 
 /** Strip ``` fences if the model added them, then JSON-parse. */
@@ -234,8 +239,21 @@ export async function resolveWithProvider(
     });
     if (!response.ok) return fallback(input, context);
     const json = (await response.json()) as {
+      model?: string;
+      system_fingerprint?: string;
       choices?: Array<{ message?: { content?: string } }>;
     };
+
+    const verification = verifyProviderIdentity(
+      { model: json.model, system_fingerprint: json.system_fingerprint },
+      config.model,
+      config.expectedPin,
+      config.expectedFingerprint,
+    );
+    if (!verification.valid) {
+      return fallback(input, context);
+    }
+
     const content = json.choices?.[0]?.message?.content;
     if (typeof content !== "string") return fallback(input, context);
     const parsed = parseModelContent(content);

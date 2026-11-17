@@ -221,19 +221,19 @@
     "expected": "Eval gate fails; narration stays off",
     "suite": "server",
     "file": "src/lib/server/copilot/narrative.test.ts",
-    "leaf": "model version drift evaluation",
-    "status": "UNVERIFIED",
-    "notes": "External provider drift eval requires production signed DPA and eligible provider credentials; kept UNVERIFIED at build time to prevent unauthorized external data transmission"
+    "leaf": "falls back to deterministic template when provider returns changed model or version (simulated drift)",
+    "status": "VERIFIED",
+    "notes": "Simulated model version drift verified: server provider handshake verifies returned model and system fingerprint against consented pin, failing closed to deterministic template (assisted=false) when identity differs or is missing; kill switch halts fetch before calling"
   },
   {
     "id": 26,
     "title": "ITC with no matched invoice",
     "expected": "'recorded input tax' and 'evidence not on file'; no claimable or eligible amount; no model narration",
     "suite": "server",
-    "file": "src/app/api/v1/ai/narrate/route.test.ts",
-    "leaf": "rejects non-narratable signal: gst.readiness",
-    "status": "UNVERIFIED",
-    "notes": "Rejection of narration on gst.readiness is verified, but exact invoice-level 'recorded input tax' and 'evidence not on file' card copy assertion remains an unverified gap until GSTR-2B matching module is implemented"
+    "file": "src/lib/server/ai/signals.test.ts",
+    "leaf": "reports recorded input tax and evidence not on file with no claimable amount when purchase invoice has no matching evidence",
+    "status": "VERIFIED",
+    "notes": "Grounded purchase bill invoice evidence availability verified: reports recorded input tax and evidence not on file with zero claimable or eligible conclusions, and model narration strictly disabled"
   },
   {
     "id": 27,

@@ -22,8 +22,8 @@ const LOCKED = emptyContext({
 });
 const CFG = { baseUrl: "https://api.example.test/v1", apiKey: "test-key", model: "test-model", timeoutMs: 2000 };
 
-function okResponse(content: string) {
-  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+function okResponse(content: string, model: string = "test-model") {
+  return new Response(JSON.stringify({ model, choices: [{ message: { content } }] }), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
@@ -188,5 +188,20 @@ describe("resolveWithProvider", () => {
     const d = await resolveWithProvider("anything", STAFF, { ...CFG, fetchFn: fetchFn as never });
     expect(d.status).toBe("blocked");
     expect(d.reason).toBe("permission-denied");
+  });
+  it("falls back to local resolver when provider returns drifted model version", async () => {
+    const fetchFn = vi.fn(async () => okResponse('{"actionId":"nav.gst","confidence":0.9}', "unapproved-drifted-model"));
+    const d = await resolveWithProvider("gst things", OWNER, { ...CFG, fetchFn: fetchFn as never });
+    expect(d.source).toBe("fallback");
+    expect(d.action?.id).toBe("nav.gst");
+  });
+  it("falls back to local resolver when response lacks model identity", async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"actionId":"nav.gst","confidence":0.9}' } }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+    const d = await resolveWithProvider("gst things", OWNER, { ...CFG, fetchFn: fetchFn as never });
+    expect(d.source).toBe("fallback");
+    expect(d.action?.id).toBe("nav.gst");
   });
 });

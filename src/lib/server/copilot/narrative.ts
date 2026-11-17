@@ -53,12 +53,68 @@ export interface NarrationInput {
 
 export interface NarrationOutput {
   text: string;
+  verifiedPin?: string;
+}
+
+export interface ProviderHandshakeIdentity {
+  model?: string;
+  system_fingerprint?: string;
+}
+
+export interface ProviderVerificationResult {
+  valid: boolean;
+  verifiedPin?: string;
+  reason?: string;
+}
+
+/**
+ * Verifies provider response metadata against configured pin and consent model.
+ * Fail-closed: missing model, model drift, or fingerprint mismatch returns valid: false.
+ * Note on limitations: An alias like 'gpt-4o-mini' cannot detect silent provider weight updates
+ * unless the provider exposes an immutable snapshot version or changes its system_fingerprint.
+ */
+export function verifyProviderIdentity(
+  responseIdentity: ProviderHandshakeIdentity,
+  expectedModel: string,
+  expectedPin?: string,
+  expectedFingerprint?: string,
+): ProviderVerificationResult {
+  const returnedModel = responseIdentity.model?.trim();
+  if (!returnedModel) {
+    return { valid: false, reason: "missing_model_in_response" };
+  }
+
+  // If explicit model pin is configured, returned model must match the configured pin exactly
+  if (expectedPin && expectedPin.trim().length > 0) {
+    if (returnedModel !== expectedPin.trim()) {
+      return { valid: false, reason: "model_pin_mismatch" };
+    }
+  } else {
+    // Expected model from consent/config:
+    // Returned model must match exact expectedModel or start with expectedModel prefix (e.g. gpt-4o-mini-2024-07-18 vs gpt-4o-mini)
+    // Drift to another model family (e.g. gpt-4o, gpt-4.5) or unexpected version fails closed
+    if (returnedModel !== expectedModel.trim() && !returnedModel.startsWith(`${expectedModel.trim()}-`)) {
+      return { valid: false, reason: "model_identity_mismatch" };
+    }
+  }
+
+  // If system fingerprint pinning is configured, verify returned fingerprint matches
+  if (expectedFingerprint && expectedFingerprint.trim().length > 0) {
+    const returnedFingerprint = responseIdentity.system_fingerprint?.trim();
+    if (!returnedFingerprint || returnedFingerprint !== expectedFingerprint.trim()) {
+      return { valid: false, reason: "system_fingerprint_mismatch" };
+    }
+  }
+
+  return { valid: true, verifiedPin: expectedPin?.trim() || returnedModel };
 }
 
 export interface NarrationConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  expectedPin?: string;
+  expectedFingerprint?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
 }
@@ -71,6 +127,7 @@ export interface RenderedNarrationResult {
   locale: NarrationLocale;
   asOf: string;
   assisted: boolean;
+  verifiedPin?: string;
 }
 
 function providerConfigFromNarrationConsent(
@@ -88,7 +145,16 @@ function providerConfigFromNarrationConsent(
   const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 && rawTimeout <= NARRATION_TIMEOUT_MS
     ? Math.floor(rawTimeout)
     : NARRATION_TIMEOUT_MS;
-  return { baseUrl: baseUrl.replace(/\/$/, ""), apiKey, model: consentModelId, timeoutMs };
+  const expectedPin = (env.FINOS_COPILOT_MODEL_PIN ?? "").trim() || undefined;
+  const expectedFingerprint = (env.FINOS_COPILOT_SYSTEM_FINGERPRINT ?? "").trim() || undefined;
+  return {
+    baseUrl: baseUrl.replace(/\/$/, ""),
+    apiKey,
+    model: consentModelId,
+    expectedPin,
+    expectedFingerprint,
+    timeoutMs,
+  };
 }
 
 /**
@@ -319,12 +385,30 @@ export async function narrateWithProvider(
     });
     if (!response.ok) return null;
     const json = (await response.json()) as {
+      model?: string;
+      system_fingerprint?: string;
       choices?: Array<{ message?: { content?: string } }>;
     };
+
+    // Provider Handshake Identity Verification:
+    // Compare returned response metadata (model, system_fingerprint) against configured pin and consent
+    const verification = verifyProviderIdentity(
+      { model: json.model, system_fingerprint: json.system_fingerprint },
+      config.model,
+      config.expectedPin,
+      config.expectedFingerprint,
+    );
+    if (!verification.valid) {
+      // Model version drift or fingerprint mismatch: fail closed!
+      return null;
+    }
+
     const content = json.choices?.[0]?.message?.content;
     if (typeof content !== "string") return null;
     const parsed = parseModelContent(content);
-    return validateNarrationOutput(parsed, allowedScaffolds);
+    const validated = validateNarrationOutput(parsed, allowedScaffolds);
+    if (!validated) return null;
+    return { text: validated.text, verifiedPin: verification.verifiedPin };
   } catch {
     // Timeout / abort / network / JSON errors -> no narration (fallback to template)
     return null;
@@ -376,6 +460,7 @@ export async function getNarration(
       narration: renderedWithFacts,
       source: "provider",
       assisted: true,
+      verifiedPin: narration.verifiedPin,
     };
   }
   return { ...deterministic, narration: deterministic.text, source: "template" };

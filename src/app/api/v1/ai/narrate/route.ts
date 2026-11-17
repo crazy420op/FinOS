@@ -131,6 +131,7 @@ export async function POST(request: Request) {
       locale: result.locale,
       asOf: result.asOf,
       assisted: result.assisted,
+      ...(result.verifiedPin ? { verifiedPin: result.verifiedPin } : {}),
     });
   } catch (error) {
     return handleApiError(error);
