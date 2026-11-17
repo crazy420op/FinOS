@@ -94,7 +94,7 @@ function rowTax(row: GstRegisterRow, component: string): number {
 }
 
 function buildHsnSummary(register: GstRegister | null): HsnRow[] {
-  if (!register) return [];
+  if (!register || !Array.isArray(register.rows)) return [];
   const byHsn = new Map<string, HsnAccumulator>();
   for (const row of register.rows) {
     const key = row.hsn || "—";
@@ -299,16 +299,17 @@ export function GST() {
     return Array.from(byKey.values()).sort((a, b) => b.periodKey.localeCompare(a.periodKey));
   }, [periods, period]);
 
+  const rows = Array.isArray(register?.rows) ? register.rows : [];
   const b2b = useMemo(
-    () => register?.rows.filter((row) => Boolean(row.partyGstin)) ?? [],
-    [register],
+    () => rows.filter((row) => Boolean(row.partyGstin)),
+    [rows],
   );
   const b2c = useMemo(
-    () => register?.rows.filter((row) => !row.partyGstin) ?? [],
-    [register],
+    () => rows.filter((row) => !row.partyGstin),
+    [rows],
   );
   const salesDocumentCount = new Set(
-    register?.rows.map((row) => `${row.documentType}:${row.documentId}`) ?? [],
+    rows.map((row) => `${row.documentType}:${row.documentId}`),
   ).size;
   const b2bDocumentCount = new Set(
     b2b.map((row) => `${row.documentType}:${row.documentId}`),

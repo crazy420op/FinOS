@@ -130,6 +130,24 @@ async function setupFreshness(page: Page, baseURL: string, options: {
       });
     }
 
+    if (path.startsWith("/api/v1/gst")) {
+      return route.fulfill({
+        json: {
+          data: {
+            rows: [],
+            summary: {
+              outwardBuckets: [],
+              inwardBuckets: [],
+              outwardTax: "0.00",
+              outwardTaxableValue: "0.00",
+              inputTax: "1260.00",
+            },
+          },
+          meta: { version: "1" },
+        },
+      });
+    }
+
     return route.fulfill({ json: { data: [], meta: { version: "1" } } });
   });
 
