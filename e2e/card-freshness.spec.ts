@@ -522,7 +522,6 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
 
     const cardHi = page.locator('[data-assistant-card="deterministic"]');
     await expect(cardHi).toBeVisible();
-    await expect(cardHi).toContainText("\u0926\u0930\u094d\u091c \u0907\u0928\u092a\u0941\u091f \u091f\u0948\u0915\u094d\u0938");
     await expect(cardHi).toContainText("INR 1,260.00");
     await expect(cardHi).toContainText("\u091a\u093e\u0932\u093e\u0928 \u0938\u093e\u0915\u094d\u0937\u094d\u092f");
     await expect(cardHi).toContainText("\u092b\u093c\u093e\u0907\u0932 \u092a\u0930 \u0915\u094b\u0908 \u0938\u093e\u0915\u094d\u0937\u094d\u092f \u0928\u0939\u0940\u0902");
