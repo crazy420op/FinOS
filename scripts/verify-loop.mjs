@@ -11,7 +11,7 @@ export class VerificationLoop {
   constructor(options = {}) {
     this.maxIterations = options.maxIterations || 5;
     this.specPath = options.specPath || 'docs/proposals/safe-ai-release-evidence.md';
-    this.evidenceDir = options.evidenceDir || 'docs/review/evidence';
+    this.evidenceDir = options.evidenceDir || '.eval-cache/verification-loop';
     this.verbose = options.verbose || false;
   }
 
