@@ -498,6 +498,7 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
 
     const cardEn = page.locator('[data-assistant-card="deterministic"]');
     await expect(cardEn).toBeVisible();
+    await expect(cardEn).toContainText("Recorded input tax");
     await expect(cardEn).toContainText("INR 1,260.00");
     await expect(cardEn).toContainText("Invoice evidence");
     await expect(cardEn).toContainText("evidence not on file");
@@ -522,6 +523,7 @@ test.describe("Bounded EvidenceCard & Freshness on 360px viewport", () => {
 
     const cardHi = page.locator('[data-assistant-card="deterministic"]');
     await expect(cardHi).toBeVisible();
+    await expect(cardHi).toContainText("दर्ज इनपुट टैक्स");
     await expect(cardHi).toContainText("INR 1,260.00");
     await expect(cardHi).toContainText("\u091a\u093e\u0932\u093e\u0928 \u0938\u093e\u0915\u094d\u0937\u094d\u092f");
     await expect(cardHi).toContainText("\u092b\u093c\u093e\u0907\u0932 \u092a\u0930 \u0915\u094b\u0908 \u0938\u093e\u0915\u094d\u0937\u094d\u092f \u0928\u0939\u0940\u0902");

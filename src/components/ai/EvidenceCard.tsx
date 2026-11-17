@@ -297,7 +297,7 @@ export function EvidenceCard({ module, className = "" }: { module: ModuleKey; cl
             </span>
             {money && (
               <span className="ml-auto font-mono text-sm font-semibold tabular-nums text-foreground">
-                {money.value}
+                {copy.factLabels[money.label] ? `${copy.factLabels[money.label]}: ` : ""}{money.value}
               </span>
             )}
           </div>
