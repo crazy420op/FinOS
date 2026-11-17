@@ -196,7 +196,7 @@ export function GST() {
       if (id !== requestId.current) return;
       setRegister(registerData);
       setSummary(summaryData);
-      setSnapshots(snapshotData);
+      setSnapshots(Array.isArray(snapshotData) ? snapshotData : []);
     } catch (cause) {
       if (id !== requestId.current) return;
       setRegister(null);
@@ -873,7 +873,7 @@ export function GST() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {snapshots.map((snapshot) => {
+                  {(Array.isArray(snapshots) ? snapshots : []).map((snapshot) => {
                     const prepared = snapshot.status === "PREPARED";
                     return (
                       <TableRow key={snapshot.id}>

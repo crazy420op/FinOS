@@ -130,6 +130,15 @@ async function setupFreshness(page: Page, baseURL: string, options: {
       });
     }
 
+    if (path.startsWith("/api/v1/gst/snapshots")) {
+      return route.fulfill({
+        json: {
+          data: [],
+          meta: { version: "1" },
+        },
+      });
+    }
+
     if (path.startsWith("/api/v1/gst")) {
       const url = new URL(route.request().url());
       const kind = url.searchParams.get("kind");
