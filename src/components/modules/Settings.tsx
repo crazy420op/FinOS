@@ -11,6 +11,7 @@ import type {
 } from "@/lib/store";
 import type { Business } from "@/lib/types";
 import { SectionCard, Pill } from "@/components/fui";
+import { AISettings } from "./AISettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,6 +59,7 @@ import {
   RotateCcw,
   Info,
   Check,
+  AlertTriangle,
 } from "lucide-react";
 
 // ---------- shared helpers ----------
@@ -141,7 +143,7 @@ export function Settings() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">
-          Settings &amp; customization
+          Settings & customization
         </h1>
         <p className="text-sm text-muted-foreground">
           Configure your business profile, invoice template, custom fields,
@@ -165,7 +167,7 @@ export function Settings() {
           </TabsTrigger>
           <TabsTrigger value="locale">
             <Globe className="h-3.5 w-3.5" />
-            Localization &amp; UX
+            Localization & UX
           </TabsTrigger>
           <TabsTrigger value="compliance">
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -173,7 +175,11 @@ export function Settings() {
           </TabsTrigger>
           <TabsTrigger value="audit">
             <Lock className="h-3.5 w-3.5" />
-            Audit &amp; security
+            Audit & security
+          </TabsTrigger>
+          <TabsTrigger value="ai">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            AI & Data
           </TabsTrigger>
         </TabsList>
 
@@ -194,6 +200,9 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="audit" className="mt-4">
           <AuditSecurityTab />
+        </TabsContent>
+        <TabsContent value="ai" className="mt-4">
+          <AISettings />
         </TabsContent>
       </Tabs>
     </div>
@@ -342,10 +351,7 @@ function InvoiceTemplateTab() {
     setDraft(template);
   }
 
-  function set<K extends keyof InvoiceTemplate>(
-    key: K,
-    value: InvoiceTemplate[K],
-  ) {
+  function set<K extends keyof InvoiceTemplate>(key: K, value: InvoiceTemplate[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
@@ -372,7 +378,8 @@ function InvoiceTemplateTab() {
                         active
                           ? "border-foreground"
                           : "border-transparent hover:border-border",
-                      )}
+                      )
+                      }
                       style={{ backgroundColor: s.value }}
                     >
                       {active && (
@@ -425,7 +432,6 @@ function InvoiceTemplateTab() {
               checked={draft.showPaymentTerms}
               onCheckedChange={(v) => set("showPaymentTerms", v)}
             />
-
             <Field
               label="Default payment terms"
               htmlFor="tpl-terms"
@@ -658,8 +664,7 @@ function CustomFieldsTab() {
                 No custom fields yet
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Add fields to capture extra details on parties, items or
-                invoices.
+                Add fields to capture extra details on parties, items or invoices.
               </p>
             </div>
             <Button size="sm" variant="outline" onClick={openNew}>
@@ -738,16 +743,7 @@ function CustomFieldsTab() {
           </div>
         )}
       </SectionCard>
-
-      <CustomFieldDialog
-        open={open}
-        editing={editing}
-        onClose={() => {
-          setOpen(false);
-          setEditing(null);
-        }}
-        onSubmit={handleSubmit}
-      />
+      <CustomFieldDialog open={open} editing={editing} onClose={() => setOpen(false)} onSubmit={handleSubmit} />
     </div>
   );
 }
@@ -917,10 +913,7 @@ function LocalizationTab() {
     setDraft(settings);
   }
 
-  function set<K extends keyof SettingsState>(
-    key: K,
-    value: SettingsState[K],
-  ) {
+  function set<K extends keyof SettingsState>(key: K, value: SettingsState[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
@@ -953,7 +946,6 @@ function LocalizationTab() {
               </SelectContent>
             </Select>
           </Field>
-
           <Field label="Date format" htmlFor="set-date">
             <Select
               value={draft.dateFormat}
@@ -971,7 +963,6 @@ function LocalizationTab() {
               </SelectContent>
             </Select>
           </Field>
-
           <Field label="Number format" htmlFor="set-num">
             <Select
               value={draft.numberFormat}
@@ -980,7 +971,7 @@ function LocalizationTab() {
               }
             >
               <SelectTrigger id="set-num" className="w-full">
-                <SelectValue />
+                <SelectTrigger />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="indian">
@@ -992,14 +983,13 @@ function LocalizationTab() {
               </SelectContent>
             </Select>
           </Field>
-
           <Field label="Theme" htmlFor="set-theme">
             <Select
               value={draft.theme}
               onValueChange={(v) => set("theme", v as SettingsState["theme"])}
             >
               <SelectTrigger id="set-theme" className="w-full">
-                <SelectValue />
+                <SelectTrigger />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="light">Light</SelectItem>
@@ -1008,7 +998,6 @@ function LocalizationTab() {
               </SelectContent>
             </Select>
           </Field>
-
           <div className="border-t border-border pt-2">
             <ToggleRow
               label="Keyboard shortcuts"
@@ -1051,10 +1040,7 @@ function ComplianceTab() {
     setDraft(settings);
   }
 
-  function set<K extends keyof SettingsState>(
-    key: K,
-    value: SettingsState[K],
-  ) {
+  function set<K extends keyof SettingsState>(key: K, value: SettingsState[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
@@ -1085,7 +1071,7 @@ function ComplianceTab() {
                 onChange={(e) =>
                   set(
                     "einvoiceThreshold",
-                    Math.max(0, (Number(e.target.value) || 0) * 100),
+                    Math.max(0, Number(e.target.value) || 0) * 100,
                   )
                 }
                 className="w-40"
@@ -1095,7 +1081,6 @@ function ComplianceTab() {
               </span>
             </div>
           </Field>
-
           <Field
             label="Auto-cancel drafts after"
             htmlFor="cmp-cancel"
@@ -1119,7 +1104,6 @@ function ComplianceTab() {
               <span className="text-sm text-muted-foreground">days</span>
             </div>
           </Field>
-
           <Field
             label="GSTR-1 due-day reminder"
             htmlFor="cmp-gstr"
@@ -1145,7 +1129,6 @@ function ComplianceTab() {
               </span>
             </div>
           </Field>
-
           <div className="border-t border-border pt-2">
             <ToggleRow
               label="Tally auto-export on month close"
@@ -1164,7 +1147,14 @@ function ComplianceTab() {
 
 // ====================== Audit & security ======================
 
-interface AuditRow { id: string; at: string; actorId?: string; action: string; targetType: string; targetId: string }
+interface AuditRow {
+  id: string;
+  at: string;
+  actorId?: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+}
 
 function AuditSecurityTab() {
   const [audit, setAudit] = useState<AuditRow[]>([]);
@@ -1175,8 +1165,12 @@ function AuditSecurityTab() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? `Audit request failed (${response.status})`);
       if (!cancelled) setAudit((body.data as AuditRow[]).slice(-50).reverse());
-    }).catch((error) => { if (!cancelled) setAuditError(error instanceof Error ? error.message : "Unable to load audit log"); });
-    return () => { cancelled = true; };
+    }).catch((error) => {
+      if (!cancelled) setAuditError(error instanceof Error ? error.message : "Unable to load audit log");
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -1211,7 +1205,13 @@ function AuditSecurityTab() {
                   </TableCell>
                 </TableRow>
               ))}
-              {audit.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-sm text-muted-foreground">{auditError || "No audit events available"}</TableCell></TableRow>}
+              {audit.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-sm text-muted-foreground">
+                    {auditError || "No audit events available"}
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </div>
@@ -1237,3 +1237,11 @@ function formatTime(iso: string): string {
     minute: "2-digit",
   });
 }
+
+// Add this to Settings.tsx tabs
+// In src/components/modules/Settings.tsx, add to the tabs list:
+// <TabsTrigger value="ai">AI & Data</TabsTrigger>
+// And add new tab content:
+// <TabsContent value="ai" className="mt-4">
+//   <AISettings />
+// </TabsContent>

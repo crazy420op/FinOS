@@ -1,31 +1,10 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, requireAuth } from "../_lib";
-import { buildRedactedContext, providerConfigFromEnv, resolveWithProvider } from "@/lib/server/copilot";
-import { readLimitedText } from "@/lib/server/requestBody";
 
 export const runtime = "nodejs";
 
+// Legacy endpoint: removed in favour of the deterministic local assistant and
+// the opt-in narration flow. Returns 410 Gone to signal permanent removal.
 export async function POST(request: Request) {
-  try {
-    const auth = await requireAuth(request);
-    const raw = await readLimitedText(request, 12_000);
-
-    let body: Record<string, unknown>;
-    try {
-      body = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      return apiError(400, "BAD_REQUEST", "Request body must be valid JSON.");
-    }
-    if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.input !== "string") return apiError(400, "BAD_REQUEST", "Input is required.");
-
-    const context = buildRedactedContext({
-      ...(body.context && typeof body.context === "object" ? body.context : {}),
-      permissions: auth.view.permissions,
-      role: auth.view.role,
-    });
-    const decision = await resolveWithProvider(body.input, context, providerConfigFromEnv());
-    return NextResponse.json({ data: decision });
-  } catch (error) {
-    return handleApiError(error);
-  }
+  return apiError(410, "GONE", "This endpoint is deprecated. Use the local assistant surfaces or the consent-gated narration flow.");
 }

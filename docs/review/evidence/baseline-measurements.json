@@ -1,0 +1,60 @@
+{
+  "desktopOverflow": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "hasOverflow": false
+  },
+  "mobile390Overflow": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "hasOverflow": false,
+    "overflowingElementCount": 0,
+    "sampleOverflowingElements": []
+  },
+  "mobile320Overflow": {
+    "scrollWidth": 320,
+    "innerWidth": 320,
+    "hasOverflow": false,
+    "overflowingElementCount": 0,
+    "sampleOverflowingElements": []
+  },
+  "yAxisTicks": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "11",
+    "13",
+    "15",
+    "17",
+    "19",
+    "21",
+    "23",
+    "25",
+    "27",
+    "29",
+    "31"
+  ],
+  "hasRupeeInYAxis": true,
+  "salesCardDesc": "Skip to main content\n\nfinOS\n\nBooks, payments & stock in one ledger\n\nAI workspace\n\nOVERVIEW\n\nDashboard\n\nCOMMERCE\n\nSales\nPurchases\nInventory\nParties\n\nMONEY\n\nCollections\n\nBOOKS\n\nAccounting\nGST\nReports\n\nOPERATE\n\nOperations\nSettings\nDeveloper API\nv1\n\nAnand Traders\n\nSelected period: October 2026\n\nNew\n\nAna",
+  "emptyStateAnalysis": {
+    "topItemsEmpty": true,
+    "hasRecentActivity": true,
+    "pageTextSample": "Skip to main content\n\nfinOS\n\nBooks, payments & stock in one ledger\n\nAI workspace\n\nOVERVIEW\n\nDashboard\n\nCOMMERCE\n\nSales\nPurchases\nInventory\nParties\n\nMONEY\n\nCollections\n\nBOOKS\n\nAccounting\nGST\nReports\n\nOPERATE\n\nOperations\nSettings\nDeveloper API\nv1\n\nAnand Traders\n\nSelected period: October 2026\n\nNew\n\nAna"
+  },
+  "consoleWarnings": [
+    {
+      "type": "error",
+      "text": "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template)."
+    },
+    {
+      "type": "error",
+      "text": "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template)."
+    }
+  ]
+}

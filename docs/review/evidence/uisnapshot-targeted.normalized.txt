@@ -1,0 +1,25 @@
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype
+
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 1. Tax rule resolution (taxRateFor) > preserves stable tie when two active rules share identical effectiveFrom 26ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 1. Tax rule resolution (taxRateFor) > picks the latest effective date among active intrastate rules and filters out future/expired/interstate rules 1ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 1. Tax rule resolution (taxRateFor) > returns taxRate 0 for items without any matching active tax rule 0ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 2. Sale lines (last POSTED line by array/line order) > selects the last POSTED sale line across invoices and lines in exact array order 2ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 2. Sale lines (last POSTED line by array/line order) > returns salePrice: 0 when item has no posted sale lines 0ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 3. Purchase lines (last line by array/line order) > selects the last purchase line across bills and lines in exact array order 1ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 3. Purchase lines (last line by array/line order) > returns purchasePrice: 0 when item has no purchase lines 0ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 4. Opening stock movements > accumulates opening movements by item and ignores non-opening movements 1ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 4. Opening stock movements > returns openingQty 0 and openingValue 0 when item has no movements 1ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 5. Bill payment sums > sums payments per bill in paise and converts to Number correctly 1ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 5. Bill payment sums > returns allocated: 0 for bills with no payments 0ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 6. Receipts and active invoice IDs > collects non-reversed INVOICE allocations preserving duplicates, array order, and filtering reversals/empty targetIds 2ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 6. Receipts and active invoice IDs > returns empty invoiceIds and allocated 0 for receipts with no allocations 0ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 7. Full-payload equality against frozen baseline > verifies date boundary and inclusive effectiveTo handling between baseline and optimized 4ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 7. Full-payload equality against frozen baseline > matches frozen baseline full payload byte-for-byte on small synthetic dataset 22ms
+ Γ£ô src/lib/server/uiSnapshot.test.ts > uiSnapshot edge behavior and invariants > 7. Full-payload equality against frozen baseline > matches frozen baseline full payload byte-for-byte on large synthetic dataset 303ms
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  13:02:31
+   Duration  1.35s (transform 554ms, setup 0ms, import 690ms, tests 367ms, environment 0ms)
+

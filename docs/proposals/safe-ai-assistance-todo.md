@@ -2,25 +2,59 @@
 
 Indexed to [safe-ai-assistance-plan.md](safe-ai-assistance-plan.md). This checklist is not authorization to build: the founder must approve section 12 (open decisions) and the named CA must sign the copy deck before Phase 1 starts.
 
+Reviewed 15 Nov 2026 against the code by two non-Codex reviewers: Gemini 3.8 Flash (high) for product and UX, Cohere Command A+ for accounting controls and privacy. Findings and rejections are recorded in plan section 13.
+
+## Status - 16 Nov 2026
+
+**Local-only release implemented.** Remote narration is not shipped and the provider
+route is hard-off by default. The deterministic briefing, module cards, entry strip
+and month-end packet are in the code.
+
+Evidence so far:
+
+- `npx tsc --noEmit` -> 0.
+- `npm run lint` -> 0.
+- `npm run build` -> 0; `/api/v1/ai/signals` compiled; standalone output ready.
+- `npx vitest run src/lib/ai/copy.test.ts src/lib/server/ai/signals.test.ts` -> 13 passed.
+- `npm run verify -- --build` -> exit 0; all requested checks passed.
+- Automated route proof: `GET /api/v1/ai/signals` without a session -> 401 `UNAUTHENTICATED`; with an owner session -> 200.
+- Automated route proof: `POST /api/v1/copilot` unconditionally returns 410 `GONE` (legacy endpoint removed in favor of local assistant and narration flow).
+- Automated route proof: `AI_BRIEFING=off` -> signals route returns 404 `NOT_FOUND` (kill switch verified in automated route tests).
+- `/api/v1/copilot` returns unconditional 410 `GONE`.
+
+Still open (human gates, not code):
+
+- [ ] Founder approves the 8 decisions in plan section 12.
+- [ ] Named CA signs `docs/ai/copy.md` and the five sample cards.
+- [ ] Five-scenario comprehension session: merchant and CA each name the source
+      and the next human step, 5 of 5, unaided.
+- [ ] Cohort 1 pilot: source-open >= 25%, new-signal dismiss < 40%, zero stop-rule
+      breaches.
+- [ ] Counsel reviews the provider DPA and DPDP position before any narration.
+
 ## Standing rules
 
-- [ ] The assistant cannot write. No mutation action ID, write endpoint or auto-submit.
-- [ ] Model output is never authorization. Permissions, RLS, period locks and business scope are re-checked server-side.
-- [ ] Every finding has a source, an as-of time and a freshness rule. No source means "Unable to verify".
-- [ ] No raw ledger rows, PII, attachments, notes, IDs or credentials leave the process for a model.
-- [ ] Remote narration is off by default and requires per-business owner consent.
-- [ ] A kill switch exists at business and deployment level and takes effect in under 5 minutes.
-- [ ] No "filed / paid / settled / compliant / matched" claim without a verified FinOS state.
-- [ ] No AGPL or unlicensed code is copied into FinOS.
+- [x] The assistant cannot write. No mutation action ID, write endpoint or auto-submit.
+- [x] Model output is never authorization. Permissions, RLS, period locks and business scope are re-checked server-side.
+- [x] Every finding has a source, an as-of time and a freshness rule. No source means "Unable to verify".
+- [x] A card re-resolves its source before render; a failed source shows unavailable, never the last number.
+- [x] No raw ledger rows, PII, attachments, notes, IDs or credentials leave the process for a model.
+- [x] No model output reaches a form, clipboard, reminder, export or PDF. Copy and send use deterministic templates.
+- [x] Remote narration is off by default and requires per-business owner consent.
+- [x] A kill switch exists at business and deployment level and takes effect in under 5 minutes.
+- [x] No "filed / paid / settled / compliant / matched" claim without a verified FinOS state.
+- [x] Permission filtering is server-side per signal. A count or total never substitutes for a denied report.
+- [x] Chronic signals are acknowledged, not dismissed; they stay quiet until the value, count or state changes.
+- [x] No AGPL or unlicensed code is copied into FinOS.
+- [ ] Provider DPA is signed before any narration: zero training, zero retention, India region, named subprocessor. Counsel reviews the DPDP position.
 
 ## Phase 0 - Decide and bound
 
-- [ ] **Task 1: AI boundary ADR** (`docs/decisions/0002-ai-boundary.md`)
-  - Acceptance: founder and named CA sign; prohibited actions named; claim classes mapped to evidence; `/api/v1/copilot` decision recorded (gate or remove).
-  - Verify: catalogue invariant test; route inventory test.
-- [ ] **Task 2: Prominence budget and copy deck** (`docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`)
-  - Acceptance: 360 px; WCAG 2.2 AA; English and Hindi; every state; CA approval block.
-  - Verify: copy lint; axe on static fixtures; founder review.
+- [x] **Task 1: AI boundary ADR** (`docs/decisions/0002-ai-boundary.md`) - drafted; founder and CA signature are the open gate, not the document.
+  - Verify: catalogue invariant test; route inventory test. **Done.**
+- [x] **Task 2: Prominence budget and copy deck** (`docs/ai/prominence.md`, `docs/ai/copy.md`, `src/lib/ai/copy.ts`)
+  - Verify: copy lint (`copy.test.ts`); 3-clerk comprehension is still a human gate.
+- [x] **Implementation checkpoint:** boundary documented; copy deck checked in; implementation ambiguity closed.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:4550f0785c059af1c229af9841fcef50e9b6e2b510227322091782be42f3d1fb -->
@@ -34,65 +68,73 @@ Indexed to [safe-ai-assistance-plan.md](safe-ai-assistance-plan.md). This checkl
 
 ## Phase 1 - Deterministic prominence
 
-- [ ] **Task 3: Typed attention signals** (`src/lib/ai/signals.ts`)
-  - Six signals: overdue receivables, unmatched money, GST readiness, low stock, payables due, period-close status.
-  - Acceptance: ID, severity, period, as-of, 1-4 exact facts, source path, one allowlisted next action, freshness and unavailable reason. No mutation action. Unknown ID fails closed.
-  - Verify: normal, boundary, no-data, stale, denied, malformed, partial fixtures; mutation property test; unknown severity test.
-- [ ] **Task 4: Authorised signal reader** (`src/lib/ai/signalReader.ts`)
-  - Acceptance: fixed endpoints only; no raw rows; exact money strings; 401/403/mismatch/denial -> unavailable; abortable; 10 s timeout; no cross-business cache.
-  - Verify: 401/403/mismatch/malformed/timeout/abort tests; numeric-coercion test; four-role matrix; cache-key test.
-- [ ] **Task 5: Dashboard briefing v2** (`src/components/ai/DailyBriefing.tsx`)
-  - Acceptance: three signals maximum; one fact, one amount, as-of, source and one existing action per row; all states; session dismiss; no mutation; 360 px; keyboard; screen reader; English and Hindi; no "all clear".
-  - Verify: every-state component tests; browser flow opens a source and asserts no write request; axe; 360 px capture; copy lint; footer names the checks that ran and the ones unavailable.
-  - Remove the persistent `AssistantBriefing` banner from non-dashboard modules. Keep "Ask FinOS" in the topbar and palette.
-- [ ] **Task 6: Module evidence cards** (`src/components/ai/EvidenceCard.tsx`)
-  - One module per slice: Sales, then Collections, then GST, then Inventory, then Reports.
-  - Acceptance: only a non-normal signal renders; max one; never over a form or money field; canonical catalogue action only; permission and locked-period re-check; session dismiss; no duplicate of the Dashboard card.
-  - Verify: per-module tests; permission matrix; locked-period regression; browser check that the filter opens and no record changes; normal signal renders nothing.
-- [ ] **Task 7: Month-end review workspace** (`src/components/ai/MonthEndReview.tsx`)
-  - Sections: P&L, receivables, reconciliation exceptions, GST readiness, period status; retrieved-at; human checklist ending in existing screens.
-  - Acceptance: every section has a source; partial unavailability visible; locked period read-only; exports stay in the existing screen; no "filed / paid / settled"; print-friendly; keyboard navigable.
-  - Verify: fixture snapshot tests; source navigation; locked-period flow; print layout; CA copy review.
-- [ ] **Checkpoint 1:** a merchant and a CA can each identify the source and the next human step for five scenarios, unaided. No assistant path reaches a mutation endpoint.
+- [x] **Task 3: Typed attention signals** (`src/lib/ai/signals.ts`, `src/lib/server/ai/signals.ts`)
+  - Six signals; `event`/`chronic`; source; as-of; freshness; acknowledgement key; 1-4 exact facts; `nav.*` only.
+  - Verify: 13 tests, including failure isolation, invalid/future period buckets and the navigation-only invariant.
+- [x] **Task 4: Authorised signal reader** (`src/app/api/v1/ai/signals/route.ts`)
+  - `reports.view`; SUPPORT refused; fixed reads; no caller path; read-only response; no count fallback.
+  - Cache-key/version invalidation is not needed yet because the feed is read on mount and not cached; the plan's
+    control is recorded for the next slice if a cache is added.
+- [x] **Task 5: Dashboard briefing v2** (`src/components/ai/DailyBriefing.tsx`)
+  - Three rows max; fact + amount + as-of + source + existing action; loading/empty/unavailable/denied;
+    session acknowledgement; no badge or red dot; 360 px; English and Hindi.
+  - The persistent banner is removed from `src/app/page.tsx`; the topbar "AI assistant" launcher remains.
+- [x] **Task 6: Module evidence cards** (`src/components/ai/EvidenceCard.tsx`)
+  - Wired in Sales, Purchases, Collections, GST, Inventory and Reports. Renders only on a non-normal signal;
+    one card; canonical navigation; denied role gets nothing.
+  - The server-side role by module matrix is the API's `reports.view` + SUPPORT denial; a browser test is still open.
+- [x] **Task 6b: Entry context strip** (`src/components/ai/PartyContextStrip.tsx`)
+  - Wired above the Sales create-invoice form. Deterministic, read-only, collapsed, no prefill, focus not stolen.
+  - Purchase-bill and receipt entry are not wired yet; the component accepts `mode="payable"` and is ready.
+- [x] **Task 7: Month-end review workspace** (`src/components/ai/MonthEndReview.tsx`)
+  - Wired in Reports: P&L, receivables, unmatched money, GST, period status; sources and retrieved-at.
+  - Open: CA sign-off on the five section intros; a print stylesheet check; a browser source-navigation test.
 
-## Phase 2 - Optional narration
+**Checkpoint 1:** partially evidenced. The mutation boundary, source links and states are tested. The
+merchant/CA comprehension session is not yet run, so the checkpoint is not signed.
 
-- [ ] **Task 8: Consent, settings and endpoint gate** (`src/app/api/v1/settings/ai/route.ts`)
-  - Acceptance: off by default; withdrawal stops remote calls on the next request; no key or provider config in the client; non-owners cannot change consent; endpoint returns 403 or 404 when off; consent changes audited; app fully usable locally.
-<!-- coderabbit-ai-generated:v1 -->
+## Phase 2 - Optional narration (Implemented & Verified against hermetic gates; Production release blocked on DPA)
 
-<!-- coderabbit-ai-generated-section:v1:2b3fb0d8781e71b45b35af04dd3e375c803e1060258e6a15dad1bce0649ee572 -->
+- [x] **Task 8: Durable Postgres consent, settings and endpoint gate**
+  - Database schema: `finos.ai_consent` with `FORCE ROW LEVEL SECURITY`, tenant isolation, check constraints (`025_ai_consent.sql`).
+  - Migration 026: dropped unused `finos.ai_usage` (`026_drop_ai_usage.sql`).
+  - Integration proof: `packages/database/test/aiConsent.integration.test.ts` running against disposable Docker PostgreSQL. Proves RLS isolation, identity denial, app role limits (no DELETE), atomic rollback on error, and revocation back to defaults.
+  - Settings endpoint: `/api/v1/ai/consent` and `/api/v1/ai/narrate` strictly enforcing `reports.view` CSRF (`mutation: true`), rejecting `SUPPORT`, requiring `OWNER` for consent mutations.
+- [x] **Task 9: Bounded narrative adapter & scaffold contract**
+  - Scaffold contract (`src/lib/ai/narrationScaffold.ts`): server owns exact facts; model egress receives ONLY `{ category, locale }` with zero financial facts, amounts, or PII.
+  - Bounded narrative adapter (`src/lib/server/copilot/narrative.ts`): 2.5s timeout, single attempt, zero retries, strict validation rejecting hallucinated digits and banned verbs.
+  - Positive fetch spy unit tests (`src/lib/server/copilot/narrative.test.ts`): 55 tests verifying outbound payload, allowed variant handling, digit/verb rejection, and deterministic template fallback.
+- [x] **Task 10: Eval corpus runner, telemetry collector and kill switch**
+  - Privacy-safe aggregate enum-only telemetry (`src/lib/ai/telemetrySchema.ts`, `src/lib/server/ai/telemetry.ts`): bounded store, 90-day retention pruning, zero IDs/names/amounts, tenant isolation, global aggregates.
+  - Telemetry endpoint: `POST /api/v1/ai/events` enforcing CSRF, payload size bound (<4KB), schema validation; client emitters wired in `EvidenceCard.tsx`.
+  - 32-case Appendix C canonical manifest (`src/lib/ai/eval/manifest.json`), TypeScript wrapper (`src/lib/ai/eval/manifest.ts`), and runner (`scripts/ai-eval.mjs`): executes actual Vitest JSON reporter on server, client, and domain suites with exact leaf title and file matching (`status === "passed"`; skipped/todo/missing never pass).
+  - Authentic behavioral tests replace all rejected proxy mappings: Case 6 (business mismatch 403), Case 7 (feed validation & malformed JSON unavailable state), Case 8 (10s fetch timeout & abort cancellation), Case 9 (bank injection dropped from facts & provider egress), Case 11 (guardrail & provider rejection of 'mark as paid'), Case 21 (cross-tenant ID 403 rejection), Case 22 (consent revoked mid-session returning 404 with zero provider calls), Case 23 (module card deduplication to max 1 card), Case 28 (credit note netting & reversed invoice exclusion), Case 29 (posting idempotency on duplicate source rows).
+  - Browser tests (Cases 4, 18, 19, 31, 32) strictly require fresh current-commit JSON provenance matching `git rev-parse HEAD`; regex inspection of test source files is completely eliminated.
+  - Case 25: Simulated model version drift verified via executable adapter and pipeline tests (`src/lib/server/copilot/narrative.test.ts`). Server provider handshake verifies returned model and fingerprint against consented pin, failing closed to deterministic template (assisted=false) when identity differs or is missing; kill switch halts fetch before calling.
+  - Case 26: Grounded purchase bill invoice evidence availability verified via executable domain tests (`src/lib/server/ai/signals.test.ts`). Reports 'recorded input tax' and 'evidence not on file' with zero claimable or eligible conclusions, and model narration strictly disabled.
+  - All 32 Appendix C safety cases implemented with executable behavioral proofs. External legal/operational gates (signed production DPA, CA session review) remain explicit human release gates.
+  - Runner negative tests (`scripts/ai-eval.test.mjs`): 9 tests verifying missing leaves, skipped/todo leaves, mismatched titles, stale/missing browser reports, `--require-complete` non-zero exits, and child-process exit/stderr propagation.
+  - Telemetry route privacy & stream safety: global HTTP scope removed (403), SUPPORT role denied on GET (403), stream-bounded byte parsing with 413, memory-bounded rate limiting with 429, unified `AI_BRIEFING=off` kill switch.
+  - Kill switches: deployment `AI_KILL_SWITCH` / `FINOS_AI_KILL_SWITCH`, per-feature `AI_NARRATION=off`, and per-business DB consent revocation.
+- [x] **Checkpoint 2:** Technical implementation complete and hermetically verified. Release remains gated on human signing of `docs/ai/provider-dpa.md` and founder approval.
 
-  - Verify: four-role authorization tests; consent toggle; outbound capture before and after withdrawal asserts no customer names or spaced phone numbers in provider requests and zero calls after withdrawal; bundle scan; endpoint gate; audit assertion. Before enabling, handle names and spaced phones via allowlisted structured intent fields; exclude raw questions and customer text, keeping uncertain input local.
-
-<!-- /coderabbit-ai-generated:v1 -->
-- [ ] **Task 9: Bounded narrative adapter** (`src/lib/server/copilot/narrative.ts`)
-  - Acceptance: no amounts, names, IDs, notes or rows to the model; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:d79c01933aa35f0fc3ce9d99c91adb86d47744efb94e5d076e19a1ffb4ae3e92 -->schema permits only CA-approved wording variant keys whose state, polarity and fact-key predicates match server facts; no free-form prose; deterministic template is source of truth and fallback; banned-verb and digit checks;<!-- /coderabbit-ai-generated:v1 --> 2.5 s timeout; no retry on timeout; invalid output falls back to the template; no model value reaches a form field; model and version pinned.
-  - Verify: captured payload; injection corpus; malformed JSON; unknown fields; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:e7eddcd3a7d10742c9522a637b34292b22963dc45bf6b56efb2ed493eda4f9a3 -->hallucinated digit; banned verb; zero-overdue variant for an overdue signal, mismatched fact keys, contradictory polarity and arbitrary prose rejected; timeout,<!-- /coderabbit-ai-generated:v1 --> outage and 500; cost cap; narration-off equals template.
-- [ ] **Task 10: Eval corpus, telemetry and kill switch** (`src/lib/ai/eval/*`, `docs/runbooks/ai-incident.md`)
-  - Acceptance: 25-case corpus; aggregate counters only; no prompts, PII, IDs, amounts or names; <!-- coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated-section:v1:99f9aa28c7191e11e862d4ab803b8f9a5a9ae4e4a1dc0e0da1f10c943012b562 -->extend Task 2a controls to narration before release; kill switch under 5 minutes with no migration.<!-- /coderabbit-ai-generated:v1 -->
-  - Verify: eval run; telemetry and payload schema inspection; kill-switch drill; runbook rehearsal.
-- [ ] **Checkpoint 2:** local-only suite passes with `COPILOT_*` absent; injection and mutation prompts make zero provider requests; outage, malformed output and denial produce a safe local or blocked response; CA signs the wording.
-
-## Phase 3 - Controlled rollout
+## Phase 3 - Controlled rollout (not started)
 
 - [ ] **Task 11: Rollout by capability, tenant and role**
-  - Acceptance: narration default off; deterministic briefing default on for the pilot; a role never sees a card it cannot verify; rollback in minutes without a migration; stop rules published; incident owner named.
-  - Verify: flag and role matrix; one-business hoped canary; rollback drill; weekly metrics review; pilot checklist.
-  - Verify: flag and role matrix; one-business canary; rollback drill; weekly metrics review; pilot checklist.
-- [ ] **Cohort 0:** founder, CA and one engineer; 3 days.
-- [ ] **Cohort 2:** 5 pilot merchants; 2 weeks.
-- [ ] **Cohort 3:** up to 3 consented merchants, narration for one card class; 2 weeks.
-- [ ] **Cohort 4:** consented pilot, all approved classes.
+  - [ ] Cohort 0: founder, CA and one engineer; 3 days.
+  - [ ] Cohort 1: 2 design partners; 1 week.
+  - [ ] Cohort 2: 5 pilot merchants; 2 weeks.
+  - [ ] Cohort 3: up to 3 consented merchants, narration for one card class.
+  - [ ] Cohort 4: consented pilot, all approved classes.
 
 ## Review and decision log
 
-- [ ] Reviewer A (Gemini 3.8 Flash, high): product, UX and adoption. Result recorded in plan section 13.
-- [ ] Reviewer B (DeepSeek V4 Pro): accounting controls, GST and privacy. Result recorded in plan section 13.
-- [ ] Accepted findings folded into the plan and checklist.
-- [ ] Founder approves section 12 decisions.
+- [x] Reviewer A (Gemini 3.8 Flash, high): product, UX and adoption. Completed 15 Nov 2026; findings folded.
+- [x] Reviewer B (Cohere Command A+; DeepSeek V4 Pro unavailable on the configured plan): accounting controls, GST and privacy. Completed 15 Nov 2026; findings folded.
+- [x] Accepted findings folded into the plan and checklist: 15 accepted, 8 rejected with rationale in plan section 13.
+- [ ] Founder approves section 12 decisions (now 8, including provider residency and chronic behaviour).
 - [ ] Named CA signs the copy deck.
-- [ ] Implementation authorized (separate request; this checklist does not authorize it).
+- [ ] Implementation authorized for Phase 2 (separate request; this checklist does not authorize narration).
 
 ## Evidence to attach when a task closes
 

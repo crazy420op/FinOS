@@ -1,0 +1,299 @@
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype
+
+stdout | scripts/benchmark-uisnapshot.ts > uiSnapshot benchmark execution > runs synthetic benchmark suite and prints comparative statistics
+
+=======================================================
+       FinOS uiSnapshot Comparative Benchmark           
+ Runtime: Node v25.2.1 (win32 x64)
+=======================================================
+
+[1/2] Initializing Small Fixture...
+Running Small Benchmark (Warmup: 10, Repetitions: 30, Alternating Order)...
+
+Small Fixture Results:
+  Baseline Full:     1.881 ms ┬▒ 0.701 ms (p50: 1.598 ms, p95: 3.233 ms)
+  Optimized Full:    1.519 ms ┬▒ 0.463 ms (p50: 1.374 ms, p95: 2.331 ms)
+  Baseline Isolated: 1.105 ms ┬▒ 0.304 ms (p50: 1.075 ms, p95: 1.545 ms)
+  Optimized Isolated:0.707 ms ┬▒ 0.305 ms (p50: 0.621 ms, p95: 1.161 ms)
+
+[2/2] Initializing Large Fixture...
+Running Large Benchmark (Warmup: 3, Repetitions: 10, Alternating Order)...
+
+Large Fixture Results:
+  Baseline Full:     194.622 ms ┬▒ 61.247 ms (p50: 242.667 ms, p95: 269.127 ms)
+  Optimized Full:    43.005 ms ┬▒ 11.295 ms (p50: 40.158 ms, p95: 62.448 ms)
+  Baseline Isolated: 197.716 ms ┬▒ 11.344 ms (p50: 200.939 ms, p95: 213.713 ms)
+  Optimized Isolated:21.589 ms ┬▒ 3.019 ms (p50: 21.303 ms, p95: 26.82 ms)
+
+--- RAW JSON RESULTS ---
+{
+  "timestamp": "2026-11-14T07:48:26.177Z",
+  "runtime": {
+    "nodeVersion": "v25.2.1",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "small": {
+    "fixture": "Small Fixture",
+    "baseline": {
+      "full": {
+        "samples": [
+          3.233,
+          3.653,
+          2.996,
+          2.814,
+          2.053,
+          2.511,
+          1.43,
+          1.356,
+          1.488,
+          2.655,
+          1.806,
+          1.666,
+          1.681,
+          1.453,
+          1.236,
+          2.082,
+          2.564,
+          1.598,
+          1.458,
+          1.226,
+          1.34,
+          1.446,
+          2.272,
+          1.248,
+          1.204,
+          1.23,
+          1.188,
+          1.478,
+          1.306,
+          2.748
+        ],
+        "mean": 1.881,
+        "stdDev": 0.701,
+        "min": 1.188,
+        "max": 3.653,
+        "p50": 1.598,
+        "p95": 3.233
+      },
+      "isolated": {
+        "samples": [
+          0.836,
+          1.008,
+          1.003,
+          1.211,
+          1.151,
+          1.075,
+          1.074,
+          1.345,
+          1.003,
+          2.172,
+          1.142,
+          0.753,
+          0.715,
+          1.437,
+          1.545,
+          0.887,
+          1.234,
+          0.976,
+          1.058,
+          0.89,
+          0.867,
+          1.109,
+          1.378,
+          1.448,
+          1.087,
+          1.087,
+          1.349,
+          0.812,
+          0.764,
+          0.727
+        ],
+        "mean": 1.105,
+        "stdDev": 0.304,
+        "min": 0.715,
+        "max": 2.172,
+        "p50": 1.075,
+        "p95": 1.545
+      }
+    },
+    "optimized": {
+      "full": {
+        "samples": [
+          2.323,
+          1.873,
+          2.317,
+          2.175,
+          1.628,
+          1.529,
+          1.258,
+          1.101,
+          1.374,
+          1.35,
+          1.656,
+          1.327,
+          1.315,
+          1.867,
+          0.926,
+          1.502,
+          1.371,
+          2.339,
+          1.072,
+          0.978,
+          1.026,
+          1.679,
+          2.064,
+          1.316,
+          0.942,
+          1.762,
+          0.946,
+          1.153,
+          1.07,
+          2.331
+        ],
+        "mean": 1.519,
+        "stdDev": 0.463,
+        "min": 0.926,
+        "max": 2.339,
+        "p50": 1.374,
+        "p95": 2.331
+      },
+      "isolated": {
+        "samples": [
+          0.488,
+          0.456,
+          0.647,
+          0.587,
+          0.852,
+          0.703,
+          0.694,
+          0.849,
+          0.943,
+          1.161,
+          0.587,
+          0.48,
+          0.532,
+          0.899,
+          0.56,
+          0.465,
+          0.531,
+          0.635,
+          0.758,
+          0.614,
+          0.607,
+          0.621,
+          1.013,
+          0.753,
+          2.02,
+          0.725,
+          0.539,
+          0.56,
+          0.508,
+          0.42
+        ],
+        "mean": 0.707,
+        "stdDev": 0.305,
+        "min": 0.42,
+        "max": 2.02,
+        "p50": 0.621,
+        "p95": 1.161
+      }
+    }
+  },
+  "large": {
+    "fixture": "Large Fixture",
+    "baseline": {
+      "full": {
+        "samples": [
+          134.412,
+          112.304,
+          140.711,
+          151.618,
+          149.725,
+          249.999,
+          247.696,
+          242.667,
+          247.965,
+          269.127
+        ],
+        "mean": 194.622,
+        "stdDev": 61.247,
+        "min": 112.304,
+        "max": 269.127,
+        "p50": 242.667,
+        "p95": 269.127
+      },
+      "isolated": {
+        "samples": [
+          190.876,
+          191.191,
+          200.939,
+          180.29,
+          211.558,
+          213.713,
+          201.289,
+          197.94,
+          182.93,
+          206.43
+        ],
+        "mean": 197.716,
+        "stdDev": 11.344,
+        "min": 180.29,
+        "max": 213.713,
+        "p50": 200.939,
+        "p95": 213.713
+      }
+    },
+    "optimized": {
+      "full": {
+        "samples": [
+          33.576,
+          35.14,
+          33.887,
+          30.649,
+          40.158,
+          36.463,
+          58.601,
+          48.256,
+          50.872,
+          62.448
+        ],
+        "mean": 43.005,
+        "stdDev": 11.295,
+        "min": 30.649,
+        "max": 62.448,
+        "p50": 40.158,
+        "p95": 62.448
+      },
+      "isolated": {
+        "samples": [
+          24.361,
+          24.389,
+          18.714,
+          21.132,
+          26.82,
+          23.098,
+          21.303,
+          18.103,
+          17.85,
+          20.119
+        ],
+        "mean": 21.589,
+        "stdDev": 3.019,
+        "min": 17.85,
+        "max": 26.82,
+        "p50": 21.303,
+        "p95": 26.82
+      }
+    }
+  }
+}
+
+ Γ£ô scripts/benchmark-uisnapshot.ts > uiSnapshot benchmark execution > runs synthetic benchmark suite and prints comparative statistics 6217ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  13:18:18
+   Duration  7.46s (transform 701ms, setup 0ms, import 870ms, tests 6.22s, environment 0ms)
+

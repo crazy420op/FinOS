@@ -212,12 +212,20 @@ export function periodRange(period: string): { from: string; to: string } {
   return { from: `${key}-01`, to: `${key}-${String(lastDay).padStart(2, "0")}` };
 }
 
+const GST_MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
 export function periodLabel(period: string): string {
   const match = /^(\d{4})-(\d{2})$/.exec(period);
   if (!match) return period || "—";
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-IN", {
+  const year = match[1];
+  const monthIdx = Number(match[2]) - 1;
+  if (monthIdx >= 0 && monthIdx < 12) {
+    return `${GST_MONTH_NAMES[monthIdx]} ${year}`;
+  }
+  return new Date(Date.UTC(Number(year), monthIdx, 1)).toLocaleDateString("en-IN", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

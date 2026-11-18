@@ -1,0 +1,1577 @@
+{
+  "dated": "2026-11-13",
+  "discoverable_skills_count": 87,
+  "prohibited_providers": [
+    "codex",
+    "kimi",
+    "moonshot"
+  ],
+  "jobs": {
+    "database_accounting": {
+      "job": {
+        "key": "database_accounting",
+        "title": "Database & Accounting Residuals",
+        "task": "Fix tax lines upsert collision and GSTR rate overstatement with isolated migrations."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "deprecation-and-migration",
+            "relevance_logit": -10.66191
+          },
+          {
+            "id": "leaving-pr-comments",
+            "relevance_logit": -11.23331
+          },
+          {
+            "id": "council",
+            "relevance_logit": -11.25812
+          },
+          {
+            "id": "jev-memory",
+            "relevance_logit": -11.26678
+          },
+          {
+            "id": "full-send",
+            "relevance_logit": -11.33565
+          },
+          {
+            "id": "sol-loop",
+            "relevance_logit": -11.34677
+          },
+          {
+            "id": "debugging",
+            "relevance_logit": -11.34791
+          },
+          {
+            "id": "article-drafting",
+            "relevance_logit": -11.34915
+          },
+          {
+            "id": "interview-me",
+            "relevance_logit": -11.36985
+          },
+          {
+            "id": "email-drafting",
+            "relevance_logit": -11.38836
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "candidate_0": 0.3445,
+              "candidate_1": 0.2149,
+              "candidate_2": 0.1722,
+              "none": 0.2684
+            },
+            "confidence": 0.0237,
+            "answer_confidence": 0.3445,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "none": 0.2414,
+              "candidate_2": 0.1906,
+              "candidate_1": 0.1933,
+              "candidate_0": 0.3747
+            },
+            "confidence": 0.0301,
+            "answer_confidence": 0.3747,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation",
+          "candidate_1": "Use whenever leaving comments on GitHub.",
+          "candidate_2": "Trigger this if the user says 'council'.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 3083,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.27451
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.35956
+          },
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -11.36131
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.1055,
+              "candidate_1": 0.4766,
+              "candidate_2": 0.1914,
+              "none": 0.2265
+            },
+            "confidence": 0.1032,
+            "answer_confidence": 0.4766,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.1789,
+              "candidate_2": 0.3241,
+              "candidate_1": 0.3975,
+              "candidate_0": 0.0996
+            },
+            "confidence": 0.0843,
+            "answer_confidence": 0.3975,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Independent review, adversarial audit and verification checks.",
+          "candidate_1": "Primary TypeScript API, database, UI and integration implementation.",
+          "candidate_2": "Local OpenCode free runner for small utility scripts.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1732,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "gst_integration": {
+      "job": {
+        "key": "gst_integration",
+        "title": "GST & E-Invoice Integration",
+        "task": "Wire persistent e-invoice and eway adapters with reconciliation and idempotency."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "council",
+            "relevance_logit": -10.70665
+          },
+          {
+            "id": "full-send",
+            "relevance_logit": -10.80243
+          },
+          {
+            "id": "sol-loop",
+            "relevance_logit": -10.81066
+          },
+          {
+            "id": "deprecation-and-migration",
+            "relevance_logit": -10.8489
+          },
+          {
+            "id": "leaving-pr-comments",
+            "relevance_logit": -10.90436
+          },
+          {
+            "id": "typesafe-ai",
+            "relevance_logit": -10.94224
+          },
+          {
+            "id": "claude-api",
+            "relevance_logit": -10.99518
+          },
+          {
+            "id": "skill-metrics",
+            "relevance_logit": -11.03409
+          },
+          {
+            "id": "jev-blender",
+            "relevance_logit": -11.0391
+          },
+          {
+            "id": "context-engineering",
+            "relevance_logit": -11.07606
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "candidate_0": 0.2539,
+              "candidate_1": 0.2386,
+              "candidate_2": 0.2791,
+              "none": 0.2284
+            },
+            "confidence": 0.0021,
+            "answer_confidence": 0.2791,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "none": 0.1764,
+              "candidate_2": 0.369,
+              "candidate_1": 0.2741,
+              "candidate_0": 0.1805
+            },
+            "confidence": 0.035,
+            "answer_confidence": 0.369,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Trigger this if the user says 'council'.",
+          "candidate_1": "Trigger this if the user says 'full send'.",
+          "candidate_2": "Use when the user says \"sol loop\".",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 2788,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -10.79035
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -10.81783
+          },
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -10.83219
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.1338,
+              "candidate_1": 0.5897,
+              "candidate_2": 0.0708,
+              "none": 0.2058
+            },
+            "confidence": 0.2114,
+            "answer_confidence": 0.5897,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.0968,
+              "candidate_2": 0.1052,
+              "candidate_1": 0.686,
+              "candidate_0": 0.112
+            },
+            "confidence": 0.3027,
+            "answer_confidence": 0.686,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Local OpenCode free runner for small utility scripts.",
+          "candidate_1": "Primary TypeScript API, database, UI and integration implementation.",
+          "candidate_2": "Independent review, adversarial audit and verification checks.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1697,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "inventory_api_ui": {
+      "job": {
+        "key": "inventory_api_ui",
+        "title": "Operational Inventory API and UI",
+        "task": "Complete godown, batch, expiry, reservation and transfer APIs and UI."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "product-verification",
+            "relevance_logit": -7.96956
+          },
+          {
+            "id": "api-and-interface-design",
+            "relevance_logit": -8.33812
+          },
+          {
+            "id": "uxui-workflow",
+            "relevance_logit": -8.55441
+          },
+          {
+            "id": "deprecation-and-migration",
+            "relevance_logit": -9.39113
+          },
+          {
+            "id": "claude-api",
+            "relevance_logit": -9.72085
+          },
+          {
+            "id": "frontend-ui-engineering",
+            "relevance_logit": -9.74054
+          },
+          {
+            "id": "frontend-design",
+            "relevance_logit": -10.17689
+          },
+          {
+            "id": "webapp-testing",
+            "relevance_logit": -10.34485
+          },
+          {
+            "id": "jev-search",
+            "relevance_logit": -10.66178
+          },
+          {
+            "id": "skill-marketplace",
+            "relevance_logit": -11.00517
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.2684,
+              "candidate_1": 0.3675,
+              "candidate_2": 0.2467,
+              "none": 0.1175
+            },
+            "confidence": 0.0494,
+            "answer_confidence": 0.3675,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.1336,
+              "candidate_2": 0.1782,
+              "candidate_1": 0.4923,
+              "candidate_0": 0.1958
+            },
+            "confidence": 0.1023,
+            "answer_confidence": 0.4923,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Designs and executes programmatic verification loops with evidence capture across web UI, CLI/TTY, and API/state boundaries",
+          "candidate_1": "Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST",
+          "candidate_2": "Run the full requirements \u2192 UX \u2192 UI workflow for a new product, app, website or feature. Phase 1 interviews the",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 3515,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -5.61401
+          },
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -11.03312
+          },
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.30572
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "candidate_0": 0.574,
+              "candidate_1": 0.1471,
+              "candidate_2": 0.1121,
+              "none": 0.1668
+            },
+            "confidence": 0.1744,
+            "answer_confidence": 0.574,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "none": 0.0862,
+              "candidate_2": 0.1028,
+              "candidate_1": 0.1589,
+              "candidate_0": 0.6521
+            },
+            "confidence": 0.2669,
+            "answer_confidence": 0.6521,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Primary TypeScript API, database, UI and integration implementation.",
+          "candidate_1": "Local OpenCode free runner for small utility scripts.",
+          "candidate_2": "Independent review, adversarial audit and verification checks.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1757,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "frontend": {
+      "job": {
+        "key": "frontend",
+        "title": "Compact Original UI Improvements",
+        "task": "Refine original compact dense tables and views without dock redesign."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "idea-refine",
+            "relevance_logit": -11.0486
+          },
+          {
+            "id": "leaving-pr-comments",
+            "relevance_logit": -11.20764
+          },
+          {
+            "id": "frontend-design",
+            "relevance_logit": -11.31601
+          },
+          {
+            "id": "code-simplification",
+            "relevance_logit": -11.31724
+          },
+          {
+            "id": "council",
+            "relevance_logit": -11.33684
+          },
+          {
+            "id": "jev-memory",
+            "relevance_logit": -11.35376
+          },
+          {
+            "id": "email-drafting",
+            "relevance_logit": -11.3565
+          },
+          {
+            "id": "jev-model-routing",
+            "relevance_logit": -11.36393
+          },
+          {
+            "id": "incremental-implementation",
+            "relevance_logit": -11.37138
+          },
+          {
+            "id": "test-driven-development",
+            "relevance_logit": -11.37665
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "candidate_0": 0.2133,
+              "candidate_1": 0.2241,
+              "candidate_2": 0.3497,
+              "none": 0.2128
+            },
+            "confidence": 0.0179,
+            "answer_confidence": 0.3497,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "none": 0.1934,
+              "candidate_2": 0.3813,
+              "candidate_1": 0.2046,
+              "candidate_0": 0.2207
+            },
+            "confidence": 0.0309,
+            "answer_confidence": 0.3813,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Refines raw ideas into sharp, actionable concepts through structured divergent and convergent thinking. Use when an idea is still vague, when",
+          "candidate_1": "Use whenever leaving comments on GitHub.",
+          "candidate_2": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction,",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 2911,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.37383
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.38431
+          },
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -11.39814
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.0947,
+              "candidate_1": 0.434,
+              "candidate_2": 0.1286,
+              "none": 0.3427
+            },
+            "confidence": 0.1227,
+            "answer_confidence": 0.434,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.2229,
+              "candidate_2": 0.1435,
+              "candidate_1": 0.5328,
+              "candidate_0": 0.1008
+            },
+            "confidence": 0.1489,
+            "answer_confidence": 0.5328,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Independent review, adversarial audit and verification checks.",
+          "candidate_1": "Primary TypeScript API, database, UI and integration implementation.",
+          "candidate_2": "Local OpenCode free runner for small utility scripts.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1452,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "security": {
+      "job": {
+        "key": "security",
+        "title": "Security & Multi-Tenant Hardening",
+        "task": "Audit tenant isolation, CSRF protection, auth boundaries and idempotency."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "option_order_disagreement",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "security-and-hardening",
+            "relevance_logit": -10.66925
+          },
+          {
+            "id": "careful",
+            "relevance_logit": -10.95645
+          },
+          {
+            "id": "jev-setup",
+            "relevance_logit": -10.98113
+          },
+          {
+            "id": "skill-audit",
+            "relevance_logit": -11.12744
+          },
+          {
+            "id": "leaving-pr-comments",
+            "relevance_logit": -11.16642
+          },
+          {
+            "id": "jev-memory",
+            "relevance_logit": -11.17627
+          },
+          {
+            "id": "jev-video-qa",
+            "relevance_logit": -11.19285
+          },
+          {
+            "id": "product-verification",
+            "relevance_logit": -11.1984
+          },
+          {
+            "id": "council",
+            "relevance_logit": -11.20023
+          },
+          {
+            "id": "freeze",
+            "relevance_logit": -11.20498
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "none",
+            "probabilities": {
+              "candidate_0": 0.2845,
+              "candidate_1": 0.2435,
+              "candidate_2": 0.1026,
+              "none": 0.3694
+            },
+            "confidence": 0.06,
+            "answer_confidence": 0.3694,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.2056,
+              "candidate_2": 0.1603,
+              "candidate_1": 0.3489,
+              "candidate_0": 0.2853
+            },
+            "confidence": 0.0306,
+            "answer_confidence": 0.3489,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data storage",
+          "candidate_1": "Guards against destructive operations across filesystem, database, git, cloud, and process environments by enforcing risk classification, mandatory dry-",
+          "candidate_2": "Use when Jev is not working yet, a Jev tool reports no_key or auth_failed, or the person",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 2121,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "option_order_disagreement",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -9.11038
+          },
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -11.24736
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.26289
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "none",
+            "probabilities": {
+              "candidate_0": 0.2598,
+              "candidate_1": 0.1433,
+              "candidate_2": 0.2493,
+              "none": 0.3476
+            },
+            "confidence": 0.0318,
+            "answer_confidence": 0.3476,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "none": 0.2069,
+              "candidate_2": 0.2326,
+              "candidate_1": 0.1775,
+              "candidate_0": 0.383
+            },
+            "confidence": 0.0337,
+            "answer_confidence": 0.383,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Independent review, adversarial audit and verification checks.",
+          "candidate_1": "Local OpenCode free runner for small utility scripts.",
+          "candidate_2": "Primary TypeScript API, database, UI and integration implementation.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1106,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "verification": {
+      "job": {
+        "key": "verification",
+        "title": "End-to-End Verification & CI",
+        "task": "Run isolated test DB roundtrip suite, browser tests and verify CI passes."
+      },
+      "skill_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "browser-testing-with-devtools",
+            "relevance_logit": -4.98822
+          },
+          {
+            "id": "webapp-testing",
+            "relevance_logit": -8.81154
+          },
+          {
+            "id": "product-verification",
+            "relevance_logit": -8.95184
+          },
+          {
+            "id": "babysit-pr",
+            "relevance_logit": -9.79768
+          },
+          {
+            "id": "jev-search",
+            "relevance_logit": -10.41516
+          },
+          {
+            "id": "ci-cd-and-automation",
+            "relevance_logit": -10.48693
+          },
+          {
+            "id": "leaving-pr-comments",
+            "relevance_logit": -10.65611
+          },
+          {
+            "id": "council",
+            "relevance_logit": -10.67014
+          },
+          {
+            "id": "sol-loop",
+            "relevance_logit": -10.77451
+          },
+          {
+            "id": "jev-browser-use",
+            "relevance_logit": -10.81364
+          }
+        ],
+        "evaluated_candidates": 87,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.2445,
+              "candidate_1": 0.3183,
+              "candidate_2": 0.2837,
+              "none": 0.1535
+            },
+            "confidence": 0.0234,
+            "answer_confidence": 0.3183,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.1114,
+              "candidate_2": 0.2862,
+              "candidate_1": 0.403,
+              "candidate_0": 0.1993
+            },
+            "confidence": 0.0693,
+            "answer_confidence": 0.403,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Tests in real browsers via Chrome DevTools MCP. Use when building or debugging anything that runs in a browser. Use when you",
+          "candidate_1": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior,",
+          "candidate_2": "Designs and executes programmatic verification loops with evidence capture across web UI, CLI/TTY, and API/state boundaries",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 2768,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      },
+      "model_routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -8.77394
+          },
+          {
+            "id": "opencode/beam-free",
+            "relevance_logit": -10.03352
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -10.65077
+          }
+        ],
+        "evaluated_candidates": 3,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.0688,
+              "candidate_1": 0.6271,
+              "candidate_2": 0.2355,
+              "none": 0.0687
+            },
+            "confidence": 0.2777,
+            "answer_confidence": 0.6271,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.0933,
+              "candidate_2": 0.3567,
+              "candidate_1": 0.4546,
+              "candidate_0": 0.0954
+            },
+            "confidence": 0.1549,
+            "answer_confidence": 0.4546,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Independent review, adversarial audit and verification checks.",
+          "candidate_1": "Local OpenCode free runner for small utility scripts.",
+          "candidate_2": "Primary TypeScript API, database, UI and integration implementation.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1726,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    }
+  }
+}

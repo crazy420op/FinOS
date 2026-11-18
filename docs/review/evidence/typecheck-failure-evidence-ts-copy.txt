@@ -1,0 +1,52 @@
+Captured failed verification attempt — evidence artifact entered the app typecheck
+===============================================================================
+
+Observed: 2026-11-14 14:10:27 IST
+Command:  npm run verify -- --require-db --build
+Exit:     1
+Stage:    typecheck
+
+Observed tail (copied from terminal output):
+
+> nextjs_tailwind_shadcn_ts@0.2.1 typecheck
+> tsc --noEmit
+
+docs/review/evidence/uiSnapshot.head.ts(1,35): error TS2307: Cannot find module './auth' or its corresponding type declarations.
+docs/review/evidence/uiSnapshot.head.ts(2,32): error TS2307: Cannot find module './workspace' or its corresponding type declarations.
+docs/review/evidence/uiSnapshot.head.ts(104,86): error TS2339: Property 'name' does not exist on type '{}'.
+docs/review/evidence/uiSnapshot.head.ts(121,64): error TS2339: Property 'name' does not exist on type '{}'.
+docs/review/evidence/uiSnapshot.head.ts(121,117): error TS2339: Property 'gstin' does not exist on type '{}'.
+[verify] typecheck failed.
+END 2026-11-14T14:10:27.0764866+05:30 EXIT=1
+
+Root cause
+----------
+A verbatim `git show HEAD:src/lib/server/uiSnapshot.ts` proof copy was saved as
+`docs/review/evidence/uiSnapshot.head.ts`. The app's `tsconfig.json` includes
+the repository broadly, so `tsc --noEmit` compiled the proof copy as app source.
+Its relative imports (`./auth`, `./workspace`) and untyped helper `{}` inference
+do not resolve from `docs/review/evidence`, so the gate correctly failed.
+
+This was a verification-artifact defect, not a product-code or uiSnapshot
+equality defect. The production `src/lib/server/uiSnapshot.ts` and frozen
+baseline were unchanged.
+
+Minimal fix
+-----------
+Rename the proof copy from `.ts` to `.source.txt`, preserving its bytes:
+`docs/review/evidence/uiSnapshot.head.ts` -> `docs/review/evidence/uiSnapshot.head.source.txt`.
+
+Recheck
+-------
+1. `npm run typecheck` -> exit 0 (`typecheck-after-evidence-fix.log`).
+2. `npm run verify -- --require-db --build` -> exit 0, all stages green
+   (`finos-verify-require-db-build.clean.log`, 14:13:17..14:16:00 IST).
+
+Caveat
+------
+The combined console log of the failed 14:10 attempt shared the `.clean.log`
+path and was overwritten by the successful rerun. The lines above are the
+observed terminal transcript, not a raw retained file. The fix and green
+recheck are retained on disk, and the failure is reproducible by placing a
+`.ts` copy with unresolved relative imports anywhere included by the root
+`tsconfig.json`.

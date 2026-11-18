@@ -1,0 +1,911 @@
+{
+  "dated": "2026-11-13",
+  "purpose": "Bounded offline advisory rerun of the 2026-11-13 job routing with a broad, family-diverse candidate set. Advisory only; not an assignment record.",
+  "method": {
+    "runtime": "scripts/decision/route.py LocalRouter (Laya English r85cc74dd + ms-marco-MiniLM-L6-v2, offline, pinned revisions)",
+    "candidates_submitted": 14,
+    "excluded_by_input_flags": [
+      "opencode/deepseek-v4.1-flash-free"
+    ],
+    "description_policy": "Metadata-only descriptions (harness/family/status evidence); no role or quality claims, correcting the hand-written role descriptions of the 2026-11-13 scan.",
+    "prohibited_not_submitted": [
+      "codex/*",
+      "gpt-6*",
+      "gpt-5.3-codex*",
+      "kimi*",
+      "moonshot*",
+      "jev-ai/jev (deterministic mock, not evidence)"
+    ],
+    "audit_note": "route.py enforces only a hardcoded 'codex' substring filter; the documented kimi/moonshot prohibition is enforced by the caller's candidate list, not by code."
+  },
+  "jobs": {
+    "database_accounting": {
+      "job": {
+        "key": "database_accounting",
+        "title": "Database & Accounting Residuals",
+        "task": "Fix tax lines upsert collision and GSTR rate overstatement with isolated migrations."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "option_order_disagreement",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.25357
+          },
+          {
+            "id": "nvidia/nvidia/stepfun-ai/step-5-preview",
+            "relevance_logit": -11.32583
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -11.3269
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.33091
+          },
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -11.39463
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.40606
+          },
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -11.41168
+          },
+          {
+            "id": "cohere/command-a-plus-05-2026",
+            "relevance_logit": -11.41522
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.43691
+          },
+          {
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "relevance_logit": -11.43784
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.1296,
+              "candidate_1": 0.331,
+              "candidate_2": 0.2662,
+              "none": 0.2732
+            },
+            "confidence": 0.0351,
+            "answer_confidence": 0.331,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "none": 0.1382,
+              "candidate_2": 0.4712,
+              "candidate_1": 0.2437,
+              "candidate_0": 0.1469
+            },
+            "confidence": 0.0955,
+            "answer_confidence": 0.4712,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Verified external harness; recorded security and persistence audit reviews.",
+          "candidate_1": "Live T3 catalog; executed this routing audit; reasoning model.",
+          "candidate_2": "Live T3 catalog GLM 5.3 Flash; reasoning; catalog-active.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1375,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "gst_integration": {
+      "job": {
+        "key": "gst_integration",
+        "title": "GST & E-Invoice Integration",
+        "task": "Wire persistent e-invoice and eway adapters with reconciliation and idempotency."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -9.25176
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -9.41774
+          },
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -10.94959
+          },
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -10.99824
+          },
+          {
+            "id": "nvidia/nvidia/stepfun-ai/step-5-preview",
+            "relevance_logit": -11.02593
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.03101
+          },
+          {
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "relevance_logit": -11.05909
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.06774
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -11.12899
+          },
+          {
+            "id": "anyapi/deepseek-v4-pro",
+            "relevance_logit": -11.20531
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.2762,
+              "candidate_1": 0.4097,
+              "candidate_2": 0.1146,
+              "none": 0.1995
+            },
+            "confidence": 0.0689,
+            "answer_confidence": 0.4097,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.2135,
+              "candidate_2": 0.2258,
+              "candidate_1": 0.3615,
+              "candidate_0": 0.1992
+            },
+            "confidence": 0.0227,
+            "answer_confidence": 0.3615,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Verified external harness; recorded security and persistence audit reviews.",
+          "candidate_1": "Verified external harness; recorded invoice PDF and reminder job implementation.",
+          "candidate_2": "Live T3 catalog Qwen 3.8 Max Prime; catalog-active.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1235,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "inventory_api_ui": {
+      "job": {
+        "key": "inventory_api_ui",
+        "title": "Operational Inventory API and UI",
+        "task": "Complete godown, batch, expiry, reservation and transfer APIs and UI."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "option_order_disagreement",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -11.2501
+          },
+          {
+            "id": "cohere/command-a-plus-05-2026",
+            "relevance_logit": -11.26237
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.2626
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.26641
+          },
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -11.2716
+          },
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.28961
+          },
+          {
+            "id": "nvidia/nvidia/stepfun-ai/step-5-preview",
+            "relevance_logit": -11.31156
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -11.32614
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.33954
+          },
+          {
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "relevance_logit": -11.35407
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "none",
+            "probabilities": {
+              "candidate_0": 0.1849,
+              "candidate_1": 0.2464,
+              "candidate_2": 0.2123,
+              "none": 0.3564
+            },
+            "confidence": 0.0233,
+            "answer_confidence": 0.3564,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "none": 0.136,
+              "candidate_2": 0.2752,
+              "candidate_1": 0.3373,
+              "candidate_0": 0.2516
+            },
+            "confidence": 0.0333,
+            "answer_confidence": 0.3373,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Live T3 catalog Qwen 3.8 27B; beta status; catalog-active.",
+          "candidate_1": "Live T3 catalog Command A+; reasoning; catalog-active.",
+          "candidate_2": "Verified external harness; recorded invoice PDF and reminder job implementation.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1296,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "frontend": {
+      "job": {
+        "key": "frontend",
+        "title": "Compact Original UI Improvements",
+        "task": "Refine original compact dense tables and views without dock redesign."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "no_suitable_candidate",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -11.36654
+          },
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -11.3918
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.39226
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.39699
+          },
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -11.40562
+          },
+          {
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "relevance_logit": -11.4074
+          },
+          {
+            "id": "opencode/gemini-3.8-flash",
+            "relevance_logit": -11.40794
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.41146
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -11.41222
+          },
+          {
+            "id": "cohere/command-a-plus-05-2026",
+            "relevance_logit": -11.43052
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "none",
+            "probabilities": {
+              "candidate_0": 0.261,
+              "candidate_1": 0.1335,
+              "candidate_2": 0.1465,
+              "none": 0.4589
+            },
+            "confidence": 0.0923,
+            "answer_confidence": 0.4589,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "none",
+            "probabilities": {
+              "none": 0.3152,
+              "candidate_2": 0.2489,
+              "candidate_1": 0.1582,
+              "candidate_0": 0.2778
+            },
+            "confidence": 0.0207,
+            "answer_confidence": 0.3152,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Live T3 catalog Qwen 3.8 Max Prime; catalog-active.",
+          "candidate_1": "Verified external harness; recorded security and persistence audit reviews.",
+          "candidate_2": "Live T3 catalog MiniMax M3.1 Flash; catalog-active.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1172,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "security": {
+      "job": {
+        "key": "security",
+        "title": "Security & Multi-Tenant Hardening",
+        "task": "Audit tenant isolation, CSRF protection, auth boundaries and idempotency."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "insufficient_evidence",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -9.77653
+          },
+          {
+            "id": "nvidia/nvidia/stepfun-ai/step-5-preview",
+            "relevance_logit": -10.91142
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -11.26059
+          },
+          {
+            "id": "cohere/command-a-plus-05-2026",
+            "relevance_logit": -11.35636
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.36682
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -11.37495
+          },
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -11.38074
+          },
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -11.38135
+          },
+          {
+            "id": "anyapi/deepseek-v4-pro",
+            "relevance_logit": -11.39806
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.4045
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "candidate_0": 0.3705,
+              "candidate_1": 0.1848,
+              "candidate_2": 0.1944,
+              "none": 0.2503
+            },
+            "confidence": 0.0298,
+            "answer_confidence": 0.3705,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_0",
+            "probabilities": {
+              "none": 0.2031,
+              "candidate_2": 0.1954,
+              "candidate_1": 0.199,
+              "candidate_0": 0.4025
+            },
+            "confidence": 0.0404,
+            "answer_confidence": 0.4025,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Verified external harness; recorded security and persistence audit reviews.",
+          "candidate_1": "Live T3 catalog; executed this routing audit; reasoning model.",
+          "candidate_2": "Verified external harness; recorded invoice PDF and reminder job implementation.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1252,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    },
+    "verification": {
+      "job": {
+        "key": "verification",
+        "title": "End-to-End Verification & CI",
+        "task": "Run isolated test DB roundtrip suite, browser tests and verify CI passes."
+      },
+      "routing": {
+        "selected": null,
+        "reason": "option_order_disagreement",
+        "advisory_only": true,
+        "ranking": [
+          {
+            "id": "pi/kilo/nvidia/nemotron-3.5-super-vl:free",
+            "relevance_logit": -10.39125
+          },
+          {
+            "id": "antigravity/gemini-3.8-flash-high",
+            "relevance_logit": -10.85643
+          },
+          {
+            "id": "nvidia/nvidia/stepfun-ai/step-5-preview",
+            "relevance_logit": -10.91637
+          },
+          {
+            "id": "nvidia/nvidia/z-ai/glm-5.3-flash",
+            "relevance_logit": -10.98248
+          },
+          {
+            "id": "openrouter/stepfun/step-5-preview",
+            "relevance_logit": -11.03993
+          },
+          {
+            "id": "groq/qwen3.8-27b",
+            "relevance_logit": -11.04453
+          },
+          {
+            "id": "openrouter/qwen/qwen3.8-max-prime",
+            "relevance_logit": -11.0631
+          },
+          {
+            "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "relevance_logit": -11.08734
+          },
+          {
+            "id": "cohere/command-a-plus-05-2026",
+            "relevance_logit": -11.12653
+          },
+          {
+            "id": "nvidia/nvidia/minimaxai/minimax-m3.1-flash",
+            "relevance_logit": -11.13456
+          }
+        ],
+        "evaluated_candidates": 13,
+        "decision_answers": [
+          {
+            "type": "choice",
+            "choice": "candidate_1",
+            "probabilities": {
+              "candidate_0": 0.2586,
+              "candidate_1": 0.2754,
+              "candidate_2": 0.2349,
+              "none": 0.2311
+            },
+            "confidence": 0.0019,
+            "answer_confidence": 0.2754,
+            "action": {
+              "act_probability": 1.0
+            }
+          },
+          {
+            "type": "choice",
+            "choice": "candidate_2",
+            "probabilities": {
+              "none": 0.1012,
+              "candidate_2": 0.3854,
+              "candidate_1": 0.2521,
+              "candidate_0": 0.2614
+            },
+            "confidence": 0.0642,
+            "answer_confidence": 0.3854,
+            "action": {
+              "act_probability": 1.0
+            }
+          }
+        ],
+        "decision_descriptions": {
+          "candidate_0": "Verified external harness; recorded security and persistence audit reviews.",
+          "candidate_1": "Verified external harness; recorded invoice PDF and reminder job implementation.",
+          "candidate_2": "Live T3 catalog; executed this routing audit; reasoning model.",
+          "none": "None of these descriptions fits this task, or evidence is insufficient."
+        },
+        "oversized_shortlist": [],
+        "latency_ms": 1113,
+        "provenance": {
+          "decision": {
+            "model": "convaiinnovations/laya",
+            "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+            "files": [
+              "README.md",
+              "encoder/config.json",
+              "model.safetensors",
+              "rl_agent_config.json",
+              "tokenizer/tokenizer.json",
+              "tokenizer/tokenizer_config.json"
+            ],
+            "sha256": {
+              "README.md": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422",
+              "encoder/config.json": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979",
+              "model.safetensors": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c",
+              "rl_agent_config.json": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd",
+              "tokenizer/tokenizer.json": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+              "tokenizer/tokenizer_config.json": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+            },
+            "device": "cpu"
+          },
+          "reranker": {
+            "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+            "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+            "files": [
+              "README.md",
+              "config.json",
+              "model.safetensors",
+              "special_tokens_map.json",
+              "tokenizer.json",
+              "tokenizer_config.json",
+              "vocab.txt"
+            ],
+            "sha256": {
+              "README.md": "7c0ec39941d0d1d766ccde671f592971d82fe45b7eea550a80d1ea864ebc3baa",
+              "config.json": "380e02c93f431831be65d99a4e7e5f67c133985bf2e77d9d4eba46847190bacc",
+              "model.safetensors": "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae",
+              "special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+              "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+              "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+            },
+            "device": "cpu"
+          },
+          "runtime": {
+            "laya": "0.3.20",
+            "torch": "2.15.0+cpu",
+            "transformers": "5.22.2",
+            "huggingface-hub": "2.4.0"
+          }
+        },
+        "limits": "Logits measure metadata relevance, not model quality. Probabilities are not locally calibrated."
+      }
+    }
+  }
+}

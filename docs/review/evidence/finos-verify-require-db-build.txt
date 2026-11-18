@@ -1,0 +1,290 @@
+START 2026-11-14T13:04:53.8462705+05:30
+਍
+> nextjs_tailwind_shadcn_ts@0.2.1 verify
+> node scripts/verify.mjs --require-db --build
+
+[verify] Database integration suites use isolated disposable Docker PostgreSQL clusters.
+[verify] npm run build:packages
+
+> nextjs_tailwind_shadcn_ts@0.2.1 build:packages
+> npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker
+
+
+> @finos/domain@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/database@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/integrations@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/worker@0.1.0 build
+> tsc -p tsconfig.json
+
+[verify] npm run typecheck
+
+> nextjs_tailwind_shadcn_ts@0.2.1 typecheck
+> tsc --noEmit
+
+[verify] npm run typecheck:packages
+
+> nextjs_tailwind_shadcn_ts@0.2.1 typecheck:packages
+> npm run typecheck -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker
+
+
+> @finos/domain@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit
+
+
+> @finos/contracts@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit
+
+
+> @finos/database@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit
+
+
+> @finos/integrations@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit
+
+
+> @finos/worker@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+[verify] npm run lint
+
+> nextjs_tailwind_shadcn_ts@0.2.1 lint
+> eslint .
+
+[verify] npm run test:tooling
+
+> nextjs_tailwind_shadcn_ts@0.2.1 test:tooling
+> node --test scripts/agent-tools.test.mjs scripts/production-config.test.mjs
+
+Γ£ö verification stops at the first failed check (2.2939ms)
+Γ£ö verification includes optional checks only when requested (0.3265ms)
+Γ£ö verification rejects unknown options and launch failures (0.4949ms)
+Γ£ö stop check follows a worktree cwd and propagates compiler outcomes without a shell (20.0262ms)
+Γ£ö stop check blocks a real type error and passes after the source is fixed (749.5357ms)
+Γ£ö stop check blocks on launch errors or invalid working directories (1.8528ms)
+Γ£ö strict database verification refuses an unavailable Docker daemon before spawning checks (0.32ms)
+Γ£ö strict database verification passes its explicit environment to every check (0.2382ms)
+Γ£ö requires explicit separated runtime credentials (1.8386ms)
+Γ£ö invalid configuration never prints supplied secrets (0.3971ms)
+Γä╣ tests 10
+Γä╣ suites 0
+Γä╣ pass 10
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 879.5942
+[verify] npm run test:server
+
+> nextjs_tailwind_shadcn_ts@0.2.1 test:server
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype
+
+
+ Test Files  42 passed (42)
+      Tests  491 passed (491)
+   Start at  13:06:11
+   Duration  18.31s (transform 11.18s, setup 0ms, import 29.58s, tests 32.72s, environment 9ms)
+
+[verify] npm run test:packages
+
+> nextjs_tailwind_shadcn_ts@0.2.1 test:packages
+> npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations
+
+
+> @finos/domain@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype/packages/domain
+
+
+ Test Files  9 passed (9)
+      Tests  58 passed (58)
+   Start at  13:06:31
+   Duration  878ms (transform 2.11s, setup 0ms, import 3.28s, tests 239ms, environment 1ms)
+
+
+> @finos/contracts@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype/packages/contracts
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  13:06:32
+   Duration  320ms (transform 39ms, setup 0ms, import 62ms, tests 5ms, environment 0ms)
+
+
+> @finos/database@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype/packages/database
+
+
+ Test Files  8 passed (8)
+      Tests  69 passed (69)
+   Start at  13:06:33
+   Duration  46.07s (transform 795ms, setup 0ms, import 1.71s, tests 42.45s, environment 1ms)
+
+
+> @finos/integrations@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/harsh/OneDrive/Desktop/finance-os/z.ai2-prototype-FIXED/z.ai2-prototype/packages/integrations
+
+
+ Test Files  7 passed (7)
+      Tests  154 passed (154)
+   Start at  13:07:20
+   Duration  1.39s (transform 611ms, setup 0ms, import 1.01s, tests 1.53s, environment 1ms)
+
+[verify] npm run build
+
+> nextjs_tailwind_shadcn_ts@0.2.1 prebuild
+> npm run build:packages
+
+
+> nextjs_tailwind_shadcn_ts@0.2.1 build:packages
+> npm run build -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker
+
+
+> @finos/domain@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/contracts@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/database@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/integrations@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> @finos/worker@0.1.0 build
+> tsc -p tsconfig.json
+
+
+> nextjs_tailwind_shadcn_ts@0.2.1 build
+> next build && node scripts/postbuild.mjs
+
+Γû▓ Next.js 16.4.3 (Turbopack)
+- Environments: .env
+Γ£ô Running next.config.ts took 235ms
+
+  Creating an optimized production build ...
+Γ£ô Compiled successfully in 3.9s
+  Running TypeScript ...
+  Finished TypeScript in 7.8s ...
+  Collecting page data using 15 workers ...
+  Generating static pages using 15 workers (0/46) ...
+  Generating static pages using 15 workers (11/46) 
+  Generating static pages using 15 workers (22/46) 
+  Generating static pages using 15 workers (34/46) 
+Γ£ô Generating static pages using 15 workers (46/46) in 1136ms
+  Finalizing page optimization ...
+
+Route (app)
+Γöî Γùï /
+Γö£ Γùï /_not-found
+Γö£ ╞Æ /api
+Γö£ ╞Æ /api/auth/login
+Γö£ ╞Æ /api/auth/logout
+Γö£ ╞Æ /api/auth/session
+Γö£ Γùï /api/docs
+Γö£ ╞Æ /api/v1/allocations
+Γö£ ╞Æ /api/v1/audit
+Γö£ ╞Æ /api/v1/bank/accounts
+Γö£ ╞Æ /api/v1/bank/match
+Γö£ ╞Æ /api/v1/bank/rows/[id]/exclude
+Γö£ ╞Æ /api/v1/bank/rows/[id]/unmatch
+Γö£ ╞Æ /api/v1/bank/statements
+Γö£ ╞Æ /api/v1/bank/summary
+Γö£ ╞Æ /api/v1/bill-payments
+Γö£ ╞Æ /api/v1/bills
+Γö£ ╞Æ /api/v1/bills/[id]/payments
+Γö£ ╞Æ /api/v1/bills/[id]/returns
+Γö£ ╞Æ /api/v1/copilot
+Γö£ ╞Æ /api/v1/einvoice
+Γö£ ╞Æ /api/v1/gst
+Γö£ ╞Æ /api/v1/gst/snapshots
+Γö£ ╞Æ /api/v1/gst/snapshots/[id]/review
+Γö£ ╞Æ /api/v1/gstr1
+Γö£ ╞Æ /api/v1/gstr3b
+Γö£ ╞Æ /api/v1/health
+Γö£ ╞Æ /api/v1/imports/opening-balances
+Γö£ ╞Æ /api/v1/integrations/status
+Γö£ ╞Æ /api/v1/inventory/batches
+Γö£ ╞Æ /api/v1/inventory/batches/[id]
+Γö£ ╞Æ /api/v1/inventory/locations
+Γö£ ╞Æ /api/v1/inventory/locations/[id]
+Γö£ ╞Æ /api/v1/inventory/movements
+Γö£ ╞Æ /api/v1/inventory/reservations
+Γö£ ╞Æ /api/v1/inventory/reservations/[id]
+Γö£ ╞Æ /api/v1/inventory/stock
+Γö£ ╞Æ /api/v1/inventory/transfers
+Γö£ ╞Æ /api/v1/inventory/transfers/[id]/cancel
+Γö£ ╞Æ /api/v1/inventory/transfers/[id]/receive
+Γö£ ╞Æ /api/v1/inventory/transfers/[id]/ship
+Γö£ ╞Æ /api/v1/invoices
+Γö£ ╞Æ /api/v1/invoices/[id]
+Γö£ ╞Æ /api/v1/invoices/[id]/credit-notes
+Γö£ ╞Æ /api/v1/invoices/[id]/pdf
+Γö£ ╞Æ /api/v1/invoices/[id]/post
+Γö£ ╞Æ /api/v1/invoices/preview
+Γö£ ╞Æ /api/v1/items
+Γö£ ╞Æ /api/v1/jobs
+Γö£ ╞Æ /api/v1/jobs/[id]
+Γö£ ╞Æ /api/v1/jobs/[id]/artifact
+Γö£ ╞Æ /api/v1/jobs/[id]/execute
+Γö£ ╞Æ /api/v1/jobs/worker
+Γö£ ╞Æ /api/v1/journals
+Γö£ ╞Æ /api/v1/parties
+Γö£ ╞Æ /api/v1/periods
+Γö£ ╞Æ /api/v1/periods/[periodKey]/close
+Γö£ ╞Æ /api/v1/periods/[periodKey]/reopen
+Γö£ ╞Æ /api/v1/receipts
+Γö£ ╞Æ /api/v1/reminders
+Γö£ ╞Æ /api/v1/reminders/send
+Γö£ ╞Æ /api/v1/reports/[report]
+Γö£ ╞Æ /api/v1/settings
+Γö£ ╞Æ /api/v1/state
+Γö£ ╞Æ /api/v1/supplier-adjustments
+Γö£ ╞Æ /api/v1/tally
+Γö£ ╞Æ /api/v1/upi-link
+Γö£ ╞Æ /api/v1/upi-link/verify
+Γö£ Γùï /icon.svg
+Γöö Γùï /login
+
+
+╞Æ Proxy (Middleware)
+
+Γùï  (Static)   prerendered as static content
+╞Æ  (Dynamic)  server-rendered on demand
+
+Γ£ô standalone output ready (.next/static + public copied)
+[verify] All requested checks passed. Report any skipped integration tests separately.
+久⁄〲㘲ㄭⴱ㐱ㅔ㨳㜰㔺⸴ㄵ〸㠷⬸㔰㌺‰塅呉〽਍

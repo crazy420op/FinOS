@@ -36,6 +36,7 @@ import {
 import type { ModuleKey } from "@/lib/types";
 import { capture } from "@/lib/client/capture";
 import { Button } from "@/components/ui/button";
+import { DailyBriefing } from "@/components/ai/DailyBriefing";
 import {
   chartTooltipContentStyle,
   formatChartAxisINR,
@@ -202,6 +203,8 @@ export function Dashboard() {
           )}
         </div>
       </div>
+
+      <DailyBriefing />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard

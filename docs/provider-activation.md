@@ -26,6 +26,10 @@ OpenAI-compatible base URL. `COPILOT_TIMEOUT_MS` defaults to 3500 ms; supported
 values are greater than zero and at most 15000 ms. Never expose the key through
 `NEXT_PUBLIC_*`, commit it, or enter it in an invoice or chat message.
 
+Remote routing is also hard-off unless `FINOS_COPILOT_PROVIDER_ENABLED=true` and
+the session role is `OWNER`. The merchant assistant never calls it. Leave the flag
+false for the pilot.
+
 The assistant sends redacted navigation input and bounded context, validates
 the closed action catalog and permissions, and falls back to local routing on
 errors. It cannot post, delete, approve or otherwise write accounting records.

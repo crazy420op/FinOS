@@ -1,5 +1,6 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, Pill } from "@/components/fui";
@@ -80,20 +81,22 @@ interface HsnAccumulator {
   rates: Set<number>;
 }
 
-function bucketTax(buckets: GstTaxBucket[], component: string): number {
+function bucketTax(buckets: GstTaxBucket[] | undefined, component: string): number {
+  if (!Array.isArray(buckets)) return 0;
   return buckets
     .filter((bucket) => bucket.component === component)
     .reduce((sum, bucket) => sum + paiseFromMoney(bucket.taxAmount), 0);
 }
 
-function rowTax(row: GstRegisterRow, component: string): number {
+function rowTax(row: GstRegisterRow | undefined, component: string): number {
+  if (!row || !Array.isArray(row.taxLines)) return 0;
   return row.taxLines
     .filter((line) => line.component === component)
     .reduce((sum, line) => sum + paiseFromMoney(line.amount), 0);
 }
 
 function buildHsnSummary(register: GstRegister | null): HsnRow[] {
-  if (!register) return [];
+  if (!register || !Array.isArray(register.rows)) return [];
   const byHsn = new Map<string, HsnAccumulator>();
   for (const row of register.rows) {
     const key = row.hsn || "—";
@@ -193,7 +196,7 @@ export function GST() {
       if (id !== requestId.current) return;
       setRegister(registerData);
       setSummary(summaryData);
-      setSnapshots(snapshotData);
+      setSnapshots(Array.isArray(snapshotData) ? snapshotData : []);
     } catch (cause) {
       if (id !== requestId.current) return;
       setRegister(null);
@@ -298,16 +301,17 @@ export function GST() {
     return Array.from(byKey.values()).sort((a, b) => b.periodKey.localeCompare(a.periodKey));
   }, [periods, period]);
 
+  const rows = Array.isArray(register?.rows) ? register.rows : [];
   const b2b = useMemo(
-    () => register?.rows.filter((row) => Boolean(row.partyGstin)) ?? [],
-    [register],
+    () => rows.filter((row) => Boolean(row.partyGstin)),
+    [rows],
   );
   const b2c = useMemo(
-    () => register?.rows.filter((row) => !row.partyGstin) ?? [],
-    [register],
+    () => rows.filter((row) => !row.partyGstin),
+    [rows],
   );
   const salesDocumentCount = new Set(
-    register?.rows.map((row) => `${row.documentType}:${row.documentId}`) ?? [],
+    rows.map((row) => `${row.documentType}:${row.documentId}`),
   ).size;
   const b2bDocumentCount = new Set(
     b2b.map((row) => `${row.documentType}:${row.documentId}`),
@@ -357,6 +361,8 @@ export function GST() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="gst" />
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">GST</h1>
@@ -867,7 +873,7 @@ export function GST() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {snapshots.map((snapshot) => {
+                  {(Array.isArray(snapshots) ? snapshots : []).map((snapshot) => {
                     const prepared = snapshot.status === "PREPARED";
                     return (
                       <TableRow key={snapshot.id}>

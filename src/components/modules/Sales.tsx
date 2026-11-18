@@ -1,5 +1,7 @@
 "use client";
 
+import { EvidenceCard } from "@/components/ai/EvidenceCard";
+import { PartyContextStrip } from "@/components/ai/PartyContextStrip";
 import { useState, useCallback, useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { useTriggerDialog } from "@/hooks/useTriggerDialog";
@@ -108,6 +110,8 @@ export function Sales() {
 
   return (
     <div className="space-y-4">
+      <EvidenceCard module="sales" />
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Sales</h1>
@@ -473,6 +477,8 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
             lock, creates an immutable journal and posts stock movements.
           </DialogDescription>
         </DialogHeader>
+
+        <PartyContextStrip party={party} className="mb-4" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
