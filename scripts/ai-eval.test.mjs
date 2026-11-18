@@ -317,8 +317,22 @@ it("rejects browser evidence from dirty or unresolved source", async () => {
     git('add', '.gitignore'); git('commit', '-m', 'fixture');
     const sha = getCurrentCommitSha(cwd);
     mkdirSync(join(cwd, '.eval-cache'));
-    writeFileSync(join(cwd, '.eval-cache/browser-report.json'), JSON.stringify({ commitSha: sha, tests: [] }));
+    writeFileSync(join(cwd, '.eval-cache/browser-report.json'), JSON.stringify({
+      commitSha: sha, config: { rootDir: join(cwd, 'e2e') },
+      suites: [{ file: 'sample.spec.ts', specs: [
+        { file: 'sample.spec.ts', title: 'executed', tests: [{ results: [{ status: 'passed' }] }] },
+        { file: 'sample.spec.ts', title: 'not executed', tests: [{ results: [] }] },
+        { file: 'sample.spec.ts', title: 'no projects', tests: [] },
+        { file: 'sample.spec.ts', title: 'missing results', tests: [{}] },
+      ] }],
+    }));
     assert.equal(loadBrowserReport(cwd, sha).error, null);
+    assert.deepEqual(loadBrowserReport(cwd, sha).tests.map(({ file, status }) => ({ file, status })), [
+      { file: 'e2e/sample.spec.ts', status: 'passed' },
+      { file: 'e2e/sample.spec.ts', status: 'failed' },
+      { file: 'e2e/sample.spec.ts', status: 'failed' },
+      { file: 'e2e/sample.spec.ts', status: 'failed' },
+    ]);
     assert.match(loadBrowserReport(cwd, '').error, /resolved HEAD/);
     writeFileSync(join(cwd, 'source.ts'), 'changed');
     assert.match(loadBrowserReport(cwd, sha).error, /clean working tree/);

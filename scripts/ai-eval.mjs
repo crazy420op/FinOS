@@ -105,16 +105,17 @@ export function loadBrowserReport(cwd = root, currentCommitSha = "") {
         }
       } else if (Array.isArray(data.suites)) {
         // Standard Playwright JSON reporter format
+        const reportRoot = resolve(cwd, data.config?.rootDir ?? ".");
         function extractFromSuites(suites, parentTitle = "") {
           for (const suite of suites) {
             const suiteTitle = parentTitle ? `${parentTitle} ${suite.title}` : suite.title;
             for (const spec of suite.specs || []) {
               const fullTitle = `${suiteTitle} ${spec.title}`.trim();
-              const isPassed = spec.tests?.every((test) =>
-                test.results?.every((r) => r.status === "passed")
+              const isPassed = spec.tests?.length > 0 && spec.tests.every((test) =>
+                test.results?.length > 0 && test.results.every((r) => r.status === "passed")
               );
               tests.push({
-                file: (spec.file || suite.file || "").replace(/\\/g, "/"),
+                file: relative(cwd, resolve(reportRoot, spec.file || suite.file || "")).replace(/\\/g, "/"),
                 title: spec.title,
                 fullName: fullTitle,
                 status: isPassed ? "passed" : "failed",
