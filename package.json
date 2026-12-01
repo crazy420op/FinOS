@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:packages": "npm run typecheck -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations -w @finos/worker",
     "test:packages": "npm test -w @finos/domain -w @finos/contracts -w @finos/database -w @finos/integrations",
-    "test:tooling": "node --test scripts/agent-tools.test.mjs scripts/production-config.test.mjs scripts/ai-eval.test.mjs scripts/verify-loop.test.mjs scripts/security-config.test.mjs",
+    "test:tooling": "node --test scripts/agent-tools.test.mjs scripts/production-config.test.mjs scripts/ai-eval.test.mjs scripts/verify-loop.test.mjs scripts/security-config.test.mjs scripts/backup-common.test.mjs",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:smoke": "node --env-file=.env scripts/smoke-http.mjs",

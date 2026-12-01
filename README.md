@@ -140,7 +140,7 @@ clean seed.
 | `npm run auth:seed` | Create the first owner (`FINOS_OWNER_EMAIL`, `FINOS_OWNER_PASSWORD`). |
 | `npm run api-key:create` | Create a per-business API key for programmatic access. |
 | `npm run db:backup` | Timestamped custom-format `pg_dump` archive under `backups/`, verified by checksum and table-of-contents listing. |
-| `npm run db:restore:verify` | Restore drill into a fresh disposable target with row-count and RLS parity checks; refuses live or non-empty targets. |
+| `npm run db:restore:verify` | Restore drill into a disposable database. Checks row counts, RLS, migration checksums, ledger balances, and sampled journals and invoices. |
 
 ## Testing
 
