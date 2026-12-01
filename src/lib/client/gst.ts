@@ -38,7 +38,7 @@ export interface GstUnresolvedFact {
 }
 
 export interface GstRegisterRow {
-  documentType: "INVOICE" | "CREDIT_NOTE" | "BILL" | "PURCHASE_RETURN";
+  documentType: "INVOICE" | "CREDIT_NOTE" | "BILL" | "PURCHASE_RETURN" | "SETTLEMENT";
   documentId: string;
   documentNumber?: string;
   documentDate: string;

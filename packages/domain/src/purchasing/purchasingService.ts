@@ -130,10 +130,10 @@ export class PurchasingService {
   }
 
   /**
-   * Post a supplier bill together with a confirmed goods receipt (R1 policy:
-   * bill + receipt are one event). Debits inventory (taxable) and input GST,
-   * credits payables for the total. A duplicate supplier reference in the same
-   * period is rejected, and the billId makes retries return the same bill.
+   * Post a supplier bill and receive its stock lines in the same operation.
+   * Debit inventory for stock lines, expenses for non-stock lines, and input
+   * GST for tax. Credit payables for the total. A duplicate supplier reference
+   * in the same period is rejected. Retries with the same billId return that bill.
    */
   postBill(input: PostBillInput): Bill {
     const billId = input.billId ?? newId("bill");

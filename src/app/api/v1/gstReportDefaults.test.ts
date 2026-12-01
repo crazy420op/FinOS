@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 const gstr3bMock = vi.hoisted(() => vi.fn(() => ({ rows: [] })));
 const incomeStatementMock = vi.hoisted(() => vi.fn(() => ({ netProfit: "0" })));
@@ -6,6 +7,13 @@ const incomeStatementMock = vi.hoisted(() => vi.fn(() => ({ netProfit: "0" })));
 vi.mock("./_lib", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./_lib")>()),
   requireApiOrSession: async () => ({ businessId: "biz-1", business: {} }),
+  withAuth: async (_request: Request, handler: (snapshot: unknown) => Response) => handler({
+    business: { gstin: "27AAPFU0939F1ZV" },
+    invoices: [],
+    bills: [],
+    journals: [],
+    accounts: [],
+  }),
 }));
 
 vi.mock("@/lib/server/workspace", () => ({
@@ -30,6 +38,8 @@ vi.mock("@/lib/server/workspace", () => ({
 
 const { GET: getGst } = await import("./gst/route");
 const { GET: getReport } = await import("./reports/[report]/route");
+const { GET: getGstr1 } = await import("./gstr1/route");
+const { GET: getGstr3b } = await import("./gstr3b/route");
 
 describe("GST and report GET defaults at Kolkata midnight and FY rollover", () => {
   beforeEach(() => {
@@ -96,5 +106,17 @@ describe("GST and report GET defaults at Kolkata midnight and FY rollover", () =
     );
     expect(reportRes.status).toBe(200);
     expect(incomeStatementMock).toHaveBeenCalledWith("biz-1", "2025-04-01", "2026-03-31");
+  });
+
+  it.each([
+    ["2026-03-31T18:29:59.999Z", "", "032026"],
+    ["2026-03-31T18:30:00.000Z", "", "042026"],
+    ["2026-03-31T18:30:00.000Z", "?period=2026-02", "022026"],
+  ])("uses the business month at %s with query %s", async (time, query, expected) => {
+    vi.setSystemTime(new Date(time));
+    const gstr1 = await getGstr1(new NextRequest(`http://localhost/api/v1/gstr1${query}`));
+    const gstr3b = await getGstr3b(new NextRequest(`http://localhost/api/v1/gstr3b${query}`));
+    expect((await gstr1.json()).data.fp).toBe(expected);
+    expect((await gstr3b.json()).data.ret_period).toBe(expected);
   });
 });
