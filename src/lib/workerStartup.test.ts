@@ -16,7 +16,11 @@ it("does not fall back to an application's database when worker configuration is
   expect(result.stdout).toBe("");
 });
 it("requires explicit service credentials before opening a configured database", () => {
-  const result = start({ FINOS_WORKER_DATABASE_URL: "postgresql://unreachable.invalid/forbidden", FINOS_WORKER_BUSINESS_ID: "11111111-1111-4111-8111-111111111111", FINOS_WORKER_BASE_URL: "http://127.0.0.1:3000" });
+  const result = start({
+    FINOS_WORKER_DATABASE_URL: "postgresql://finos_worker:fixture-secret@unreachable.invalid/forbidden?sslmode=verify-full",
+    FINOS_WORKER_BUSINESS_ID: "11111111-1111-4111-8111-111111111111",
+    FINOS_WORKER_BASE_URL: "http://127.0.0.1:3000",
+  });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("FINOS_WORKER_API_KEY is required");
   expect(result.stderr).not.toContain("getaddrinfo");
