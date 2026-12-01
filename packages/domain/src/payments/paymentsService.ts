@@ -379,8 +379,8 @@ export class PaymentsService {
     actorId?: string,
   ): void {
     const receipt = this.requireReceipt(businessId, receiptId);
-    if (!reason.trim()) throw validationError("reason", "A reversal reason is required");
     if (receipt.status === "REVERSED") return;
+    if (!reason.trim()) throw validationError("reason", "A reversal reason is required");
     if (receipt.status !== "CONFIRMED") {
       throw domainError("INVALID_STATE_TRANSITION", `Receipt ${receiptId} is ${receipt.status}`);
     }
