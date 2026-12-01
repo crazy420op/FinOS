@@ -1,6 +1,7 @@
 import type { BusinessDate } from "../dates.js";
+import { assertBusinessDate } from "../dates.js";
 import { domainError } from "../errors.js";
-import { CATALOGUE_SCALE, Money, pow10, roundHalfUpDiv } from "../money/index.js";
+import { Money, pow10, roundHalfUpDiv } from "../money/index.js";
 import type { TaxStore } from "./store.js";
 import type { SupplyType, TaxCalculation, TaxLine, TaxRuleVersion } from "./types.js";
 
@@ -18,6 +19,7 @@ export class TaxService {
     supplyType: SupplyType,
     date: BusinessDate,
   ): TaxRuleVersion | undefined {
+    assertBusinessDate(date, "date");
     const rules = this.store.listTaxRules(businessId);
     const candidates = rules
       .filter(
@@ -40,7 +42,7 @@ export class TaxService {
       component: component.code,
       rate: component.rate,
       amount: Money.fromPaise(
-        roundHalfUpDiv(taxableValue.paise * component.rate.unscaled, pow10(CATALOGUE_SCALE)),
+        roundHalfUpDiv(taxableValue.paise * component.rate.unscaled, pow10(component.rate.scale)),
       ),
     }));
     const totalTax = taxLines.reduce((sum, line) => sum.add(line.amount), Money.zero());

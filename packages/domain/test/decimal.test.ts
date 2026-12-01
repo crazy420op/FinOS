@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Decimal, roundHalfUpDiv } from "../src/money/decimal.js";
-import { isValidBusinessDate, parseBusinessDate } from "../src/dates.js";
+import {
+  accountingPeriodOf,
+  financialYearOf,
+  isValidBusinessDate,
+  kolkataToday,
+  parseBusinessDate,
+} from "../src/dates.js";
 
 describe("Decimal rounding", () => {
   it("HALF_UP rounds odd divisors at the true midpoint", () => {
@@ -60,5 +66,61 @@ describe("parseBusinessDate calendar validation", () => {
         day: Number(value.slice(8, 10)),
       });
     }
+  });
+});
+
+describe("kolkataToday and fiscal-year boundaries", () => {
+  it.each([
+    {
+      instant: "2026-03-31T18:29:59.999Z",
+      date: "2026-03-31",
+      period: "2026-03",
+      fy: { start: "2025-04-01", end: "2026-03-31", label: "FY25-26" },
+    },
+    {
+      instant: "2026-03-31T18:30:00.000Z",
+      date: "2026-04-01",
+      period: "2026-04",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+    {
+      instant: "2026-03-31T19:00:00.000Z",
+      date: "2026-04-01",
+      period: "2026-04",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+    {
+      instant: "2026-10-31T18:29:59.999Z",
+      date: "2026-10-31",
+      period: "2026-10",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+    {
+      instant: "2026-10-31T18:30:00.000Z",
+      date: "2026-11-01",
+      period: "2026-11",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+    {
+      instant: "2026-12-31T18:29:59.999Z",
+      date: "2026-12-31",
+      period: "2026-12",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+    {
+      instant: "2026-12-31T18:30:00.000Z",
+      date: "2027-01-01",
+      period: "2027-01",
+      fy: { start: "2026-04-01", end: "2027-03-31", label: "FY26-27" },
+    },
+  ])("maps $instant to Kolkata business date $date ($fy.label)", ({ instant, date, period, fy }) => {
+    const businessDate = kolkataToday(new Date(instant));
+    expect(businessDate).toBe(date);
+    expect(accountingPeriodOf(businessDate)).toBe(period);
+    expect(financialYearOf(businessDate)).toEqual(fy);
+  });
+
+  it("rejects invalid Date instances", () => {
+    expect(() => kolkataToday(new Date("invalid"))).toThrow(RangeError);
   });
 });

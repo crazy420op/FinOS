@@ -1,10 +1,11 @@
 import type { BusinessDate, Instant } from "../dates.js";
-import { accountingPeriodOf } from "../dates.js";
+import { accountingPeriodOf, assertBusinessDate } from "../dates.js";
 import { domainError, validationError } from "../errors.js";
 import { newId } from "../ids.js";
 import type { LedgerStore } from "../ledger/store.js";
 import { STANDARD_ACCOUNT_CODES } from "../ledger/chart.js";
 import type { PartyStore } from "../parties/store.js";
+import type { PaymentStore } from "../payments/store.js";
 import type { SalesStore } from "../sales/store.js";
 import type { PurchasingStore } from "../purchasing/store.js";
 import { Money } from "../money/index.js";
@@ -23,7 +24,12 @@ import type {
 } from "./types.js";
 
 export interface GstDeps {
-  store: TaxStore & SalesStore & PurchasingStore & PartyStore & LedgerStore;
+  store: TaxStore &
+    SalesStore &
+    PurchasingStore &
+    PartyStore &
+    LedgerStore &
+    Partial<Pick<PaymentStore, "listSettlements">>;
   clock: { now(): Instant };
 }
 
@@ -52,7 +58,7 @@ export class GstService {
   }
 
   purchaseRegister(businessId: string, from: BusinessDate, to: BusinessDate): GstRegister {
-    return this.register(businessId, from, to, ["BILL", "PURCHASE_RETURN"]);
+    return this.register(businessId, from, to, ["BILL", "PURCHASE_RETURN", "SETTLEMENT"]);
   }
 
   /** GSTR-1 preparation: outward taxable supplies and credit notes. */
@@ -78,9 +84,18 @@ export class GstService {
       "Coverage is limited to documents stored in finOS after the migration cutoff.",
       "A purchase invoice alone does not establish final input-tax credit entitlement.",
     ];
-    if (unresolved.length > 0) {
+    const legacyUnresolved = unresolved.filter(
+      (entry) => entry.reason === "LEGACY_DOCUMENT_TAX_LINES",
+    ).length;
+    const otherUnresolved = unresolved.length - legacyUnresolved;
+    if (legacyUnresolved > 0) {
       limitations.push(
-        `${unresolved.length} legacy tax fact(s) cannot prove a per-rate taxable base; their amounts are included in totals but excluded from rate buckets.`,
+        `${legacyUnresolved} legacy tax fact(s) cannot prove a per-rate taxable base; their amounts are included in totals but excluded from rate buckets.`,
+      );
+    }
+    if (otherUnresolved > 0) {
+      limitations.push(
+        `${otherUnresolved} recorded tax fact(s) (such as settlement fee tax) lack a GST rate or component breakdown; their recorded input tax is included in totals and reconciliation, excluded from rate buckets, and not assessed for ITC eligibility.`,
       );
     }
     return {
@@ -235,6 +250,12 @@ export class GstService {
         return this.store.getBill(fact.businessId, fact.documentId)?.number;
       case "PURCHASE_RETURN":
         return this.store.getPurchaseReturn(fact.businessId, fact.documentId)?.number;
+      case "SETTLEMENT": {
+        const settlement = this.store
+          .listSettlements?.(fact.businessId)
+          .find((s) => s.id === fact.documentId);
+        return settlement?.reference ?? settlement?.id;
+      }
       default:
         return undefined;
     }
@@ -270,6 +291,8 @@ export class GstService {
   }
 
   private assertPeriod(from: BusinessDate, to: BusinessDate): void {
+    assertBusinessDate(from, "from");
+    assertBusinessDate(to, "to");
     if (from > to) throw validationError("from", "Report start date must not be after the end date");
   }
 }
@@ -322,12 +345,18 @@ function attributeFacts(facts: DocumentTaxFact[]): {
   const buckets = new Map<string, BucketAccumulator>();
   const unresolved: GstUnresolvedFact[] = [];
   for (const fact of facts) {
-    if (fact.unresolvedReason !== undefined) {
+    // Settlement fee tax is a recorded Input GST debit with no catalogue rule
+    // or taxable base. Derive the reason from the document kind so it survives
+    // hydration from the append-only fact table (which has no reason column).
+    const unresolvedReason =
+      fact.unresolvedReason ??
+      (fact.documentType === "SETTLEMENT" ? "SETTLEMENT_FEE_TAX_NO_RULE" : undefined);
+    if (unresolvedReason !== undefined) {
       unresolved.push({
         documentType: fact.documentType,
         documentId: fact.documentId,
         hsn: fact.hsn,
-        reason: fact.unresolvedReason,
+        reason: unresolvedReason,
         taxableValue: fact.taxableValue,
         taxAmount: fact.taxLines.reduce((sum, line) => sum.add(line.amount), Money.zero()),
       });

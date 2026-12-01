@@ -10,7 +10,9 @@ import type { OutboxStore } from "../port/outbox.js";
 import { newOutboxMessage } from "../port/outbox.js";
 import type { SalesStore } from "../sales/store.js";
 import type { PartyStore } from "../parties/store.js";
-import { Money } from "../money/index.js";
+import { Decimal, Money } from "../money/index.js";
+import type { TaxStore } from "../tax/store.js";
+import type { DocumentTaxFact } from "../tax/types.js";
 import type { PaymentStore } from "./store.js";
 import type {
   Allocation,
@@ -39,7 +41,7 @@ export interface AllocationSuggestion {
 }
 
 export interface PaymentsDeps {
-  store: PaymentStore & SalesStore & PartyStore & LedgerStore & AuditStore & OutboxStore;
+  store: PaymentStore & SalesStore & PartyStore & LedgerStore & AuditStore & OutboxStore & TaxStore;
   ledger: LedgerService;
   clock: { now(): Instant };
 }
@@ -337,6 +339,9 @@ export class PaymentsService {
     if (!allocation.journalId) {
       throw domainError("INVARIANT_VIOLATION", "Allocation has no journal to reverse");
     }
+    if (businessDate < allocation.businessDate) {
+      throw validationError("businessDate", "Allocation reversal date cannot precede the allocation date");
+    }
     if (!reason.trim()) throw validationError("reason", "A reversal reason is required");
     this.store.begin();
     try {
@@ -374,12 +379,16 @@ export class PaymentsService {
     actorId?: string,
   ): void {
     const receipt = this.requireReceipt(businessId, receiptId);
+    if (!reason.trim()) throw validationError("reason", "A reversal reason is required");
     if (receipt.status === "REVERSED") return;
     if (receipt.status !== "CONFIRMED") {
       throw domainError("INVALID_STATE_TRANSITION", `Receipt ${receiptId} is ${receipt.status}`);
     }
     if (!receipt.journalId) {
       throw domainError("INVARIANT_VIOLATION", "Receipt has no journal to reverse");
+    }
+    if (businessDate < receipt.businessDate) {
+      throw validationError("businessDate", "Receipt reversal date cannot precede the receipt date");
     }
     const allocations = this.store
       .listAllocations(businessId)
@@ -581,6 +590,25 @@ export class PaymentsService {
         journalId: journal.id,
       };
       this.store.insertSettlement(settlement);
+      if (!input.feeTaxAmount.isZero()) {
+        // Recorded input tax for the GST workpaper, not an ITC-eligible
+        // purchase: there is no supplier/catalogue rule and no taxable base to
+        // attribute to a rate. The GST service keeps the amount in register
+        // totals and reconciliation but flags it unresolved instead of
+        // inventing a rate bucket.
+        const feeTaxFact: DocumentTaxFact = {
+          businessId: input.businessId,
+          documentType: "SETTLEMENT",
+          documentId: settlementId,
+          documentDate: input.businessDate,
+          supplyType: "INTRASTATE",
+          placeOfSupplyState: "",
+          hsn: "SETTLEMENT_FEE",
+          taxableValue: Money.zero(),
+          taxLines: [{ component: "CGST", rate: Decimal.zero(), amount: input.feeTaxAmount }],
+        };
+        this.store.insertTaxFact(feeTaxFact);
+      }
       this.store.appendAudit(
         newAuditEvent(input.businessId, "settlement.post", "settlement", settlementId, this.deps.clock.now(), {
           actorId: input.createdBy,

@@ -165,12 +165,13 @@ export interface DocumentTaxFact {
   /**
    * Supported document kinds. Credit notes and purchase returns carry
    * negative taxable/tax amounts so a period register is a simple sum.
+   * Settlements record fee tax debited to Input GST without a catalogue rule.
    */
-  documentType: "INVOICE" | "CREDIT_NOTE" | "BILL" | "PURCHASE_RETURN";
+  documentType: "INVOICE" | "CREDIT_NOTE" | "BILL" | "PURCHASE_RETURN" | "SETTLEMENT";
   documentId: string;
   /** Business date of the source document, not the posting timestamp. */
   documentDate: BusinessDate;
-  ruleId: string;
+  ruleId?: string;
   supplyType: SupplyType;
   placeOfSupplyState: string;
   /** Counterparty identity at document time, when known. */

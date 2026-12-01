@@ -14,7 +14,7 @@ import type { CatalogueStore } from "../catalogue/store.js";
 import type { PartyStore } from "../parties/store.js";
 import type { TaxStore } from "../tax/store.js";
 import type { TaxService } from "../tax/taxService.js";
-import { Decimal, Money, MONEY_SCALE, roundHalfUpDiv } from "../money/index.js";
+import { Decimal, Money, MONEY_SCALE, proratePaise } from "../money/index.js";
 import { allocateDocumentNumber } from "../series.js";
 import type { SalesStore } from "./store.js";
 import type {
@@ -395,17 +395,16 @@ export class SalesService {
           `Credit quantity ${requested.quantity} exceeds ${available} available on invoice line ${original.id}`,
         );
       }
+      // Public callers may pass quantities at any scale; align both scales
+      // before the HALF_UP proration so a 1.500 qty and a 1.5 base agree.
       const taxableValue = Money.fromPaise(
-        roundHalfUpDiv(
-          original.taxableValue.paise * requested.quantity.unscaled,
-          original.quantity.unscaled,
-        ),
+        proratePaise(original.taxableValue.paise, requested.quantity, original.quantity),
       );
       const taxLines = original.taxLines.map((taxLine) => ({
         component: taxLine.component,
         rate: taxLine.rate,
         amount: Money.fromPaise(
-          roundHalfUpDiv(taxLine.amount.paise * requested.quantity.unscaled, original.quantity.unscaled),
+          proratePaise(taxLine.amount.paise, requested.quantity, original.quantity),
         ),
       }));
       const taxAmount = taxLines.reduce((sum, l) => sum.add(l.amount), Money.zero());
@@ -419,7 +418,7 @@ export class SalesService {
         lineTotal: taxableValue.add(taxAmount),
         cogs: original.cogs
           ? Money.fromPaise(
-              roundHalfUpDiv(original.cogs.paise * requested.quantity.unscaled, original.quantity.unscaled),
+              proratePaise(original.cogs.paise, requested.quantity, original.quantity),
             )
           : undefined,
       };

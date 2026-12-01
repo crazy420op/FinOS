@@ -268,3 +268,14 @@ export function roundHalfUpDiv(numerator: bigint, denominator: bigint): bigint {
   const quotient = roundDivMagnitude(a, b, "HALF_UP");
   return sign < 0 ? -quotient : quotient;
 }
+
+/**
+ * Prorate integer paise by `part / whole`, aligning decimal scales before
+ * HALF_UP rounding so public callers can pass quantities at any scale.
+ */
+export function proratePaise(paise: bigint, part: Decimal, whole: Decimal): bigint {
+  return roundHalfUpDiv(
+    paise * part.unscaled * pow10(whole.scale),
+    whole.unscaled * pow10(part.scale),
+  );
+}

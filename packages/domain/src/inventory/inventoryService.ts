@@ -1,7 +1,7 @@
 import type { BusinessDate } from "../dates.js";
 import { domainError } from "../errors.js";
 import { newId } from "../ids.js";
-import { Decimal, Money, roundHalfUpDiv } from "../money/index.js";
+import { Decimal, Money, proratePaise, roundHalfUpDiv } from "../money/index.js";
 import type { InventoryStore } from "./store.js";
 import type {
   Batch,
@@ -748,8 +748,9 @@ export class InventoryService {
           "A unit value is required to increase stock with no existing costing basis",
         );
       }
+      // deltaQuantity is a public input and may arrive at any decimal scale.
       const totalValue = Money.fromPaise(
-        roundHalfUpDiv(perUnit.paise * deltaQuantity.unscaled, 1_000_000n),
+        proratePaise(perUnit.paise, deltaQuantity, Decimal.one()),
       );
       return this.receive(
         businessId,
@@ -772,7 +773,7 @@ export class InventoryService {
     }
     const average = this.averageCost(current) ?? Money.zero();
     const totalValue = Money.fromPaise(
-      roundHalfUpDiv(average.paise * issued.unscaled, 1_000_000n),
+      proratePaise(average.paise, issued, Decimal.one()),
     );
     return this.issueAtCost(
       businessId,

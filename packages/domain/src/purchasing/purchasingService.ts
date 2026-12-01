@@ -17,7 +17,7 @@ import type { PartyStore } from "../parties/store.js";
 import type { TaxStore } from "../tax/store.js";
 import type { TaxService } from "../tax/taxService.js";
 import type { SupplyType, TaxLine } from "../tax/types.js";
-import { Decimal, Money, MONEY_SCALE, roundHalfUpDiv } from "../money/index.js";
+import { Decimal, Money, MONEY_SCALE, proratePaise } from "../money/index.js";
 import type { SalesStore } from "../sales/store.js";
 import { allocateDocumentNumber } from "../series.js";
 import type { PurchasingStore } from "./store.js";
@@ -165,12 +165,24 @@ export class PurchasingService {
         );
       }
 
-      // 2. Bill journal: inventory + input GST -> payables.
+      // 2. Bill journal: stock lines to inventory, non-stock lines to expenses,
+      // input GST to its control account, and the whole total to payables.
+      // Only lines with an item produced a stock receipt above, so only those
+      // lines may debit the inventory control account. Splitting here keeps the
+      // inventory ledger equal to stock records on mixed bills.
+      const stockTaxable = lines.reduce(
+        (sum, line) => (line.itemId ? sum.add(line.taxableValue) : sum),
+        Money.zero(),
+      );
+      const expenseTaxable = totals.taxable.sub(stockTaxable);
       const journalLines: JournalLine[] = [
         { account: STANDARD_ACCOUNT_CODES.PAYABLES, debit: Money.zero(), credit: totals.total, partyId: input.supplierPartyId },
       ];
-      if (!totals.taxable.isZero()) {
-        journalLines.push({ account: STANDARD_ACCOUNT_CODES.INVENTORY, debit: totals.taxable, credit: Money.zero() });
+      if (!stockTaxable.isZero()) {
+        journalLines.push({ account: STANDARD_ACCOUNT_CODES.INVENTORY, debit: stockTaxable, credit: Money.zero() });
+      }
+      if (!expenseTaxable.isZero()) {
+        journalLines.push({ account: STANDARD_ACCOUNT_CODES.EXPENSES, debit: expenseTaxable, credit: Money.zero() });
       }
       if (!totals.tax.isZero()) {
         journalLines.push({ account: STANDARD_ACCOUNT_CODES.INPUT_GST, debit: totals.tax, credit: Money.zero() });
@@ -347,6 +359,9 @@ export class PurchasingService {
     if (!input.reason.trim()) throw validationError("reason", "A return reason is required");
     if (!input.lines.length) throw validationError("lines", "A return requires at least one line");
     const bill = this.requireBill(input.businessId, input.billId);
+    if (input.businessDate < bill.billDate) {
+      throw validationError("businessDate", "Purchase return date cannot precede the bill date");
+    }
 
     const previousReturns = this.store
       .listPurchaseReturns(input.businessId)
@@ -370,17 +385,16 @@ export class PurchasingService {
           `Return quantity ${requested.quantity} exceeds ${available} available on bill line ${original.id}`,
         );
       }
+      // Public callers may pass a quantity at a different scale from the
+      // original bill line; proratePaise aligns both scales before rounding.
       const taxableValue = Money.fromPaise(
-        roundHalfUpDiv(
-          original.taxableValue.paise * requested.quantity.unscaled,
-          original.quantity.unscaled,
-        ),
+        proratePaise(original.taxableValue.paise, requested.quantity, original.quantity),
       );
       const taxLines: TaxLine[] = original.taxLines.map((taxLine) => ({
         component: taxLine.component,
         rate: taxLine.rate,
         amount: Money.fromPaise(
-          roundHalfUpDiv(taxLine.amount.paise * requested.quantity.unscaled, original.quantity.unscaled),
+          proratePaise(taxLine.amount.paise, requested.quantity, original.quantity),
         ),
       }));
       const taxAmount = taxLines.reduce((sum, l) => sum.add(l.amount), Money.zero());
@@ -426,6 +440,13 @@ export class PurchasingService {
         inventoryValue = inventoryValue.add(issued.cogs);
       }
 
+      // Non-stock lines were expensed when the bill was posted, so their
+      // return reverses that expense rather than touching inventory.
+      const expenseValue = lines.reduce(
+        (sum, line) => (line.itemId ? sum : sum.add(line.taxableValue)),
+        Money.zero(),
+      );
+
       // 2. Reduce the payable and reverse inventory / input tax. When the
       // original bill cost exceeds the value on hand, the payable is reduced by
       // more than the inventory carried: the excess is a gain (credit COGS),
@@ -436,7 +457,10 @@ export class PurchasingService {
       if (!inventoryValue.isZero()) {
         journalLines.push({ account: STANDARD_ACCOUNT_CODES.INVENTORY, debit: Money.zero(), credit: inventoryValue });
       }
-      const costDifference = taxableValue.sub(inventoryValue);
+      if (!expenseValue.isZero()) {
+        journalLines.push({ account: STANDARD_ACCOUNT_CODES.EXPENSES, debit: Money.zero(), credit: expenseValue });
+      }
+      const costDifference = taxableValue.sub(expenseValue).sub(inventoryValue);
       if (!costDifference.isZero()) {
         journalLines.push({
           account: STANDARD_ACCOUNT_CODES.COGS,

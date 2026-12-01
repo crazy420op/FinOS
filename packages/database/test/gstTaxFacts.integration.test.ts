@@ -205,6 +205,21 @@ describe("GST source facts on isolated PostgreSQL", () => {
       ],
     });
 
+    // R20: a provider settlement fee tax fact has no rule, no taxable base and
+    // an HSN sentinel. Put it in a separate period so the register assertions
+    // above stay unchanged while the append-only round trip is covered.
+    finos.store.insertTaxFact({
+      businessId,
+      documentType: "SETTLEMENT",
+      documentId: "settlement-fixture",
+      documentDate: "2027-01-15",
+      supplyType: "INTRASTATE",
+      placeOfSupplyState: "",
+      hsn: "SETTLEMENT_FEE",
+      taxableValue: Money.zero(),
+      taxLines: [{ component: "CGST", rate: Decimal.zero(), amount: Money.fromRupees("1.80") }],
+    });
+
     suite.sourceFacts = finos.store.listTaxFacts(businessId);
     await suite.repo.persist(businessId, 0n, finos.store.drainChanges());
     suite.state = await suite.repo.hydrate(businessId);
@@ -303,6 +318,27 @@ describe("GST source facts on isolated PostgreSQL", () => {
     expect(state.taxFacts.map((fact) => fact.id).sort()).toEqual(
       suite.sourceFacts!.map((fact) => fact.id).sort(),
     );
+  });
+
+  it("round-trips a settlement fee tax fact with no rule and no invented bucket", () => {
+    const state = suite.state!;
+    const fact = state.taxFacts.find((entry) => entry.documentType === "SETTLEMENT")!;
+    expect(fact).toMatchObject({
+      documentId: "settlement-fixture",
+      documentDate: "2027-01-15",
+      hsn: "SETTLEMENT_FEE",
+      taxableValue: Money.zero(),
+    });
+    expect(fact.ruleId).toBeUndefined();
+    expect(fact.taxLines[0]!.amount).toEqual(Money.fromRupees("1.80"));
+
+    const { gst } = hydratedGst(state);
+    const register = gst.purchaseRegister(suite.businessId!, "2027-01-01", "2027-01-31");
+    expect(register.taxAmount).toEqual(Money.fromRupees("1.80"));
+    expect(bucketView(register)).toEqual([]);
+    expect(register.unresolved).toMatchObject([
+      { documentType: "SETTLEMENT", reason: "SETTLEMENT_FEE_TAX_NO_RULE" },
+    ]);
   });
 
   it("reports legacy merged rows as unresolved without inventing a rate bucket", async () => {

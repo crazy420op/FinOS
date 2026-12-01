@@ -586,7 +586,7 @@ function mapTaxFact(businessId: string, r: Record<string, unknown>): DocumentTax
     documentType: r.document_type as DocumentTaxFact["documentType"],
     documentId: r.document_id as string,
     documentDate: toIsoDate(r.document_date) ?? "1970-01-01",
-    ruleId: r.rule_id as string,
+    ruleId: (r.rule_id as string | null) ?? undefined,
     supplyType: r.supply_type as DocumentTaxFact["supplyType"],
     placeOfSupplyState: r.place_of_supply as string,
     partyId: (r.party_id as string | null) ?? undefined,
