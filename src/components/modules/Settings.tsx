@@ -971,7 +971,7 @@ function LocalizationTab() {
               }
             >
               <SelectTrigger id="set-num" className="w-full">
-                <SelectTrigger />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="indian">
@@ -989,7 +989,7 @@ function LocalizationTab() {
               onValueChange={(v) => set("theme", v as SettingsState["theme"])}
             >
               <SelectTrigger id="set-theme" className="w-full">
-                <SelectTrigger />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="light">Light</SelectItem>

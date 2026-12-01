@@ -195,19 +195,30 @@
 }
 
 /* slim custom scrollbar */
-.scroll-slim::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.scroll-slim {
+  --scrollbar-thumb: oklch(0.62 0.012 250);
+  --scrollbar-track: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-.scroll-slim::-webkit-scrollbar-thumb {
-  background: oklch(0.82 0.008 250);
-  border-radius: 9999px;
+.dark .scroll-slim {
+  --scrollbar-thumb: oklch(0.56 0.015 250);
 }
-.scroll-slim::-webkit-scrollbar-track {
-  background: transparent;
-}
-.dark .scroll-slim::-webkit-scrollbar-thumb {
-  background: oklch(0.35 0.02 230);
+@supports not (scrollbar-color: auto) {
+  .scroll-slim {
+    scrollbar-width: auto;
+  }
+  .scroll-slim::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroll-slim::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .scroll-slim::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 }
 
 /* Printed invoices and reports should remain paper-like even when the UI is dark. */

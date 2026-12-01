@@ -66,9 +66,9 @@ export default function Home() {
     onOpenPalette: () => setPaletteOpen(true),
     onOpenShortcuts: () => setShortcutsOpen(true),
     goto,
-    newInvoice: () => bumpTrigger("newInvoice"),
-    newBill: () => bumpTrigger("newBill"),
-    newReceipt: () => bumpTrigger("newReceipt"),
+    newInvoice: () => capture("newInvoice"),
+    newBill: () => capture("newBill"),
+    newReceipt: () => capture("newReceipt"),
   });
 
   // Export handlers
@@ -199,18 +199,6 @@ export default function Home() {
         onNewInvoice={() => capture("newInvoice")}
         onNewBill={() => capture("newBill")}
         onNewReceipt={() => capture("newReceipt")}
-        onNewParty={() => {
-          setModule("parties");
-          bumpTrigger("newParty");
-        }}
-        onNewItem={() => {
-          setModule("inventory");
-          bumpTrigger("newItem");
-        }}
-        onNewJournal={() => {
-          setModule("accounting");
-          bumpTrigger("newJournal");
-        }}
         onExportTally={handleExportTally}
         onExportGstr1={handleExportGstr1}
         onExportGstr3b={handleExportGstr3b}

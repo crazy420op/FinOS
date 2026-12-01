@@ -23,14 +23,7 @@
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
 
-export type TriggerKey =
-  | "newInvoice"
-  | "newBill"
-  | "newReceipt"
-  | "newPayment"
-  | "newParty"
-  | "newItem"
-  | "newJournal";
+export type TriggerKey = "newInvoice" | "newBill" | "newReceipt";
 
 // Module-level map — persists across mount/unmount cycles of the subscribing
 // component, so a stale counter value is not mistaken for a fresh bump.

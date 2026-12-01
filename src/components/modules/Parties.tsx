@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { buildPartyBalanceIndex, type PartyBalanceIndex } from "@/lib/partyBalances";
 import { invoiceOutstanding } from "@/lib/invoiceBalance";
@@ -18,6 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Plus, Search, Users, Phone, Mail, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -170,7 +177,19 @@ export function Parties() {
                             className="cursor-pointer hover:bg-muted/50"
                             onClick={() => setView(p.id)}
                           >
-                            <TableCell className="text-sm font-medium">{p.name}</TableCell>
+                            <TableCell className="text-sm font-medium">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setView(p.id);
+                                }}
+                                aria-label={`Open party ${p.name}`}
+                                className="rounded-xs text-left text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {p.name}
+                              </button>
+                            </TableCell>
                             <TableCell>
                               <Pill tone={p.type === "customer" ? "info" : p.type === "supplier" ? "warning" : "success"}>
                                 {p.type}
@@ -185,7 +204,7 @@ export function Parties() {
                             <TableCell className="text-right text-sm tnum">
                               {pay > 0 ? <span className="text-destructive font-medium">{formatINR(pay)}</span> : <span className="text-muted-foreground">—</span>}
                             </TableCell>
-                            <TableCell className="text-muted-foreground">→</TableCell>
+                            <TableCell className="text-muted-foreground" aria-hidden="true">→</TableCell>
                           </TableRow>
                         );
                       })}
@@ -197,7 +216,7 @@ export function Parties() {
         ))}
       </Tabs>
 
-      {view && <PartyDetailDrawer partyId={view} balances={balances} onClose={() => setView(null)} />}
+      <PartyDetailDrawer partyId={view} balances={balances} onClose={() => setView(null)} />
     </div>
   );
 }
@@ -207,41 +226,56 @@ function PartyDetailDrawer({
   balances,
   onClose,
 }: {
-  partyId: string;
+  partyId: string | null;
   balances: PartyBalanceIndex;
   onClose: () => void;
 }) {
   const state = useStore();
-  const party = state.parties.find((p) => p.id === partyId);
-  if (!party) return null;
-  const balance = balances.byPartyId.get(party.id);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const party = partyId ? state.parties.find((p) => p.id === partyId) : undefined;
+  const balance = party ? balances.byPartyId.get(party.id) : undefined;
   const rec = Math.max(0, balance?.receivable ?? 0);
   const pay = Math.max(0, balance?.payable ?? 0);
-  const invoices = state.invoices.filter((i) => i.partyId === party.id);
-  const bills = state.bills.filter((b) => b.partyId === party.id);
-  const receipts = state.receipts.filter((r) => r.partyId === party.id);
-  const payments = state.payments.filter((p) => p.partyId === party.id);
+  const invoices = party ? state.invoices.filter((i) => i.partyId === party.id) : [];
+  const bills = party ? state.bills.filter((b) => b.partyId === party.id) : [];
+  const receipts = party ? state.receipts.filter((r) => r.partyId === party.id) : [];
+  const payments = party ? state.payments.filter((p) => p.partyId === party.id) : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-background/80 backdrop-blur-sm">
-      <div className="absolute inset-0" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-lg overflow-y-auto scroll-slim border-l border-border bg-card shadow-xl">
-        <div className="sticky top-0 border-b border-border bg-card px-5 py-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-lg font-semibold">{party.name}</h2>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                <Pill tone={party.type === "customer" ? "info" : party.type === "supplier" ? "warning" : "success"}>
-                  {party.type}
-                </Pill>
-                <Pill tone="neutral">{party.creditDays}d credit</Pill>
-              </div>
-            </div>
-            <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted">✕</button>
-          </div>
-        </div>
+    <Sheet open={Boolean(party)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-lg"
+        onOpenAutoFocus={() => {
+          previousFocusRef.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target =
+            previousFocusRef.current?.isConnected && previousFocusRef.current !== document.body
+              ? previousFocusRef.current
+              : document.querySelector<HTMLElement>("main[tabindex]");
+          if (target) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {party && (
+          <>
+            <SheetHeader className="border-b border-border px-5 py-4 pr-12">
+              <SheetTitle className="text-lg">{party.name}</SheetTitle>
+              <SheetDescription asChild>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  <Pill tone={party.type === "customer" ? "info" : party.type === "supplier" ? "warning" : "success"}>
+                    {party.type}
+                  </Pill>
+                  <Pill tone="neutral">{party.creditDays}d credit</Pill>
+                </div>
+              </SheetDescription>
+            </SheetHeader>
 
-        <div className="space-y-5 p-5">
+            <div className="flex-1 space-y-5 overflow-y-auto scroll-slim p-5">
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-border p-3">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Receivable</p>
@@ -383,8 +417,10 @@ function PartyDetailDrawer({
           {invoices.length === 0 && bills.length === 0 && (
             <EmptyState icon={Users} title="No transactions yet" description="This party has no invoices or bills in this period." />
           )}
-        </div>
-      </div>
-    </div>
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

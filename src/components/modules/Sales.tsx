@@ -278,7 +278,19 @@ export function Sales() {
                       className="cursor-pointer hover:bg-muted/50"
                       onClick={() => setViewInvoice(inv.id)}
                     >
-                      <TableCell className="font-mono text-xs font-medium">{inv.number}</TableCell>
+                      <TableCell className="font-mono text-xs font-medium">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewInvoice(inv.id);
+                          }}
+                          aria-label={`Open invoice ${inv.number}`}
+                          className="rounded-xs text-left font-mono text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {inv.number}
+                        </button>
+                      </TableCell>
                       <TableCell className="text-sm">{formatDate(inv.date)}</TableCell>
                       <TableCell className="text-sm font-medium">{inv.partySnapshot.name}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">
@@ -304,7 +316,7 @@ export function Sales() {
                       <TableCell>
                         <StatusBadge status={state2} />
                       </TableCell>
-                      <TableCell className="text-muted-foreground">→</TableCell>
+                      <TableCell className="text-muted-foreground" aria-hidden="true">→</TableCell>
                     </TableRow>
                   );
                 })}
@@ -1025,7 +1037,8 @@ function IssueCreditNoteDialog({
   onPosted: () => void;
 }) {
   const { toast } = useToast();
-  const priorNotes = useStore((state) => state.creditNotes.filter((note) => note.invoiceId === invoice.id));
+  const creditNotes = useStore((state) => state.creditNotes);
+  const priorNotes = creditNotes.filter((note) => note.invoiceId === invoice.id);
   const remainingByLine = new Map(invoice.lines.filter((line) => line.id).map((line) => [line.id!, Math.max(0, line.qty - priorNotes.flatMap((note) => note.lines).filter((creditedLine) => creditedLine.invoiceLineId === line.id).reduce((sum, creditedLine) => sum + creditedLine.quantity, 0))]));
   // The domain rejects a credit note dated before its invoice — clamp the default.
   const [businessDate, setBusinessDate] = useState(() => {

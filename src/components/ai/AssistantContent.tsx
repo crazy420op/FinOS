@@ -36,7 +36,11 @@ export function AssistantContent({ assistant: a, onAction }: { assistant: Assist
       <Textarea id="assistant-question" value={a.input} onChange={event => a.updateInput(event.target.value)} maxLength={500}
         placeholder="Try ‘show overdue invoices’ or ‘explain tax’" disabled={!a.ready}
         className="min-h-24 resize-y" onKeyDown={event => {
-          if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void a.confirm(onAction); }
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            void a.confirm(onAction);
+          }
         }} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{a.input.length}/500 · Enter to continue</span><span>Read-only insights</span></div>
       {a.input.trim() && <div className="space-y-3 rounded-lg border bg-muted/20 p-3" role="status">

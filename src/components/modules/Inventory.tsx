@@ -1,10 +1,11 @@
 "use client";
 
 import { EvidenceCard } from "@/components/ai/EvidenceCard";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { SectionCard, StatusBadge, EmptyState, Pill } from "@/components/fui";
 import { formatINR, formatDate, formatQty } from "@/lib/money";
+import { periodLabel } from "@/lib/client/reports";
 import {
   Table,
   TableBody,
@@ -15,6 +16,13 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Package, Search, AlertTriangle, ArrowUp, ArrowDown } from "lucide-react";
 import { InventoryManagement } from "./InventoryManagement";
@@ -103,6 +111,7 @@ export function Inventory() {
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  aria-label="Search items"
                   placeholder="Search items…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -136,7 +145,19 @@ export function Inventory() {
                       onClick={() => setViewItem(i.id)}
                     >
                       <TableCell className="font-mono text-xs">{i.sku}</TableCell>
-                      <TableCell className="text-sm font-medium">{i.name}</TableCell>
+                      <TableCell className="text-sm font-medium">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewItem(i.id);
+                          }}
+                          aria-label={`Open item ${i.name}`}
+                          className="rounded-xs text-left text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {i.name}
+                        </button>
+                      </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{i.hsn}</TableCell>
                       <TableCell className="text-right text-sm tnum">
                         {formatQty(i.qty)} <span className="text-muted-foreground">{i.unit}</span>
@@ -241,7 +262,7 @@ export function Inventory() {
         </TabsContent>
       </Tabs>
 
-      {viewItem && <ItemDetailDrawer itemId={viewItem} onClose={() => setViewItem(null)} />}
+      <ItemDetailDrawer itemId={viewItem} onClose={() => setViewItem(null)} />
     </div>
   );
 }
@@ -250,99 +271,122 @@ function ItemDetailDrawer({
   itemId,
   onClose,
 }: {
-  itemId: string;
+  itemId: string | null;
   onClose: () => void;
 }) {
   const state = useStore();
-  const item = state.items.find((i) => i.id === itemId);
-  if (!item) return null;
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
+  const period = state.selectedPeriod;
+  const periodName = periodLabel(period);
   // Snapshot movements are already in date order (server computes running
   // balances in the same pass) — take the last one so this drawer always
   // matches the valuation list.
-  const movements = state.stockMovements.filter((m) => m.itemId === itemId);
+  const movements = item ? state.stockMovements.filter((m) => m.itemId === item.id) : [];
   const last = movements[movements.length - 1];
   const qty = last?.runningQty ?? 0;
   const value = last?.runningValue ?? 0;
   const avgCost = qty > 0 ? Math.round(value / qty) : 0;
-  // Only posted invoices/bills contribute to traded quantities — drafts
-  // haven't moved stock and cancelled documents don't exist in stock terms.
-  const saleInvoices = state.invoices.filter(
-    (i) => i.status === "posted" && i.lines.some((l) => l.itemId === itemId),
-  );
-  const purchaseBills = state.bills.filter(
-    (b) => b.status === "posted" && b.lines.some((l) => l.itemId === itemId),
-  );
-  const totalSold = saleInvoices.reduce(
-    (s, i) => s + i.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + l.qty, 0),
-    0,
-  );
-  const totalPurchased = purchaseBills.reduce(
-    (s, b) => s + b.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + l.qty, 0),
-    0,
-  );
+  // Only posted invoices/bills in the selected period contribute to traded
+  // quantities — drafts haven't moved stock and cancelled documents don't exist in stock terms.
+  const saleInvoices = item
+    ? state.invoices.filter(
+        (i) => i.status === "posted" && i.date.startsWith(period) && i.lines.some((l) => l.itemId === item.id),
+      )
+    : [];
+  const purchaseBills = item
+    ? state.bills.filter(
+        (b) => b.status === "posted" && b.date.startsWith(period) && b.lines.some((l) => l.itemId === item.id),
+      )
+    : [];
+  const totalSold = item
+    ? saleInvoices.reduce(
+        (s, i) => s + i.lines.filter((l) => l.itemId === item.id).reduce((sum, l) => sum + l.qty, 0),
+        0,
+      )
+    : 0;
+  const totalPurchased = item
+    ? purchaseBills.reduce(
+        (s, b) => s + b.lines.filter((l) => l.itemId === item.id).reduce((sum, l) => sum + l.qty, 0),
+        0,
+      )
+    : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-background/80 backdrop-blur-sm">
-      <div
-        className="absolute inset-0"
-        onClick={onClose}
-        aria-label="Close"
-      />
-      <div className="relative z-10 w-full max-w-md overflow-y-auto scroll-slim border-l border-border bg-card shadow-xl">
-        <div className="sticky top-0 flex items-center justify-between border-b border-border bg-card px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold">{item.name}</h2>
-            <p className="text-xs text-muted-foreground">{item.sku} · HSN {item.hsn}</p>
-          </div>
-          <button onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted">
-            ✕
-          </button>
-        </div>
-        <div className="space-y-4 p-5">
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label="On hand" value={`${formatQty(qty)} ${item.unit}`} />
-            <Stat label="Avg cost" value={formatINR(avgCost)} />
-            <Stat label="Stock value" value={formatINR(value)} />
-            <Stat label="Sale price" value={formatINR(item.salePrice)} />
-            <Stat label="Reorder level" value={`${formatQty(item.reorderLevel)} ${item.unit}`} />
-            <Stat
-              label="Status"
-              value={qty <= item.reorderLevel ? "Low stock" : "In stock"}
-              tone={qty <= item.reorderLevel ? "warning" : "success"}
-            />
-            <Stat label="Purchased (Oct)" value={`${formatQty(totalPurchased)} ${item.unit}`} />
-            <Stat label="Sold (Oct)" value={`${formatQty(totalSold)} ${item.unit}`} />
-          </div>
+    <Sheet open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-md"
+        onOpenAutoFocus={() => {
+          previousFocusRef.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target =
+            previousFocusRef.current?.isConnected && previousFocusRef.current !== document.body
+              ? previousFocusRef.current
+              : document.querySelector<HTMLElement>("main[tabindex]");
+          if (target) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {item && (
+          <>
+            <SheetHeader className="border-b border-border px-5 py-4 pr-12">
+              <SheetTitle className="text-lg">{item.name}</SheetTitle>
+              <SheetDescription className="text-xs">
+                {item.sku} · HSN {item.hsn}
+              </SheetDescription>
+            </SheetHeader>
+            <div className="flex-1 space-y-4 overflow-y-auto scroll-slim p-5">
+              <div className="grid grid-cols-2 gap-3">
+                <Stat label="On hand" value={`${formatQty(qty)} ${item.unit}`} />
+                <Stat label="Avg cost" value={formatINR(avgCost)} />
+                <Stat label="Stock value" value={formatINR(value)} />
+                <Stat label="Sale price" value={formatINR(item.salePrice)} />
+                <Stat label="Reorder level" value={`${formatQty(item.reorderLevel)} ${item.unit}`} />
+                <Stat
+                  label="Status"
+                  value={qty <= item.reorderLevel ? "Low stock" : "In stock"}
+                  tone={qty <= item.reorderLevel ? "warning" : "success"}
+                />
+                <Stat label={`Purchased (${periodName})`} value={`${formatQty(totalPurchased)} ${item.unit}`} />
+                <Stat label={`Sold (${periodName})`} value={`${formatQty(totalSold)} ${item.unit}`} />
+              </div>
 
-          <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Movement history
-            </p>
-            <div className="space-y-1">
-              {movements.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
-                >
-                  <div>
-                    <p className="font-medium">{m.type}</p>
-                    <p className="text-xs text-muted-foreground">{formatDate(m.date)}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className={`tnum font-medium ${m.qty >= 0 ? "text-success" : "text-destructive"}`}>
-                      {m.qty > 0 ? "+" : ""}{formatQty(m.qty)}
-                    </p>
-                    <p className="text-xs text-muted-foreground tnum">
-                      bal {formatQty(m.runningQty)}
-                    </p>
-                  </div>
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Movement history
+                </p>
+                <div className="space-y-1">
+                  {movements.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium">{m.type}</p>
+                        <p className="text-xs text-muted-foreground">{formatDate(m.date)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className={`tnum font-medium ${m.qty >= 0 ? "text-success" : "text-destructive"}`}>
+                          {m.qty > 0 ? "+" : ""}{formatQty(m.qty)}
+                        </p>
+                        <p className="text-xs text-muted-foreground tnum">
+                          bal {formatQty(m.runningQty)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 

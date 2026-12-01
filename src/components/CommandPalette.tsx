@@ -59,9 +59,6 @@ interface CommandPaletteProps {
   onNewInvoice: () => void;
   onNewBill: () => void;
   onNewReceipt: () => void;
-  onNewParty: () => void;
-  onNewItem: () => void;
-  onNewJournal: () => void;
   onExportTally: () => void;
   onExportGstr1: () => void;
   onExportGstr3b: () => void;
@@ -192,39 +189,6 @@ export function CommandPalette(props: CommandPaletteProps) {
         shortcut: "N R",
         run: () => {
           props.onNewReceipt();
-          props.onOpenChange(false);
-        },
-      },
-      {
-        id: "act.newParty",
-        label: t("action.newParty"),
-        icon: Users,
-        section: "actions",
-        shortcut: "N P",
-        run: () => {
-          props.onNewParty();
-          props.onOpenChange(false);
-        },
-      },
-      {
-        id: "act.newItem",
-        label: t("action.newItem"),
-        icon: Package,
-        section: "actions",
-        shortcut: "N M",
-        run: () => {
-          props.onNewItem();
-          props.onOpenChange(false);
-        },
-      },
-      {
-        id: "act.newJournal",
-        label: t("action.newJournal"),
-        icon: BookOpen,
-        section: "actions",
-        shortcut: "N J",
-        run: () => {
-          props.onNewJournal();
           props.onOpenChange(false);
         },
       },

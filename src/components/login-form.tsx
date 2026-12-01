@@ -21,9 +21,9 @@ export function LoginForm() {
   }
   return <form onSubmit={submit} className="w-full max-w-md space-y-5 rounded-xl border bg-card p-8 shadow-sm">
     <div><h1 className="text-2xl font-semibold">Sign in to finOS</h1><p className="mt-1 text-sm text-muted-foreground">Use your business account credentials.</p></div>
-    <label className="block text-sm">Email<input className="mt-1 w-full rounded-md border bg-background p-2" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-    <label className="block text-sm">Password<input className="mt-1 w-full rounded-md border bg-background p-2" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-    {error && <p className="text-sm text-destructive">{error}</p>}
-    <button className="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+    <label htmlFor="login-email" className="block text-sm">Email<input id="login-email" name="email" className="mt-1 w-full rounded-md border bg-background p-2" type="email" autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+    <label htmlFor="login-password" className="block text-sm">Password<input id="login-password" name="password" className="mt-1 w-full rounded-md border bg-background p-2" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <button type="submit" className="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
   </form>;
 }

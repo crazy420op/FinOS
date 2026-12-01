@@ -215,7 +215,19 @@ export function Purchases() {
                           className="cursor-pointer hover:bg-muted/50"
                           onClick={() => setViewBill(b.id)}
                         >
-                          <TableCell className="font-mono text-xs font-medium">{b.number}</TableCell>
+                          <TableCell className="font-mono text-xs font-medium">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setViewBill(b.id);
+                              }}
+                              aria-label={`Open bill ${b.number}`}
+                              className="rounded-xs text-left font-mono text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {b.number}
+                            </button>
+                          </TableCell>
                           <TableCell className="text-sm">{formatDate(b.date)}</TableCell>
                           <TableCell className="text-sm font-medium">{b.partySnapshot.name}</TableCell>
                           <TableCell className="text-right text-sm tnum">{formatINR(b.taxable)}</TableCell>
@@ -233,7 +245,7 @@ export function Purchases() {
                           <TableCell>
                             <StatusBadge status={state2} />
                           </TableCell>
-                          <TableCell className="text-muted-foreground">→</TableCell>
+                          <TableCell className="text-muted-foreground" aria-hidden="true">→</TableCell>
                         </TableRow>
                       );
                     })}
