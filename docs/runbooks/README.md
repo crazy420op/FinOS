@@ -39,6 +39,22 @@ be assigned before pilot admission.
 
 ## Database recovery
 
-1. Restore the latest verified backup and run the restore drill in [Operations](../OPERATIONS.md). The daily schedule targets up to 24 hours of data loss when backups complete on schedule. Record the age of the restored snapshot and the measured recovery time.
-2. Replay provider evidence and reconcile payments that occurred after the
-   recovered point before resuming normal operations.
+1. Restore the latest verified off-site archive to a fresh staging database,
+   never over live books. The shipped backup timer runs daily at 02:00 UTC, so
+   the recovery point is up to 24 hours before the failure. A shorter RPO
+   requires WAL archiving and is not part of this release. Alert when the last
+   successful off-site upload is older than 26 hours. See
+   [Operations](../OPERATIONS.md) for the archive age and checksum checks.
+2. Verify the archive's recorded SHA-256 before restoring. Run the restore drill
+   with `--expected-sha256 <digest>` and a realistic `--max-age-hours` (default
+   26). The drill checks ledger invariants, representative journal and invoice
+   content, migration checksums, RLS/constraint counts, and row counts. Matching
+   row counts alone are not proof of recovery.
+3. RTO is not yet claimed. Record archive retrieval, checksum, restore,
+   content verification, web and worker startup, smoke checks and traffic switch
+   separately. Set an RTO only from a full-service staging drill at production
+   data size.
+4. Replay provider evidence and reconcile payments that occurred after the
+   recovered point before resuming normal operations. A daily dump recovers the
+   state at dump start; transactions committed during or after an un-paused dump
+   are not in that archive.

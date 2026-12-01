@@ -1,13 +1,16 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
 import {
   calculateFileSha256,
   compareDatabaseIntegrity,
   ensureTargetDatabaseReady,
+  evaluateArchiveStaleness,
   executePgDump,
   executePgRestore,
+  formatError,
   formatPostgresUrl,
+  loadMigrationChecksums,
   parsePostgresUrl,
   redactUrl,
   validateTargetGuards,
@@ -30,6 +33,8 @@ Options:
   --file <path>             Use existing .dump archive instead of dumping live source
   --recreate-disposable     If disposable target DB exists with tables, drop & recreate it
   --cleanup                 Drop the disposable drill database after successful verification
+  --expected-sha256 <hex>   Verify a downloaded/off-site archive against this checksum
+  --max-age-hours <hours>   Maximum archive age for --file (default 26, 0 disables)
   --verbose, -v             Enable verbose output
   --help, -h                Show this help message
 
@@ -51,6 +56,8 @@ async function main() {
   let cleanup = false;
   let verbose = false;
   let forceConfirm = false;
+  let expectedSha256 = null;
+  let maxAgeHours = 26;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -69,6 +76,18 @@ async function main() {
       cleanup = true;
     } else if (arg === "--force-target-confirm") {
       forceConfirm = true;
+    } else if (arg === "--expected-sha256" && i + 1 < args.length) {
+      expectedSha256 = args[++i].trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(expectedSha256)) {
+        console.error("ERROR: --expected-sha256 must be a 64-character hex SHA-256 digest.");
+        process.exit(1);
+      }
+    } else if (arg === "--max-age-hours" && i + 1 < args.length) {
+      maxAgeHours = Number(args[++i]);
+      if (!Number.isFinite(maxAgeHours) || maxAgeHours < 0) {
+        console.error("ERROR: --max-age-hours must be a non-negative number.");
+        process.exit(1);
+      }
     } else if (arg === "--verbose" || arg === "-v") {
       verbose = true;
     }
@@ -98,7 +117,7 @@ async function main() {
     console.log(`      Target Database : ${redactUrl(target.url)}`);
     console.log("      Safety Check    : PASSED (target is guarded & distinct from source)");
   } catch (err) {
-    console.error(`\nGUARD ERROR: ${err.message}\n`);
+    console.error(`\nGUARD ERROR: ${formatError(err)}\n`);
     process.exit(1);
   }
 
@@ -111,7 +130,7 @@ async function main() {
       recreateDisposable,
     });
   } catch (err) {
-    console.error(`\nTARGET ERROR: ${err.message}\n`);
+    console.error(`\nTARGET ERROR: ${formatError(err)}\n`);
     process.exit(1);
   }
 
@@ -119,6 +138,8 @@ async function main() {
   console.log("\n[3/5] Sourcing custom-format archive...");
   let dumpResult = null;
   let backupDurationMs = 0;
+  let archiveAgeHours = 0;
+  let archiveModifiedAt = null;
   const drillStartTime = Date.now();
 
   if (archivePath) {
@@ -135,6 +156,13 @@ async function main() {
     };
     console.log(`      Using existing archive: ${archivePath}`);
     console.log(`      Archive SHA-256        : ${sha256}`);
+    if (expectedSha256) {
+      if (sha256.toLowerCase() !== expectedSha256) {
+        console.error("ERROR: Archive SHA-256 does not match --expected-sha256. Refusing to restore.");
+        process.exit(1);
+      }
+      console.log("      Off-site checksum      : MATCH");
+    }
   } else {
     // Generate fresh backup from source
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -151,16 +179,35 @@ async function main() {
       console.log(`      Backup created in ${backupDurationMs}ms (${dumpResult.sizeBytes} bytes).`);
       console.log(`      Archive SHA-256: ${dumpResult.sha256}`);
     } catch (err) {
-      console.error(`ERROR: Failed to dump source database: ${err.message}`);
+      console.error(`ERROR: Failed to dump source database: ${formatError(err)}`);
       process.exit(1);
     }
+  }
+
+  const archiveStat = statSync(dumpResult.outputPath);
+  const staleness = evaluateArchiveStaleness({
+    mtimeMs: archiveStat.mtimeMs,
+    maxAgeHours,
+  });
+  archiveAgeHours = staleness.ageHours;
+  archiveModifiedAt = new Date(archiveStat.mtimeMs).toISOString();
+  console.log(
+    `      Archive age             : ${archiveAgeHours.toFixed(1)}h` +
+    (staleness.maxAgeHours > 0 ? ` (limit ${staleness.maxAgeHours}h)` : " (staleness check disabled)"),
+  );
+  if (staleness.stale) {
+    console.error(
+      "ERROR: Archive is older than the configured recovery-point limit. " +
+      "Take a fresh backup, or pass --max-age-hours 0 for a deliberate historical drill.",
+    );
+    process.exit(1);
   }
 
   try {
     const toc = await verifyArchiveTOC(dumpResult.outputPath);
     if (!toc || toc.entries === 0) throw new Error("Archive TOC could not be verified");
   } catch (err) {
-    console.error(`ERROR: Archive TOC validation failed: ${err.message}`);
+    console.error(`ERROR: Archive TOC validation failed: ${formatError(err)}`);
     process.exit(1);
   }
 
@@ -176,7 +223,7 @@ async function main() {
     restoreDurationMs = restoreRes.durationMs;
     console.log(`      Restore completed in ${restoreDurationMs}ms via ${restoreRes.runner} runner.`);
   } catch (err) {
-    console.error(`ERROR: Restore failed: ${err.message}`);
+    console.error(`ERROR: Restore failed: ${formatError(err)}`);
     process.exit(1);
   }
 
@@ -191,7 +238,7 @@ async function main() {
       schema: "finos",
     });
   } catch (err) {
-    console.error(`ERROR: Verification query failed: ${err.message}`);
+    console.error(`ERROR: Verification query failed: ${formatError(err)}`);
     process.exit(1);
   }
   const verifyDurationMs = Date.now() - verifyStartTime;
@@ -222,8 +269,26 @@ async function main() {
   console.log(`Source DB           : ${source.database} (${source.host}:${source.port})`);
   console.log(`Tables Checked      : ${verification.tableCount} tables in finos schema`);
   console.log(`Total Rows Verified : ${verification.totalRows} rows`);
-  console.log(`RLS Policies Active : ${verification.rlsCount} policies`);
-  console.log(`Constraints Active  : ${verification.constraintCount} constraints`);
+  console.log(`RLS Policies Active : ${verification.rlsCount} policies (source ${verification.sourceRlsCount})`);
+  console.log(`Constraints Active  : ${verification.constraintCount} constraints (source ${verification.sourceConstraintCount})`);
+  console.log(`Migration Checksums : ${verification.migrations.checked} tracked; source=${verification.migrations.source}, target=${verification.migrations.target}`);
+  if (verification.ledger?.available) {
+    console.log(
+      `Ledger Invariants   : journals=${verification.ledger.journalCount}, lines=${verification.ledger.lineCount}, ` +
+      `unbalanced=${verification.ledger.unbalancedJournalCount}, empty=${verification.ledger.emptyJournalCount}`,
+    );
+    console.log(
+      `Ledger Totals       : debit=${verification.ledger.totalDebitPaise} paise, credit=${verification.ledger.totalCreditPaise} paise`,
+    );
+  }
+  if (verification.content?.journals?.available) {
+    console.log(
+      `Content Sample      : ${verification.content.journals.journalsSampled} journals / ` +
+      `${verification.content.journals.linesSampled} lines, ` +
+      `${verification.content.invoices.invoicesSampled} invoices / ${verification.content.invoices.linesSampled} lines`,
+    );
+  }
+  console.log(`Archive Age         : ${archiveAgeHours.toFixed(1)}h at ${archiveModifiedAt}`);
 
   // Key Domain Table Breakdown
   console.log("\n--- Core Entity Parity Breakdown ---");
@@ -254,8 +319,12 @@ async function main() {
 
   // RPO & RTO Measurements
   console.log("\n--- RPO / RTO Metrics & Evidence ---");
-  console.log(`RPO Evidence        : Snapshot created at ${new Date().toISOString()}; latest journal at ${latestTxTimestamp}. No backup schedule was tested.`);
-  console.log(`RTO Scope           : Local backup, restore, and row-count verification only; app restart and traffic switch excluded.`);
+  console.log(
+    `RPO Evidence        : Archive ${archiveModifiedAt} (${archiveAgeHours.toFixed(1)}h old; ` +
+    `limit ${maxAgeHours > 0 ? `${maxAgeHours}h` : "disabled"}). Latest journal at ${latestTxTimestamp}. ` +
+    `The scheduled timer and WAL archiving were not exercised by this drill.`,
+  );
+  console.log(`RTO Scope           : Local backup, restore, and content verification only; archive download, app startup and traffic switch excluded.`);
   console.log(`RTO Evidence (Drill):`);
   console.log(`  - Backup Duration        : ${backupDurationMs}ms (${(backupDurationMs / 1000).toFixed(2)}s)`);
   console.log(`  - Restore Duration       : ${restoreDurationMs}ms (${(restoreDurationMs / 1000).toFixed(2)}s)`);
@@ -263,14 +332,17 @@ async function main() {
   console.log(`  - Total Drill Duration   : ${totalDrillDurationMs}ms (${(totalDrillDurationMs / 1000).toFixed(2)}s)`);
 
   if (!verification.matched) {
-    console.error("\nFAIL: Discrepancies detected between source and target database!");
+    console.error("\nFAIL: Discrepancies detected between source and restored target database!");
     for (const d of verification.discrepancies) {
-      console.error(`  - Table finos.${d.table}: Source has ${d.sourceCount}, Target has ${d.targetCount}`);
+      console.error(`  - ${d.message ?? `${d.kind ?? "check"}: ${JSON.stringify(d)}`}`);
     }
     process.exit(1);
   }
 
-  console.log("\nIntegrity Verdict   : Table lists and row counts match. Individual row contents were not compared.");
+  console.log(
+    "\nIntegrity Verdict   : Row counts, RLS/constraint counts, migration checksums, ledger invariants, " +
+    "and representative journal/invoice content match.",
+  );
 
   // Optional Cleanup
   if (cleanup) {
@@ -290,7 +362,7 @@ async function main() {
       await adminClient.end();
       console.log(`[cleanup] Target database '${target.database}' dropped cleanly.`);
     } catch (err) {
-      console.warn(`[cleanup] Warning: Failed to drop drill database: ${err.message}`);
+      console.warn(`[cleanup] Warning: Failed to drop drill database: ${formatError(err)}`);
     }
   } else {
     console.log(`\nNote: Target database '${target.database}' retained for inspection.`);
@@ -304,6 +376,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Unhandled drill error:", err);
+  console.error("Unhandled drill error:", formatError(err));
   process.exit(1);
 });

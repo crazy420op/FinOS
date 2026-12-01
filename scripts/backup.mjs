@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import pg from "pg";
 import {
   executePgDump,
+  formatError,
   redactUrl,
   verifyArchiveTOC,
 } from "./backup-common.mjs";
@@ -72,7 +73,7 @@ async function main() {
     const tableCount = countRes.rows[0]?.count ?? 0;
     console.log(`      Connected successfully. finos schema has ${tableCount} tables.`);
   } catch (err) {
-    console.error(`ERROR: Failed to connect to source database: ${err.message}`);
+    console.error(`ERROR: Failed to connect to source database: ${formatError(err)}`);
     process.exit(1);
   } finally {
     await client.end().catch(() => {});
@@ -89,7 +90,7 @@ async function main() {
     });
     console.log(`      Dump completed in ${dumpResult.durationMs}ms via ${dumpResult.runner} runner.`);
   } catch (err) {
-    console.error(`ERROR: Backup failed: ${err.message}`);
+    console.error(`ERROR: Backup failed: ${formatError(err)}`);
     process.exit(1);
   }
 
@@ -103,7 +104,7 @@ async function main() {
       console.log("      Archive TOC validation skipped (pg_restore runner not available for verification).");
     }
   } catch (err) {
-    console.error(`ERROR: Archive TOC check failed: ${err.message}`);
+    console.error(`ERROR: Archive TOC check failed: ${formatError(err)}`);
     process.exit(1);
   }
 
@@ -123,6 +124,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Unhandled backup error:", err);
+  console.error("Unhandled backup error:", formatError(err));
   process.exit(1);
 });
