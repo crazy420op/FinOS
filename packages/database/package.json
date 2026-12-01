@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./transportPolicy": {
+      "types": "./dist/transportPolicy.d.ts",
+      "import": "./dist/transportPolicy.js"
     }
   },
   "scripts": {

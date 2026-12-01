@@ -1,3 +1,5 @@
+import { assertDatabaseTransport } from "@finos/database/transportPolicy";
+
 export function productionConfig(env) {
   let origin;
   try { origin = new URL(env.FINOS_PUBLIC_ORIGIN); } catch { throw new Error("FINOS_PUBLIC_ORIGIN must be the public HTTPS origin."); }
@@ -15,6 +17,8 @@ export function productionConfig(env) {
     if (["finos", "postgres"].includes(decodeURIComponent(url.username)) || ["finos", "password", "change-this-password", "REPLACE"].includes(decodeURIComponent(url.password))) {
       throw new Error(`${name} uses development credentials or an administrator role.`);
     }
+    // Enforce the documented transport policy before any connection is opened.
+    assertDatabaseTransport(url, env);
     parsed[name] = url;
   }
   const app = parsed.FINOS_DATABASE_URL;

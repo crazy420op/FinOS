@@ -41,7 +41,9 @@ beforeAll(async () => {
   });
   base = `http://127.0.0.1:${port}`;
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1",
-    FINOS_PUBLIC_ORIGIN: base, FINOS_DATABASE_URL: isolated.runtimeConnectionString, FINOS_AUTH_DATABASE_URL: identity.toString() };
+    FINOS_PUBLIC_ORIGIN: base, FINOS_DATABASE_URL: isolated.runtimeConnectionString, FINOS_AUTH_DATABASE_URL: identity.toString(),
+    // Narrow opt-in for the disposable release network; never used in production.
+    FINOS_DB_TRANSPORT_EXCEPTION: "finos-disposable-release" };
   for (const key of ["DATABASE_URL", "FINOS_ADMIN_DATABASE_URL", "FINOS_OWNER_PASSWORD", "COPILOT_API_KEY", "WHATSAPP_API_TOKEN", "MSG91_AUTH_KEY"]) delete env[key];
   if (releaseImage) {
     await exec("docker", ["network", "create", releaseNetwork]);
@@ -52,7 +54,7 @@ beforeAll(async () => {
     env.PORT = "3000"; env.HOSTNAME = "0.0.0.0";
     server = spawn("docker", ["run", "--rm", "--name", releaseContainer, "--network", releaseNetwork,
       "--publish", `127.0.0.1:${port}:3000`,
-      ...["FINOS_DATABASE_URL", "FINOS_AUTH_DATABASE_URL", "FINOS_PUBLIC_ORIGIN", "PORT", "HOSTNAME"].flatMap(key => ["--env", key]),
+      ...["FINOS_DATABASE_URL", "FINOS_AUTH_DATABASE_URL", "FINOS_PUBLIC_ORIGIN", "PORT", "HOSTNAME", "FINOS_DB_TRANSPORT_EXCEPTION"].flatMap(key => ["--env", key]),
       releaseImage], { env, stdio: ["ignore", "pipe", "pipe"] });
   } else {
     server = spawn(process.execPath, ["scripts/start-production.mjs"], { env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
@@ -167,4 +169,26 @@ it("passes the existing browser regression suite against the release server", as
     env: { ...process.env, FINOS_TEST_URL: base, FINOS_TEST_PRODUCTION: "1" }, timeout: 150000, maxBuffer: 4 * 1024 * 1024,
   }).catch(error => { throw new Error(error.stdout || error.message); });
   expect(result.stdout).toMatch(/\d+ passed/);
+});
+
+it("exercises the compiled worker under its scoped role in the release gate", async () => {
+  const reportPath = "test-results/background-http-stress.release.json";
+  const result = await exec(process.execPath, ["scripts/stress-background-jobs.mjs"], {
+    env: { ...process.env,
+      FINOS_TEST_DATABASE_URL: isolated.adminConnectionString,
+      FINOS_TEST_URL: base,
+      FINOS_DISPOSABLE_TEST: "confirmed",
+      FINOS_STRESS_REPORT_PATH: reportPath,
+    },
+    timeout: 180000,
+    maxBuffer: 1024 * 1024,
+  }).catch(error => { throw new Error(error.stdout || error.message); });
+  const report = JSON.parse(result.stdout.trim());
+  expect(report.passed).toBe(true);
+  expect(report.jobs).toBe(10);
+  expect(report.consumers).toBe(4);
+  expect(report.checks).toContain("compiled consumers use the job-scoped worker database role");
+  expect(report.checks).toContain("artifacts are keyed one-to-one to completed jobs");
+  expect(report.checks).toContain("four compiled production consumers completed ten HTTP jobs without duplicate claims");
+  expect(report.checks).toContain("unconfigured reminder stops after one attempt without dispatch; operator CLI recovery is audited and idempotent");
 });

@@ -22,9 +22,18 @@ its own disposable PostgreSQL container, migrates and seeds only that container,
 starts the production server with restricted roles, tests financial HTTP flows,
 pilot administration, tenant denial and real browser invoice posting. It never
 targets the local business database. The ordinary UI suite still uses API fixtures.
+The release suite also runs `scripts/stress-background-jobs.mjs` against that
+disposable database: four compiled workers under the job-scoped database role
+process repeated PDF and GST jobs, verify one artifact per job, dead-letter an
+unconfigured reminder and recover it with an audited requeue. Its report goes to
+`test-results/`, not the tracked review artifact.
+
 In PowerShell set `$env:FINOS_RELEASE_IMAGE = 'finos:RELEASE_SHA'` before the image
 test and remove that variable afterward. Image mode runs the same acceptance suite
-against the actual non-root container on an isolated test network.
+against the actual non-root container on an isolated test network. The release
+harness alone sets `FINOS_DB_TRANSPORT_EXCEPTION=finos-disposable-release`; it is
+valid only for a disposable test database on the generated disposable PostgreSQL
+container and must never appear in a pilot or production environment.
 
 The image runs as an unprivileged user. It includes the web server, worker and
 operator scripts. It contains no `.env` secrets. Retain the previous immutable
@@ -39,12 +48,19 @@ image tag/digest before deploying. Do not use `latest` for rollback decisions.
    environment: `node --env-file=/secure/migration.env scripts/migrate.mjs`.
    That file supplies `FINOS_DATABASE_URL` with migration privileges. The historical
    migrations create roles, so confirm the chosen database service permits this.
-3. Provision independent passwords for `finos_app` and `finos_identity` **after**
-   first migrations. Historical migrations clear development role passwords.
-   Never use the Docker demo administrator for web or worker processes.
+3. Provision independent passwords for `finos_app`, `finos_identity` and
+   `finos_worker` **after** first migrations. Historical migrations clear
+   development role passwords. Never use the Docker demo administrator for web
+   or worker processes. The worker role is job-scoped: it can read outbox
+   messages, update delivery records and write the audited requeue metadata, but
+   it has no grant on journals, invoices, bills or other accounting tables.
 4. Split `deploy/.env.example` into the separate files indicated by its comments.
    Set the real image, database host and secret values. Keep files outside Git and
-   readable only by operators. Public origin must match the browser URL.
+   readable only by operators. Public origin must match the browser URL. Every
+   production database URL for a non-loopback host must include
+   `sslmode=verify-full`; startup refuses weaker or missing transport settings.
+   The narrow disposable-release exception is for the isolated test network only
+   and is never copied into these environment files.
 5. Set the DNS A record for `pilot.nomadictech.space` to the host. Add AAAA only
    if IPv6 is configured. Caddy obtains HTTPS certificates using ports 80/443.
 6. Run `docker compose -f deploy/compose.yml --env-file deploy/.env up -d`.
@@ -56,6 +72,8 @@ The startup wrapper checks configuration and both database roles before acceptin
 requests. Accounting roles cannot be superusers, create roles/databases, own the
 schema's tables or bypass RLS. Identity deliberately crosses tenants to authenticate,
 but cannot access journals. The readiness endpoint checks both connections again.
+The compiled worker independently checks its transport policy and job-scoped role
+before claiming work; tenant policies stay in force for the worker connection.
 
 Use one web replica for the initial pilot: login throttling is process-local.
 Do not scale replicas until distributed throttling and concurrent-workload acceptance
@@ -124,10 +142,12 @@ self-service recovery, MFA or billing flow in this pilot release.
 ## Background work
 
 Create a `jobs.process` service key for each pilot business using the existing
-`scripts/create-api-key.mjs` operator tool. Configure `deploy/.env.worker`, then run
-Compose with `--profile worker`. The scheduler invokes the bounded worker sequentially,
-logs every sweep and backs off after failures. Duplicate the worker service with a
-separate environment file for each additional business. Do not reuse keys across tenants.
+`scripts/create-api-key.mjs` operator tool. Configure `deploy/.env.worker` with the
+separate `finos_worker` connection and its own password, then run Compose with
+`--profile worker`. The scheduler invokes the bounded worker sequentially, logs
+every sweep and backs off after failures. Duplicate the worker service with a
+separate environment file for each additional business. Do not reuse keys across
+tenants or share the worker role with the web application.
 
 Live reminder delivery requires approved provider templates and credentials. IRN
 and e-way issuance remain disabled pending verified provider integration. GST snapshots

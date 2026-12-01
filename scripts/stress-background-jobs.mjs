@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import pg from "pg";
 
 const connection = process.env.FINOS_TEST_DATABASE_URL;
@@ -19,6 +20,13 @@ const run = promisify(execFile);
 const keyIds = [], jobIds = [];
 const started = performance.now();
 const checks = [];
+const reportPath = process.env.FINOS_STRESS_REPORT_PATH ?? "docs/review/background-http-stress.json";
+
+// The compiled worker must run under the job-scoped role, not the web app role.
+// Provision a disposable login role that inherits finos_worker from the same
+// explicitly confirmed disposable admin connection used for the rest of the run.
+const workerRoleName = `finos_worker_test_${randomUUID().replaceAll("-", "")}`;
+const workerPassword = randomBytes(24).toString("base64url");
 
 async function key(businessId, permissions) {
   const value = `finos_${randomBytes(24).toString("base64url")}`;
@@ -37,6 +45,14 @@ async function api(path, token, init = {}) {
 }
 
 try {
+  const createRole = await pool.query(
+    "SELECT format('CREATE ROLE %I LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L', $1::text, $2::text) AS sql",
+    [workerRoleName, workerPassword],
+  );
+  await pool.query(createRole.rows[0].sql);
+  const grantRole = await pool.query("SELECT format('GRANT finos_worker TO %I', $1::text) AS sql", [workerRoleName]);
+  await pool.query(grantRole.rows[0].sql);
+
   const businessId = (await pool.query("SELECT id FROM finos.businesses WHERE name='Anand Traders'")).rows[0]?.id;
   assert(businessId, "Run the official seed on the disposable database first");
   const producer = await key(businessId, ["dashboard.view", "sales.draft", "sales.view", "gst.prepare", "gst.view", "collect.record", "collect.view"]);
@@ -79,8 +95,9 @@ try {
   assert.equal((await api(`/api/v1/jobs/${pdfs[0].jobId}/execute`, producer, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ claimToken: randomUUID() }) })).status, 403);
   checks.push("per-kind reads and producer/consumer permissions enforced");
 
-  const runtimeUrl = new URL(connection); runtimeUrl.username = "finos_app"; runtimeUrl.password = "";
-  const workerEnv = { ...process.env, NODE_ENV: "production", FINOS_WORKER_DATABASE_URL: runtimeUrl.toString(), FINOS_WORKER_BUSINESS_ID: businessId, FINOS_WORKER_BASE_URL: baseUrl.origin, FINOS_WORKER_API_KEY: consumer };
+  const workerUrl = new URL(connection); workerUrl.username = workerRoleName; workerUrl.password = workerPassword;
+  const workerEnv = { ...process.env, NODE_ENV: "production", FINOS_WORKER_DATABASE_URL: workerUrl.toString(), FINOS_WORKER_BUSINESS_ID: businessId, FINOS_WORKER_BASE_URL: baseUrl.origin, FINOS_WORKER_API_KEY: consumer };
+  checks.push("compiled consumers use the job-scoped worker database role");
   await assert.rejects(run(process.execPath, ["apps/worker/dist/production.js"], {
     env: { ...workerEnv, FINOS_WORKER_API_KEY: "synthetic-invalid-worker-key" }, timeout: 30000,
   }));
@@ -114,6 +131,13 @@ try {
   assert.equal(counts.rows[0].minimum, 1);
   assert.equal(counts.rows[0].maximum, 1);
   checks.push("real PDF bytes, PREPARED GST JSON, private downloads and one attempt per job verified");
+  const storedArtifacts = await pool.query(
+    "SELECT job_id, count(*)::int AS rows, byte_size FROM finos.worker_artifacts WHERE business_id=$1 AND job_id=ANY($2::text[]) GROUP BY job_id, byte_size",
+    [businessId, jobIds],
+  );
+  assert.equal(storedArtifacts.rows.length, 10);
+  assert(storedArtifacts.rows.every(row => row.rows === 1 && Number(row.byte_size) > 0), "Each job must own exactly one artifact");
+  checks.push("artifacts are keyed one-to-one to completed jobs");
   version = (await (await api("/api/v1/state", producer)).json()).meta.version;
   const reminder = await queue({ kind: "REMINDER", invoiceId: invoice.id, channel: "SMS" });
   await assert.rejects(run(process.execPath, ["apps/worker/dist/production.js"], { env: workerEnv, timeout: 30000 }));
@@ -132,10 +156,14 @@ try {
   const report = { passed: true, elapsed_ms: Math.round(performance.now() - started), jobs: 10, consumers: 4, checks,
     stopped_configuration_jobs: 1,
     limits: "Dedicated local PostgreSQL and production HTTP server; no live provider delivery or external filing tested." };
-  await writeFile("docs/review/background-http-stress.json", JSON.stringify(report, null, 2));
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } finally {
   if (jobIds.length) await pool.query("DELETE FROM finos.outbox WHERE id=ANY($1::text[])", [jobIds]);
   if (keyIds.length) await pool.query("DELETE FROM finos.api_keys WHERE id=ANY($1::uuid[])", [keyIds]);
+  await pool.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename=$1", [workerRoleName]);
+  const dropRole = await pool.query("SELECT format('DROP ROLE IF EXISTS %I', $1::text) AS sql", [workerRoleName]);
+  await pool.query(dropRole.rows[0].sql);
   await pool.end();
 }
