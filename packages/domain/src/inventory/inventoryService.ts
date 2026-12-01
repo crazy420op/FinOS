@@ -545,9 +545,10 @@ export class InventoryService {
       const alloc = allocations[i]!;
       const batchCogsPaise = alloc.batchCosting.quantity.isZero()
         ? 0n
-        : roundHalfUpDiv(
-            alloc.batchCosting.totalValue.paise * alloc.quantity.unscaled,
-            alloc.batchCosting.quantity.unscaled,
+        : proratePaise(
+            alloc.batchCosting.totalValue.paise,
+            alloc.quantity,
+            alloc.batchCosting.quantity,
           );
       totalCostPaise += batchCogsPaise;
       const batchCogs = Money.fromPaise(batchCogsPaise);
@@ -876,7 +877,7 @@ export class InventoryService {
       );
       batchAllocations.forEach((allocation, index) => {
         const unitValue = Money.fromPaise(
-          roundHalfUpDiv(allocation.cost.paise * 1_000_000n, allocation.quantity.unscaled),
+          proratePaise(allocation.cost.paise, Decimal.one(), allocation.quantity),
         );
         updatedLines.push({
           ...line,
@@ -1017,7 +1018,7 @@ export class InventoryService {
   private averageCost(current: CostingRecord): Money | undefined {
     if (current.quantity.isZero()) return undefined;
     return Money.fromPaise(
-      roundHalfUpDiv(current.totalValue.paise * 1_000_000n, current.quantity.unscaled),
+      proratePaise(current.totalValue.paise, Decimal.one(), current.quantity),
     );
   }
 

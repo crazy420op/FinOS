@@ -11,7 +11,7 @@ import type { PartyStore } from "../parties/store.js";
 import type { CatalogueStore } from "../catalogue/store.js";
 import type { BankingStore } from "../banking/store.js";
 import type { OpeningItemStore } from "../imports/types.js";
-import { Money } from "../money/index.js";
+import { Decimal, Money, proratePaise } from "../money/index.js";
 
 export interface AccountBalance {
   account: Account;
@@ -469,7 +469,9 @@ export class ReportService {
         const average =
           c.quantity.isZero()
             ? Money.zero()
-            : Money.fromPaise((c.totalValue.paise * 1_000_000n) / c.quantity.unscaled);
+            : Money.fromPaise(
+                proratePaise(c.totalValue.paise, Decimal.one(), c.quantity),
+              );
         return {
           itemId: c.itemId,
           itemName: item?.name,

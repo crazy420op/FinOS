@@ -247,4 +247,114 @@ describe("quantity scale at public inputs", () => {
     expect(costing.quantity.toString()).toBe("2.5");
     expect(costing.totalValue).toEqual(rs("250.00"));
   });
+
+  it("costs a sale at the batch quantity's scale, not the caller's", () => {
+    const f = makeFinos();
+    const customer = makeCustomer(f);
+    const item = makeItem(f);
+    f.inventory.receive(
+      BIZ,
+      item.id,
+      f.locationId,
+      qty("10"),
+      rs("1000.00"),
+      { kind: "OPENING_STOCK", id: "opening-scale", action: "seed" },
+      "2026-11-01",
+    );
+    const invoice = f.sales.post(
+      BIZ,
+      f.sales.createDraft({
+        businessId: BIZ,
+        buyerPartyId: customer.id,
+        invoiceDate: "2026-11-05",
+        placeOfSupply: "27",
+        supplyType: "INTRASTATE",
+        lines: [{
+          id: "il-scale",
+          itemId: item.id,
+          description: "Widget",
+          hsn: "8479",
+          quantity: Decimal.of(2_000n, 3),
+          unit: "NOS",
+          unitPrice: price("150"),
+          discountRate: qty("0"),
+        }],
+      }).id,
+    );
+    expect(invoice.lines[0]!.cogs).toEqual(rs("200.00"));
+    expect(f.inventory.costing(BIZ, item.id, f.locationId).totalValue).toEqual(rs("800.00"));
+  });
+
+  it("values a stock transfer dispatched at a different quantity scale", () => {
+    const f = makeFinos();
+    const item = makeItem(f);
+    const target = f.inventory.createLocation(BIZ, "Second godown").id;
+    f.inventory.receive(
+      BIZ,
+      item.id,
+      f.locationId,
+      qty("10"),
+      rs("1000.00"),
+      { kind: "OPENING_STOCK", id: "opening-transfer-scale", action: "seed" },
+      "2026-11-01",
+    );
+
+    const transfer = f.inventory.createTransfer(BIZ, {
+      sourceLocationId: f.locationId,
+      targetLocationId: target,
+      transferDate: "2026-11-02",
+      lines: [{ id: "tl-scale", itemId: item.id, quantity: Decimal.of(2_000n, 3) }],
+    });
+    const shipped = f.inventory.shipTransfer(BIZ, transfer.id, "2026-11-02");
+    expect(shipped.lines[0]!.unitValue).toEqual(rs("100.00"));
+    expect(shipped.lines[0]!.totalValue).toEqual(rs("200.00"));
+
+    f.inventory.receiveTransfer(BIZ, transfer.id, "2026-11-02");
+    expect(f.inventory.costing(BIZ, item.id, target).totalValue).toEqual(rs("200.00"));
+  });
+
+  it("values an adjustment against a hydrated costing row at any quantity scale", () => {
+    const f = makeFinos();
+    const item = makeItem(f);
+    f.store.upsertCosting({
+      businessId: BIZ,
+      itemId: item.id,
+      locationId: f.locationId,
+      quantity: Decimal.of(500n, 3),
+      totalValue: rs("100.00"),
+      updatedAt: "2026-11-01",
+    });
+
+    f.inventory.adjust(BIZ, item.id, f.locationId, Decimal.of(500n, 3), "Count correction", "2026-11-02");
+    const costing = f.inventory.costing(BIZ, item.id, f.locationId);
+    expect(costing.quantity.toString()).toBe("1");
+    expect(costing.totalValue).toEqual(rs("200.00"));
+  });
+
+  it("reports average cost for a hydrated costing row at any scale", () => {
+    const f = makeFinos();
+    const item = makeItem(f);
+    f.store.upsertCosting({
+      businessId: BIZ,
+      itemId: item.id,
+      locationId: f.locationId,
+      quantity: Decimal.of(500n, 3),
+      totalValue: rs("100.00"),
+      updatedAt: "2026-11-02",
+    });
+
+    const row = f.reports.stockReport(BIZ).find((entry) => entry.itemId === item.id)!;
+    expect(row.averageCost).toEqual(rs("200.00"));
+    expect(row.value).toEqual(rs("100.00"));
+  });
+
+  it("computes tax when the effective rate is supplied at a coarser scale", () => {
+    const f = makeFinos();
+    const base = f.store.listTaxRules(BIZ).find((rule) => rule.supplyType === "INTRASTATE")!;
+    const calculation = f.tax.calculate(rs("100.00"), {
+      ...base,
+      components: [{ code: "CGST", rate: Decimal.of(9n, 2), inputEligible: true }],
+    });
+    expect(calculation.totalTax).toEqual(rs("9.00"));
+  });
 });
