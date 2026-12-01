@@ -39,6 +39,6 @@ be assigned before pilot admission.
 
 ## Database recovery
 
-1. Restore point-in-time backup; run a restore drill (RPO ≤ 15 min, RTO ≤ 4 h).
+1. Restore the latest verified backup and run the restore drill in [Operations](../OPERATIONS.md). The daily schedule targets up to 24 hours of data loss when backups complete on schedule. Record the age of the restored snapshot and the measured recovery time.
 2. Replay provider evidence and reconcile payments that occurred after the
    recovered point before resuming normal operations.
