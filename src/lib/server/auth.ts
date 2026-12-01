@@ -337,11 +337,15 @@ export async function loadBusinessView(businessId: string): Promise<BusinessView
 export async function authenticateApiKey(request: Request, permission?: Permission): Promise<{ businessId: string; keyId: string }> {
   const raw = request.headers.get("x-api-key") ?? request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!raw) throw new AuthError(401, "UNAUTHENTICATED", "Missing API key.");
-  const row = (await authPool().query(`SELECT id, business_id, key_hash, permissions FROM finos.api_keys WHERE active`, [])).rows.find((r) => {
-    const a = Buffer.from(r.key_hash, "hex"); const b = Buffer.from(apiKeyHash(raw), "hex");
-    return a.length === b.length && timingSafeEqual(a, b);
-  });
+  const digest = apiKeyHash(raw);
+  const row = (await authPool().query(
+    `SELECT id, business_id, key_hash, permissions FROM finos.api_keys WHERE key_hash = $1 AND active`,
+    [digest],
+  )).rows[0];
   if (!row) throw new AuthError(401, "UNAUTHENTICATED", "Invalid API key.");
+  const a = Buffer.from(String(row.key_hash ?? ""), "hex");
+  const b = Buffer.from(digest, "hex");
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new AuthError(401, "UNAUTHENTICATED", "Invalid API key.");
   const requestedBusinessId = request.headers.get(BUSINESS_HEADER);
   if (requestedBusinessId && requestedBusinessId.toLowerCase() !== String(row.business_id).toLowerCase()) throw new AuthError(403, "FORBIDDEN", "API key cannot access the requested business.");
   if (permission && !(row.permissions as string[] | null)?.includes(permission)) throw new AuthError(403, "FORBIDDEN", `API key lacks ${permission} permission.`);

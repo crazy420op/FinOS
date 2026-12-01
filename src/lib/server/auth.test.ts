@@ -1,6 +1,8 @@
-import { randomBytes, scryptSync } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
-import { passwordHash, roleHasPermission, sameOrigin, sessionTokenFromRequest, verifyStoredPassword } from "./auth";
+import { createHash, randomBytes, scryptSync } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const { authQuery } = vi.hoisted(() => ({ authQuery: vi.fn() }));
+vi.mock("./authDb", () => ({ authPool: () => ({ query: authQuery }) }));
+import { authenticateApiKey, passwordHash, roleHasPermission, sameOrigin, sessionTokenFromRequest, verifyStoredPassword } from "./auth";
 import { POST as logout } from "../../app/api/auth/logout/route";
 
 describe("request authentication boundaries", () => {
@@ -90,5 +92,96 @@ describe("stored password hashes", () => {
       expect(verified.valid).toBe(false);
       expect(verified.upgradedHash).toBeUndefined();
     }
+  });
+});
+
+describe("API key authentication", () => {
+  const syntheticKey = "finos_synthetic_test_key_r13";
+  const digest = createHash("sha256").update(syntheticKey).digest("hex");
+
+  beforeEach(() => {
+    authQuery.mockReset();
+  });
+
+  it("looks up an active key by SHA-256 digest instead of scanning all keys", async () => {
+    authQuery
+      .mockResolvedValueOnce({
+        rows: [{ id: "key-1", business_id: "biz-1", key_hash: digest, permissions: ["sales.view"] }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const auth = await authenticateApiKey(
+      new Request("https://app.test/api/v1/state", {
+        headers: { Authorization: `Bearer ${syntheticKey}`, "x-business-id": "biz-1" },
+      }),
+      "sales.view",
+    );
+
+    expect(auth).toEqual({ businessId: "biz-1", keyId: "key-1" });
+    expect(authQuery).toHaveBeenCalledTimes(2);
+    expect(authQuery.mock.calls[0][0]).toMatch(/WHERE\s+key_hash\s*=\s*\$1\s+AND\s+active/i);
+    expect(authQuery.mock.calls[0][1]).toEqual([digest]);
+    expect(authQuery.mock.calls[1][0]).toMatch(/UPDATE\s+finos\.api_keys\s+SET\s+last_used_at\s*=\s*now\(\)/i);
+    expect(authQuery.mock.calls[1][1]).toEqual(["key-1"]);
+  });
+
+  it("rejects missing API keys without querying the database", async () => {
+    await expect(authenticateApiKey(new Request("https://app.test/api/v1/state"))).rejects.toMatchObject({
+      status: 401,
+      code: "UNAUTHENTICATED",
+    });
+    expect(authQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects revoked or unknown API keys before updating last_used_at", async () => {
+    authQuery.mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      authenticateApiKey(new Request("https://app.test/api/v1/state", { headers: { "x-api-key": syntheticKey } })),
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
+    expect(authQuery).toHaveBeenCalledTimes(1);
+    expect(authQuery.mock.calls[0][1]).toEqual([digest]);
+  });
+
+  it("rejects a mismatched stored digest even if returned by the store", async () => {
+    const otherDigest = createHash("sha256").update("different-synthetic-key").digest("hex");
+    authQuery.mockResolvedValueOnce({
+      rows: [{ id: "key-1", business_id: "biz-1", key_hash: otherDigest, permissions: ["sales.view"] }],
+    });
+
+    await expect(
+      authenticateApiKey(new Request("https://app.test/api/v1/state", { headers: { "x-api-key": syntheticKey } })),
+    ).rejects.toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
+    expect(authQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects keys lacking the required permission scope before recording use", async () => {
+    authQuery.mockResolvedValueOnce({
+      rows: [{ id: "key-1", business_id: "biz-1", key_hash: digest, permissions: ["sales.view"] }],
+    });
+
+    await expect(
+      authenticateApiKey(
+        new Request("https://app.test/api/v1/invoices", { headers: { "x-api-key": syntheticKey } }),
+        "sales.post",
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(authQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects cross-business requests even when the key has the required scope", async () => {
+    authQuery.mockResolvedValueOnce({
+      rows: [{ id: "key-1", business_id: "biz-1", key_hash: digest, permissions: ["sales.post"] }],
+    });
+
+    await expect(
+      authenticateApiKey(
+        new Request("https://app.test/api/v1/invoices", {
+          headers: { "x-api-key": syntheticKey, "x-business-id": "biz-2" },
+        }),
+        "sales.post",
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(authQuery).toHaveBeenCalledTimes(1);
   });
 });
