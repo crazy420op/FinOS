@@ -46,6 +46,11 @@ test("requires verified TLS for remote databases and trusts local transport", ()
     FINOS_AUTH_DATABASE_URL: "postgresql://finos_identity:other-secret@127.0.0.1/finos_test",
   };
   assert.ok(productionConfig(local).workspace);
+  for (const option of ["host", "hostaddr", "port"]) {
+    const url = new URL(local.FINOS_DATABASE_URL);
+    url.searchParams.set(option, option === "port" ? "5432" : "db.example");
+    assert.throws(() => productionConfig({ ...local, FINOS_DATABASE_URL: url.toString() }), /URL authority/);
+  }
 });
 
 test("the disposable release exception is narrow and cannot authorize production", () => {

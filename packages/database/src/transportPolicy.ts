@@ -28,6 +28,9 @@ export function assertDatabaseTransport(
   url: URL,
   env: Record<string, string | undefined> = process.env,
 ): void {
+  if (url.searchParams.has("host") || url.searchParams.has("hostaddr") || url.searchParams.has("port")) {
+    throw new Error("Specify the database host and port in the URL authority.");
+  }
   const modes = url.searchParams.getAll("sslmode");
   if (modes.length > 1) {
     throw new Error("Database transport must specify a single sslmode.");
