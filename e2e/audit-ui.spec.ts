@@ -339,7 +339,7 @@ test("R5: custom scrollbars apply standard properties in light and dark mode, ke
   await navigateModule(page, "Inventory");
   await page.getByRole("tab", { name: "Stock movements", exact: true }).click();
 
-  const scroller = page.locator(".scroll-slim").first();
+  const scroller = page.getByRole("region", { name: "Stock movements table", exact: true });
   await expect(scroller).toBeVisible();
 
   for (const theme of ["light", "dark"] as const) {
@@ -347,8 +347,7 @@ test("R5: custom scrollbars apply standard properties in light and dark mode, ke
     await page.getByRole("menuitem", { name: theme === "light" ? "Light" : "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
 
-    const metrics = await page.evaluate(() => {
-      const el = document.querySelector<HTMLElement>(".scroll-slim")!;
+    const metrics = await scroller.evaluate((el) => {
       const style = getComputedStyle(el);
       const rootStyle = getComputedStyle(document.documentElement);
       const canvas = document.createElement("canvas");
@@ -399,19 +398,23 @@ test("R5: custom scrollbars apply standard properties in light and dark mode, ke
   // Verify keyboard scrolling on overflowing .scroll-slim pane (Stock movements + Item detail drawer)
   const canScrollTable = await scroller.evaluate((el) => el.scrollHeight > el.clientHeight);
   expect(canScrollTable).toBe(true);
-  await scroller.evaluate((el) => el.focus());
+  await scroller.focus();
+  await expect(scroller).toBeFocused();
+  const tableStart = await scroller.evaluate((el) => el.scrollTop);
   await page.keyboard.press("PageDown");
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(tableStart);
 
   // Also verify keyboard scroll inside ItemDetailDrawer .scroll-slim body
   await page.getByRole("tab", { name: "Stock valuation", exact: true }).click();
   await page.getByRole("button", { name: `Open item ${ITEMS[0].name}`, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: ITEMS[0].name, exact: true });
-  const drawerScroller = drawer.locator(".scroll-slim");
+  const drawerScroller = drawer.getByRole("region", { name: "Item details", exact: true });
   expect(await drawerScroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-  await drawerScroller.evaluate((el) => (el as HTMLElement).focus());
+  await drawerScroller.focus();
+  await expect(drawerScroller).toBeFocused();
+  const drawerStart = await drawerScroller.evaluate((el) => el.scrollTop);
   await page.keyboard.press("PageDown");
-  expect(await drawerScroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => drawerScroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(drawerStart);
 
   expect(pageErrors).toEqual([]);
 });

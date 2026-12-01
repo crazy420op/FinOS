@@ -201,7 +201,12 @@ export function Inventory() {
             description="Every inventory change is a posted movement with a source. Cost is recomputed per item in date order."
             bodyClassName="p-0"
           >
-            <div className="max-h-[600px] overflow-y-auto scroll-slim">
+            <div
+              role="region"
+              aria-label="Stock movements table"
+              tabIndex={0}
+              className="max-h-[600px] overflow-y-auto scroll-slim"
+            >
               <Table>
                 <TableHeader className="sticky top-0 bg-card">
                   <TableRow>
@@ -340,7 +345,12 @@ function ItemDetailDrawer({
                 {item.sku} · HSN {item.hsn}
               </SheetDescription>
             </SheetHeader>
-            <div className="flex-1 space-y-4 overflow-y-auto scroll-slim p-5">
+            <div
+              role="region"
+              aria-label="Item details"
+              tabIndex={0}
+              className="flex-1 space-y-4 overflow-y-auto scroll-slim p-5"
+            >
               <div className="grid grid-cols-2 gap-3">
                 <Stat label="On hand" value={`${formatQty(qty)} ${item.unit}`} />
                 <Stat label="Avg cost" value={formatINR(avgCost)} />
