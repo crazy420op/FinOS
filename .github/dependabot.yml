@@ -1,0 +1,27 @@
+version: 2
+# Update path for R16 pins. Review the signed commit or registry digest in
+# each proposed PR before merging; pins are intentionally immutable.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps-actions)"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps-docker)"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps-compose)"
+    open-pull-requests-limit: 5

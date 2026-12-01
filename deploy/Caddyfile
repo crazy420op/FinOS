@@ -1,14 +1,24 @@
 {$FINOS_DOMAIN:pilot.nomadictech.space} {
-    header {
-        Strict-Transport-Security "max-age=31536000"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        X-Robots-Tag "noindex, nofollow"
-    }
-    request_body {
-        max_size 10MB
-    }
-    reverse_proxy web:3000 {
-        header_up X-Real-IP {remote_host}
-    }
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-Robots-Tag "noindex, nofollow"
+		Reporting-Endpoints "csp-endpoint=\"/csp-reports\""
+	}
+	request_body {
+		max_size 10MB
+	}
+	@csp_report {
+		method POST
+		path /csp-reports
+	}
+	handle @csp_report {
+		respond 204
+	}
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
 }

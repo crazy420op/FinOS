@@ -42,3 +42,76 @@ test('default evidence output leaves the evaluated working tree clean', async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AI criteria dispatch to executable assertions, not source text matching', async () => {
+  const loop = new VerificationLoop({ evidenceDir: mkdtempSync(join(tmpdir(), 'finos-loop-ai-')) });
+  const seen = [];
+  loop.runVitestAssertions = async assertions => {
+    seen.push(assertions.map(a => `${a.file}::${a.leaf}`));
+    return { passed: true, output: 'stubbed' };
+  };
+  loop.checkAiBehavior = () => {
+    seen.push('ai-eval');
+    return { passed: true, output: 'stubbed' };
+  };
+
+  for (const criterion of ['no mutation ids', 'source links', 'consent gating', 'zero financial data egress']) {
+    const result = await loop.evaluateCriterion(criterion, 1);
+    assert.equal(result.passed, true, `${criterion}: ${result.output}`);
+  }
+  assert.deepEqual(seen.find(entry => Array.isArray(entry) && entry[0].includes('resolver.test.ts')), [
+    'src/lib/copilot/resolver.test.ts::catalog contains no mutation ids',
+  ]);
+  assert.ok(seen.includes('ai-eval'));
+});
+
+test('actual default specification is readable and evaluates without stale helpers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finos-loop-default-'));
+  try {
+    const loop = new VerificationLoop({ evidenceDir: dir });
+    const requirements = await loop.readSpecification();
+    assert.ok(requirements.length > 0);
+    const criteria = requirements.flatMap(r => r.criteria);
+    assert.ok(criteria.some(c => c.includes('Zero Financial Data Egress')));
+
+    const calls = [];
+    const stub = name => async () => {
+      calls.push(name);
+      return { passed: true, output: 'stubbed' };
+    };
+    loop.runVerify = stub('verify');
+    loop.runTypecheck = stub('typecheck');
+    loop.runLint = stub('lint');
+    loop.runBuild = stub('build');
+    loop.runTests = stub('tests');
+    loop.runVitestAssertions = async assertions => {
+      calls.push(`vitest:${assertions.length}`);
+      return { passed: true, output: 'stubbed' };
+    };
+    loop.checkAiBehavior = () => {
+      calls.push('ai-eval');
+      return { passed: true, output: 'stubbed' };
+    };
+
+    for (const criterion of criteria) {
+      const result = await loop.evaluateCriterion(criterion, 1);
+      assert.equal(typeof result.passed, 'boolean');
+      assert.ok(!/ENOENT|tokeneconomizer/i.test(result.output || ''), `${criterion}: ${result.output}`);
+    }
+    assert.ok(calls.includes('ai-eval'), 'default spec must exercise the executable AI eval');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('mutation-id helper runs the real catalog assertion', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finos-loop-catalog-'));
+  try {
+    const loop = new VerificationLoop({ evidenceDir: dir });
+    const result = await loop.checkNoMutationIds();
+    assert.equal(result.passed, true, result.output);
+    assert.match(result.output, /Executed 1 assertions/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

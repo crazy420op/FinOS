@@ -1,11 +1,14 @@
 // Verification loop implementation based on claude.com guidance
 // Implements: read -> change -> run -> observe -> fix -> recheck cycle
 
-import { execSync } from 'child_process';
+import { execSync, spawnSync } from 'child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
-import { join, resolve } from 'path';
+import { join, resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import chalk from 'chalk';
+import { parseVitestJsonOutput } from './ai-eval.mjs';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export class VerificationLoop {
   constructor(options = {}) {
@@ -127,7 +130,7 @@ export class VerificationLoop {
       'build': () => this.runBuild(),
       'tests pass': () => this.runTests(),
       'consent gating': () => this.checkConsentGating(),
-      'token usage': () => this.checkTokenUsage(),
+      'zero financial data egress': () => this.checkAiBehavior(),
       'source links': () => this.checkSourceLinks(),
       'no mutation ids': () => this.checkNoMutationIds(),
     };
@@ -188,59 +191,95 @@ export class VerificationLoop {
     }
   }
 
-  async checkConsentGating() {
-    // Check AI endpoints have proper consent checks
-    const endpoints = [
-      'src/app/api/v1/ai/signals/route.ts',
-      'src/app/api/v1/copilot/route.ts',
-      'src/app/api/v1/settings/ai/route.ts',
-    ];
+  // Execute named test leaves and match their reported status. Reading source
+  // text cannot prove behavior and previously produced false mutation results.
+  runVitestAssertions(assertions) {
+    const files = [...new Set(assertions.map(a => a.file))];
+    const vitest = resolve(repoRoot, 'node_modules/vitest/vitest.mjs');
+    const result = spawnSync(process.execPath, [vitest, 'run', ...files, '--reporter=json', '--silent'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (result.error) return { passed: false, output: result.error.message };
+    if (result.status !== 0) {
+      return { passed: false, output: result.stderr?.trim() || `Vitest exited ${result.status}` };
+    }
 
-    for (const endpoint of endpoints) {
-      const content = readFileSync(endpoint, 'utf8');
-      if (!content.includes('getAiConsent') || !content.includes('consent.narrationEnabled')) {
-        return { passed: false, output: `Endpoint ${endpoint} missing consent checks` };
+    const actual = parseVitestJsonOutput(result.stdout);
+    const missing = [];
+    const failed = [];
+    for (const expected of assertions) {
+      const match = actual.find(a =>
+        resolve(repoRoot, a.file) === resolve(repoRoot, expected.file) && a.title === expected.leaf
+      );
+      if (!match) {
+        missing.push(`${expected.file}: ${expected.leaf}`);
+      } else if (match.status !== 'passed') {
+        failed.push(`${expected.leaf}: ${match.status}`);
       }
     }
-    return { passed: true, output: 'Consent gating verified' };
+    if (missing.length || failed.length) {
+      return {
+        passed: false,
+        output: [
+          missing.length ? `Assertions not executed: ${missing.join(', ')}` : '',
+          failed.length ? `Assertions not passed: ${failed.join(', ')}` : '',
+        ].filter(Boolean).join('; '),
+      };
+    }
+    return { passed: true, output: `Executed ${assertions.length} assertions` };
   }
 
-  async checkTokenUsage() {
-    // Check TokenEconomizer integration
-    const tokensFile = 'src/lib/server/tokeneconomizer.ts';
-    const content = readFileSync(tokensFile, 'utf8');
-    if (!content.includes('consumeTokens') || !content.includes('checkCapabilityLimit')) {
-      return { passed: false, output: 'TokenEconomizer not integrated' };
+  // The shipped AI boundary is proven by its canonical executable manifest,
+  // not by a removed token-economizer module or source text matching.
+  checkAiBehavior() {
+    const result = spawnSync(process.execPath, [resolve(repoRoot, 'scripts/ai-eval.mjs')], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (result.error) return { passed: false, output: result.error.message };
+    const summary = result.stdout?.match(/Summary:\s*(\d+) passed,\s*(\d+) unverified\/partial,\s*(\d+) failed/);
+    if (result.status !== 0 || !summary || Number(summary[3]) > 0) {
+      return { passed: false, output: result.stderr?.trim() || result.stdout?.trim() || `AI eval exited ${result.status}` };
     }
-    return { passed: true, output: 'Token usage controls present' };
+    return { passed: true, output: `AI eval: ${summary[1]} passed, ${summary[2]} unverified, ${summary[3]} failed` };
+  }
+
+  async checkConsentGating() {
+    return this.runVitestAssertions([
+      { file: 'src/app/api/v1/ai/signals/route.test.ts', leaf: 'requires reports.view permission' },
+      { file: 'src/app/api/v1/copilot/route.test.ts', leaf: 'returns 410 Gone for the deprecated endpoint' },
+      {
+        file: 'src/app/api/v1/settings/ai/route.test.ts',
+        leaf: 'rejects provider without narration consent (validateConsentState)',
+      },
+    ]);
   }
 
   async checkSourceLinks() {
-    // Check signals have source paths
-    const signalsFile = 'src/lib/ai/signals.ts';
-    const content = readFileSync(signalsFile, 'utf8');
-    if (!content.includes('source: { label:') || !content.includes('path: ')) {
-      return { passed: false, output: 'Source links missing in signals' };
-    }
-    return { passed: true, output: 'Source links verified' };
+    return this.runVitestAssertions([
+      {
+        file: 'src/lib/server/ai/signals.test.ts',
+        leaf: 'only carries navigation actions, fixed report paths and 1-4 facts',
+      },
+    ]);
   }
 
   async checkNoMutationIds() {
-    const catalogFile = 'src/lib/copilot/catalog.ts';
-    const content = readFileSync(catalogFile, 'utf8');
-    if (content.includes('mutation') || content.includes('delete') || content.includes('post')) {
-      return { passed: false, output: 'Mutation actions found in catalog' };
-    }
-    return { passed: true, output: 'No mutation IDs in catalog' };
+    return this.runVitestAssertions([
+      { file: 'src/lib/copilot/resolver.test.ts', leaf: 'catalog contains no mutation ids' },
+    ]);
   }
 
   suggestFix(criterion, result) {
     const suggestions = {
       'npm run verify': 'Run `npm run verify -- --require-db` locally and fix failing checks',
-      'consent gating': 'Add `getAiConsent` call and permission checks to the endpoint',
-      'token usage': 'Integrate TokenEconomizer consumeTokens() before API calls',
-      'source links': 'Add source object with label and path to each signal',
-      'no mutation ids': 'Remove any mutation-related actions from catalog.ts',
+      'consent gating': 'Fix the failing consent route assertion reported by Vitest',
+      'zero financial data egress': 'Run `node scripts/ai-eval.mjs` and repair the failing executable proof',
+      'source links': 'Fix the signals fixed-report-path assertion in signals.test.ts',
+      'no mutation ids': 'Fix the catalog mutation-id assertion in resolver.test.ts',
     };
 
     for (const [key, suggestion] of Object.entries(suggestions)) {
