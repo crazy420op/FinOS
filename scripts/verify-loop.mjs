@@ -41,6 +41,16 @@ export class VerificationLoop {
   parseRequirements(content) {
     const requirements = [];
     const lines = content.split('\n');
+    const automationStart = lines.findIndex(line => line.trimEnd() === '## Automated checks');
+    if (automationStart >= 0) {
+      const sectionEnd = lines.findIndex((line, index) => index > automationStart && /^#{1,2} /.test(line));
+      const criteria = lines.slice(automationStart + 1, sectionEnd < 0 ? undefined : sectionEnd)
+        .flatMap(line => {
+          const check = /^- \[[ xX]\] (.+)$/.exec(line.trimEnd());
+          return check ? [check[1]] : [];
+        });
+      return criteria.length ? [{ title: 'Automated checks', criteria, evidence: [] }] : [];
+    }
     let currentReq = null;
 
     for (const line of lines) {

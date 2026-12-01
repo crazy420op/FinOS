@@ -3,6 +3,13 @@
 Date: 16 November 2026
 Scope: local-only deterministic assistant. Remote narration is not shipped.
 
+## Automated checks
+
+- [ ] Consent gating
+- [ ] Zero Financial Data Egress
+- [ ] Source links
+- [ ] No mutation ids
+
 ## What changed
 
 - `src/lib/ai/signals.ts` - shared attention-signal contract and navigation-only

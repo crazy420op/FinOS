@@ -70,7 +70,7 @@ test('actual default specification is readable and evaluates without stale helpe
   try {
     const loop = new VerificationLoop({ evidenceDir: dir });
     const requirements = await loop.readSpecification();
-    assert.ok(requirements.length > 0);
+    assert.deepEqual(requirements.map(requirement => requirement.title), ['Automated checks']);
     const criteria = requirements.flatMap(r => r.criteria);
     assert.ok(criteria.some(c => c.includes('Zero Financial Data Egress')));
 
@@ -95,10 +95,10 @@ test('actual default specification is readable and evaluates without stale helpe
 
     for (const criterion of criteria) {
       const result = await loop.evaluateCriterion(criterion, 1);
-      assert.equal(typeof result.passed, 'boolean');
-      assert.ok(!/ENOENT|tokeneconomizer/i.test(result.output || ''), `${criterion}: ${result.output}`);
+      assert.equal(result.passed, true, `${criterion}: ${result.output}`);
     }
     assert.ok(calls.includes('ai-eval'), 'default spec must exercise the executable AI eval');
+    assert.deepEqual(calls, ['vitest:3', 'ai-eval', 'vitest:1', 'vitest:1']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
