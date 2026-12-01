@@ -5,7 +5,7 @@
 // failed read omits the signal and increments `checks.unavailable`; it never
 // invents a conclusion.
 
-import { Money } from "@finos/domain";
+import { Money, kolkataToday } from "@finos/domain";
 import type { PartyAging } from "@finos/domain";
 import type { Workspace } from "@/lib/server/workspace";
 import type {
@@ -28,14 +28,7 @@ const MONEY_EXCEPTION_KINDS: ReadonlySet<string> = new Set([
   "UNBALANCED_TRIAL_BALANCE",
 ]);
 
-export function kolkataToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
+export { kolkataToday };
 
 export function isValidPeriod(period: string): boolean {
   return MONTH_RE.test(period);

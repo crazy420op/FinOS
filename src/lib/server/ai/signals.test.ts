@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Money } from "@finos/domain";
 import type { PartyAging } from "@finos/domain";
 import { buildAttentionSignals, isValidPeriod, monthEnd } from "./signals";
@@ -475,6 +475,30 @@ describe("attention signals", () => {
       const lookup1 = signalForModule(feed.signals, "sales");
       const lookup2 = signalForModule(feed.signals, "sales");
       expect(lookup1).toBe(lookup2);
+    });
+  });
+
+  describe("Kolkata midnight and fiscal-year rollover", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("uses the Kolkata business date for default asOf while preserving UTC timestamps", () => {
+      vi.useFakeTimers();
+
+      vi.setSystemTime(new Date("2026-03-31T18:29:59.999Z"));
+      expect(() => buildAttentionSignals(makeWorkspace(), "2026-04")).toThrow(
+        /future/i,
+      );
+      const marchFeed = buildAttentionSignals(makeWorkspace(), "2026-03");
+      expect(marchFeed.asOf).toBe("2026-03-31");
+      expect(marchFeed.generatedAt).toBe("2026-03-31T18:29:59.999Z");
+
+      vi.setSystemTime(new Date("2026-03-31T19:00:00.000Z"));
+      const aprilFeed = buildAttentionSignals(makeWorkspace(), "2026-04");
+      expect(aprilFeed.asOf).toBe("2026-04-01");
+      expect(aprilFeed.generatedAt).toBe("2026-03-31T19:00:00.000Z");
+      expect(aprilFeed.expiresAt).toBe("2026-03-31T23:00:00.000Z");
     });
   });
 });

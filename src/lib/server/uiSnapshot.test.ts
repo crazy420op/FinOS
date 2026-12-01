@@ -888,4 +888,79 @@ describe("uiSnapshot edge behavior and invariants", () => {
       expect(optimizedSnapshot).toEqual(baselineSnapshot);
     });
   });
+
+  describe("8. Kolkata business date and fiscal-year rollover", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("rolls period, FY, and effective tax rules at Kolkata midnight while preserving UTC timestamps", () => {
+      const catId = "cat-fy-rollover";
+      const eventTimestamp = "2026-03-31T19:00:00.000Z";
+      const item: Item = {
+        id: "item-rollover",
+        businessId: "biz-1",
+        sku: "SKU-ROLL",
+        name: "Rollover Item",
+        hsn: "8471",
+        baseUnit: "NOS",
+        taxCategoryId: catId,
+        reorderLevel: 0,
+        active: true,
+        version: 1,
+      };
+      const taxRules: TaxRuleVersion[] = [
+        {
+          id: "rule-fy25",
+          businessId: "biz-1",
+          taxCategoryId: catId,
+          supplyType: "INTRASTATE",
+          effectiveFrom: "2025-04-01",
+          effectiveTo: "2026-03-31",
+          components: [{ code: "CGST", rate: Decimal.fromString("0.05", CATALOGUE_SCALE) }],
+        },
+        {
+          id: "rule-fy26",
+          businessId: "biz-1",
+          taxCategoryId: catId,
+          supplyType: "INTRASTATE",
+          effectiveFrom: "2026-04-01",
+          components: [{ code: "CGST", rate: Decimal.fromString("0.18", CATALOGUE_SCALE) }],
+        },
+      ];
+      const invoices: Invoice[] = [
+        {
+          id: "inv-rollover",
+          businessId: "biz-1",
+          number: "INV-ROLL-001",
+          seriesId: "series-1",
+          buyerPartyId: "p-1",
+          invoiceDate: "2026-04-01",
+          status: "POSTED",
+          supplyType: "INTRASTATE",
+          placeOfSupply: "27",
+          lines: [],
+          totals: { taxable: Money.zero(), tax: Money.zero(), total: Money.zero() },
+          journalIds: [],
+          version: 1,
+          createdAt: eventTimestamp,
+        },
+      ];
+      const { workspace, business } = makeWorkspaceFromState({ items: [item], taxRules, invoices });
+
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-03-31T18:29:59.999Z"));
+      const beforeMidnight = buildUiSnapshot(workspace, business);
+      expect(beforeMidnight.business.fy).toBe("FY 2025-26");
+      expect(beforeMidnight.business.period).toBe("2026-03");
+      expect(beforeMidnight.items[0]?.taxRate).toBe(5);
+
+      vi.setSystemTime(new Date("2026-03-31T19:00:00.000Z"));
+      const afterMidnight = buildUiSnapshot(workspace, business);
+      expect(afterMidnight.business.fy).toBe("FY 2026-27");
+      expect(afterMidnight.business.period).toBe("2026-04");
+      expect(afterMidnight.items[0]?.taxRate).toBe(18);
+      expect(afterMidnight.invoices[0]?.createdAt).toBe(eventTimestamp);
+    });
+  });
 });

@@ -1,5 +1,7 @@
 // Money helpers — integer paise everywhere per build plan §4.
 
+import { kolkataToday } from "@finos/domain/dates";
+
 export function formatINR(paise: number, opts?: { showSymbol?: boolean; sign?: boolean }): string {
   const showSymbol = opts?.showSymbol ?? true;
   const sign = opts?.sign ?? false;
@@ -43,8 +45,8 @@ export function parsePaise(input: string): number {
   return Math.round(n * 100);
 }
 
-export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+export function todayISO(now: Date = new Date()): string {
+  return kolkataToday(now);
 }
 
 export function formatDate(iso: string): string {

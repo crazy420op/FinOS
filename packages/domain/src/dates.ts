@@ -1,3 +1,5 @@
+import { validationError } from "./errors.js";
+
 /**
  * Business dates are Asia/Kolkata calendar dates (YYYY-MM-DD) and are kept
  * distinct from UTC ingestion/posting timestamps. A device clock never
@@ -8,6 +10,28 @@ export type BusinessDate = string; // "YYYY-MM-DD"
 export type Instant = string; // ISO-8601 UTC, e.g. "2026-11-01T06:00:00.000Z"
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const KOLKATA_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Current business date ("YYYY-MM-DD") in the Asia/Kolkata calendar. */
+export function kolkataToday(now: Date = new Date()): BusinessDate {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new RangeError("Invalid instant for Asia/Kolkata business date");
+  }
+  const parts = KOLKATA_DATE_FORMATTER.formatToParts(now);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) {
+    throw new RangeError(`Unable to format Asia/Kolkata date for ${now.toISOString()}`);
+  }
+  return `${year}-${month}-${day}`;
+}
 
 export interface DateParts {
   year: number;
@@ -46,6 +70,14 @@ export function isValidBusinessDate(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Validate a calendar business date at domain entry, throwing a 422 DomainError. */
+export function assertBusinessDate(value: string, field = "businessDate"): BusinessDate {
+  if (!isValidBusinessDate(value)) {
+    throw validationError(field, `${field} must be a valid YYYY-MM-DD business date`);
+  }
+  return value;
 }
 
 /** Indian financial year runs 1 April – 31 March. */

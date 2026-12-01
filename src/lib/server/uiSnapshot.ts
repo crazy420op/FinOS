@@ -1,3 +1,4 @@
+import { accountingPeriodOf, kolkataToday, parseBusinessDate } from "@finos/domain";
 import type { BusinessView } from "./auth";
 import type { Workspace } from "./workspace";
 import type { PersistedPayload } from "@/lib/store";
@@ -7,10 +8,10 @@ const iso = (value: string | undefined): string => value?.slice(0, 10) ?? "";
 
 export function buildUiSnapshot(workspace: Workspace, business: BusinessView): PersistedPayload {
   const state = workspace.store.snapshot();
-  const today = new Date();
-  const todayIso = today.toISOString().slice(0, 10);
+  const todayIso = kolkataToday();
+  const { year, month } = parseBusinessDate(todayIso);
   const fyStart = business.financialYearStartMonth ?? 4;
-  const fyYear = today.getUTCFullYear() - (today.getUTCMonth() + 1 < fyStart ? 1 : 0);
+  const fyYear = year - (month < fyStart ? 1 : 0);
   const partyById = new Map(state.parties.map((p) => [p.id, p]));
 
   // 1. Pre-index active intrastate tax rules per category (preserving effective dates and stable tie)
@@ -152,7 +153,7 @@ export function buildUiSnapshot(workspace: Workspace, business: BusinessView): P
     business: {
       address: business.address, stateCode: business.stateCode,
       id: business.id, name: business.name, legalName: business.legalName, upiId: business.upiId, gstin: business.gstin ?? "",
-      city: business.city ?? "", state: business.state ?? "", placeOfSupply: business.placeOfSupply ?? business.stateCode ?? "", fy: `FY ${fyYear}-${String((fyYear + 1) % 100).padStart(2, "0")}`, financialYearStartMonth: fyStart, period: today.toISOString().slice(0, 7), currency: "INR",
+      city: business.city ?? "", state: business.state ?? "", placeOfSupply: business.placeOfSupply ?? business.stateCode ?? "", fy: `FY ${fyYear}-${String((fyYear + 1) % 100).padStart(2, "0")}`, financialYearStartMonth: fyStart, period: accountingPeriodOf(todayIso), currency: "INR",
     },
     accounts: state.accounts.map((a) => ({ code: a.code, name: a.name, type: a.type.toLowerCase() as "asset" | "liability" | "equity" | "income" | "expense", isControl: Boolean(a.control), openingBalance: 0 })),
     parties: state.parties.map((p) => ({ id: p.id, name: p.name, type: p.kind.toLowerCase() as "customer" | "supplier" | "both", gstin: p.gstin, phone: p.phone, email: p.email, city: p.addresses[0]?.city ?? "", state: p.addresses[0]?.stateCode ?? "", placeOfSupply: p.addresses[0]?.stateCode ?? "", creditDays: p.creditDays, openingReceivable: 0, openingPayable: 0, createdAt: iso(p.createdAt) })),
