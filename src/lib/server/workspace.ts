@@ -55,6 +55,12 @@ export interface Workspace {
   sellerState?: string;
   store: MemoryStore;
   services: WorkspaceServices;
+  /**
+   * Set when this command replays a record persisted before request hashing was
+   * canonicalized. `executeIdempotent` presents the stored digest so the retry
+   * is recognised instead of being reported as a key reuse.
+   */
+  legacyReplay?: LegacyReplayMatch;
 }
 
 export interface CommandOutcome<T> {
@@ -161,6 +167,27 @@ export function invalidateAllWorkspaces(): void {
   cache.clear();
 }
 
+export interface CommandReplay {
+  operation: string;
+  key: string;
+  requestHash: string;
+  legacyRequestHash?: string;
+}
+
+export interface LegacyReplayMatch {
+  operation: string;
+  key: string;
+  requestHash: string;
+  legacyRequestHash: string;
+}
+
+function matchesReplayHash(recordHash: string, replay: CommandReplay): boolean {
+  return (
+    recordHash === replay.requestHash ||
+    (replay.legacyRequestHash !== undefined && recordHash === replay.legacyRequestHash)
+  );
+}
+
 /**
  * Run a domain command and durably persist its effects.
  *
@@ -172,7 +199,7 @@ export async function runCommand<T>(
   businessId: string,
   expectedVersion: bigint | null | undefined,
   fn: (workspace: Workspace) => T,
-  replay?: { operation: string; key: string; requestHash: string },
+  replay?: CommandReplay,
 ): Promise<CommandOutcome<T>> {
   const prior = pending.get(businessId) ?? Promise.resolve();
   let release!: () => void;
@@ -183,21 +210,33 @@ export async function runCommand<T>(
     const committed = await loadWorkspace(businessId);
     const conflict = expectedVersion != null && expectedVersion !== committed.version
       ? new VersionConflictError(businessId, committed.version, expectedVersion) : undefined;
+    const known = replay ? committed.store.getRecord(businessId, replay.operation, replay.key) : undefined;
+    const live = known && known.expiresAt >= systemClock.now() ? known : undefined;
     if (conflict) {
-      const record = replay && committed.store.getRecord(businessId, replay.operation, replay.key);
-      if (!record || record.requestHash !== replay?.requestHash || record.expiresAt < systemClock.now()) {
-        throw conflict;
-      }
+      if (!live || !matchesReplayHash(live.requestHash, replay!)) throw conflict;
     }
+    // A record written before canonical request hashing carries the legacy
+    // digest. Present it to IdempotencyService only for this exact replay, so the
+    // in-flight retry is recognised while the stored record is left untouched.
+    const legacyReplay: LegacyReplayMatch | undefined = live && replay?.legacyRequestHash !== undefined
+      && live.requestHash === replay.legacyRequestHash && replay.legacyRequestHash !== replay.requestHash
+      ? {
+        operation: replay.operation,
+        key: replay.key,
+        requestHash: replay.requestHash,
+        legacyRequestHash: replay.legacyRequestHash,
+      }
+      : undefined;
     // Readers retain the committed store while this command awaits its flush.
     const workspace = buildWorkspace(businessId, committed.version, committed.store.snapshot(), committed.sellerState);
+    workspace.legacyReplay = legacyReplay;
     const result = fn(workspace);
     const changes = workspace.store.drainChanges();
     // A known replay may read its result, but stale requests must never publish writes.
     if (conflict && changes.length) throw conflict;
     if (changes.length === 0) return { result, version: workspace.version };
     const version = await workspaceRepo().persist(businessId, workspace.version, changes);
-    cache.set(businessId, { ...workspace, version });
+    cache.set(businessId, { ...workspace, version, legacyReplay: undefined });
     return { result, version };
   } catch (error) {
     invalidateWorkspace(businessId);

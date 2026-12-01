@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiError, apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { loadWorkspace } from "@/lib/server/workspace";
 import { buildUiSnapshot } from "@/lib/server/uiSnapshot";
-import { expectedVersion, idempotencyKey, jsonBody } from "@/lib/server/commands";
+import { idempotencyKey, jsonBody, requiredExpectedVersion } from "@/lib/server/commands";
 import { executeIrnGeneration, reconcileIrnStatus, IrnPersistenceError } from "@/lib/server/gstOperations";
 
 export async function POST(req: NextRequest) {
@@ -33,8 +33,8 @@ export async function POST(req: NextRequest) {
       return setCors(apiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required for IRN generation."));
     }
 
-    // Step 3: Optimistic concurrency check
-    const expected = expectedVersion(req, body);
+    // Step 3: Optimistic concurrency check (required for IRN generation; reconcile runs read-and-finalize)
+    const expected = body.action === "reconcile" ? null : requiredExpectedVersion(req, body);
     const workspace = await loadWorkspace(businessId);
     const state = buildUiSnapshot(workspace, business);
 

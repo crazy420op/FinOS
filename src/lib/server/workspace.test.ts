@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryStore } from "@finos/domain";
+import { executeIdempotent, legacyRequestHash, requestHash } from "./commands";
 import { invalidateAllWorkspaces, loadWorkspace, runCommand, seedChartForBusiness } from "./workspace";
 
 const repo = vi.hoisted(() => ({ getVersion: vi.fn(), hydrate: vi.fn(), loadSnapshot: vi.fn(), persist: vi.fn() }));
@@ -69,6 +70,42 @@ describe("workspace commit visibility", () => {
     expect(repo.persist).toHaveBeenCalledOnce();
   });
 
+  it("replays a record persisted under the legacy request digest across a canonicalization rollout", async () => {
+    // A record committed before canonicalized hashing (key order dependent) must
+    // still replay once the deployment stores the canonicalized digest.
+    const body = { amount: "10.00", method: "CASH", businessDate: "2026-11-01" };
+    const canonical = requestHash(body);
+    const legacy = legacyRequestHash(body);
+    const fixture = new MemoryStore();
+    fixture.putRecord({ businessId: "test", operation: "receipt.record", key: "legacy-key", requestHash: legacy, response: { receiptId: "receipt-legacy" }, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    repo.getVersion.mockResolvedValue(BigInt(2));
+    const execute = vi.fn(() => ({ receiptId: "receipt-new" }));
+    const replay = { operation: "receipt.record", key: "legacy-key", requestHash: canonical, legacyRequestHash: legacy };
+    const command = (workspace: Awaited<ReturnType<typeof loadWorkspace>>) =>
+      executeIdempotent(workspace, "test", "receipt.record", "legacy-key", body, execute);
+    const retried = await runCommand("test", BigInt(1), command, replay);
+    expect(retried.result).toEqual({ result: { receiptId: "receipt-legacy" }, replayed: true });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
+  it("does not replay a legacy digest when the retried request carries a different body", async () => {
+    const stored = { amount: "10.00", method: "CASH", businessDate: "2026-11-01" };
+    const other = { amount: "11.00", method: "CASH", businessDate: "2026-11-02" };
+    const fixture = new MemoryStore();
+    fixture.putRecord({ businessId: "test", operation: "receipt.record", key: "legacy-key", requestHash: legacyRequestHash(stored), response: { receiptId: "receipt-legacy" }, createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    repo.getVersion.mockResolvedValue(BigInt(2));
+    const execute = vi.fn();
+    const replay = { operation: "receipt.record", key: "legacy-key", requestHash: requestHash(other), legacyRequestHash: legacyRequestHash(other) };
+    const command = (workspace: Awaited<ReturnType<typeof loadWorkspace>>) =>
+      executeIdempotent(workspace, "test", "receipt.record", "legacy-key", other, execute);
+    await expect(runCommand("test", BigInt(1), command, replay)).rejects.toMatchObject({ name: "VersionConflictError" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
   it("still rejects stale versions for a new key before executing any mutation", async () => {
     const execute = vi.fn();
     await expect(runCommand("test", BigInt(0), execute, { operation: "receipt.record", key: "new-key", requestHash: "new-hash" })).rejects.toBeInstanceOf(Error);
@@ -130,5 +167,66 @@ describe("workspace commit visibility", () => {
     expect(after.version).toBe(BigInt(2));
     expect(after.store.snapshot().accounts.length).toBeGreaterThan(0);
     expect(before.store.snapshot().accounts).toHaveLength(0);
+  });
+
+  it("replays an in-flight retry whose record was hashed before canonicalization", async () => {
+    const body = { amount: "10.00", partyId: "party", allocations: [{ invoiceId: "invoice", amount: "1.00" }] };
+    const fixture = new MemoryStore();
+    fixture.putRecord({
+      businessId: "test", operation: "receipt.record", key: "legacy-key",
+      requestHash: legacyRequestHash(body), response: { receiptId: "legacy-receipt" },
+      createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+    });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    repo.getVersion.mockResolvedValue(BigInt(2));
+    const execute = vi.fn();
+    const command = runCommand("test", BigInt(2), workspace =>
+      executeIdempotent(workspace, "test", "receipt.record", "legacy-key", body, execute),
+      { operation: "receipt.record", key: "legacy-key", requestHash: requestHash(body), legacyRequestHash: legacyRequestHash(body) },
+    );
+    expect((await command).result).toEqual({ result: { receiptId: "legacy-receipt" }, replayed: true });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
+  it("accepts a legacy-hashed record after the caller's version went stale", async () => {
+    const body = { supplierPartyId: "party", billDate: "2026-11-01", lines: [{ description: "Test", hsn: "8479", quantity: "1", unit: "NOS", unitPrice: "100.00" }] };
+    const fixture = new MemoryStore();
+    fixture.putRecord({
+      businessId: "test", operation: "bill.post", key: "legacy-retry",
+      requestHash: legacyRequestHash(body), response: { billId: "legacy-bill" },
+      createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+    });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    repo.getVersion.mockResolvedValue(BigInt(3));
+    const execute = vi.fn();
+    const command = runCommand("test", BigInt(2), workspace =>
+      executeIdempotent(workspace, "test", "bill.post", "legacy-retry", body, execute),
+      { operation: "bill.post", key: "legacy-retry", requestHash: requestHash(body), legacyRequestHash: legacyRequestHash(body) },
+    );
+    expect((await command).result).toEqual({ result: { billId: "legacy-bill" }, replayed: true });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
+  });
+
+  it("does not accept a legacy record for different request content", async () => {
+    const original = { amount: "10.00", partyId: "party" };
+    const changed = { amount: "11.00", partyId: "party" };
+    const fixture = new MemoryStore();
+    fixture.putRecord({
+      businessId: "test", operation: "receipt.record", key: "legacy-key",
+      requestHash: legacyRequestHash(original), response: { receiptId: "legacy-receipt" },
+      createdAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+    });
+    repo.hydrate.mockResolvedValue(fixture.snapshot());
+    repo.getVersion.mockResolvedValue(BigInt(3));
+    const execute = vi.fn();
+    const command = runCommand("test", BigInt(2), workspace =>
+      executeIdempotent(workspace, "test", "receipt.record", "legacy-key", changed, execute),
+      { operation: "receipt.record", key: "legacy-key", requestHash: requestHash(changed), legacyRequestHash: legacyRequestHash(changed) },
+    );
+    await expect(command).rejects.toMatchObject({ name: "VersionConflictError" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(repo.persist).not.toHaveBeenCalled();
   });
 });

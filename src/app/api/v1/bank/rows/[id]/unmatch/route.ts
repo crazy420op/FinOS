@@ -1,4 +1,22 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../../../../_lib";
-import { expectedVersion, jsonBody, jsonSafe, requiredString } from "@/lib/server/commands";
+import { executeIdempotent, idempotencyKey, idempotencyReplay, jsonBody, jsonSafe, requiredExpectedVersion, requiredString } from "@/lib/server/commands";
 import { runCommand } from "@/lib/server/workspace";
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) { try { const { businessId, auth } = await requireApiOrSession(request, "bank.reconcile"); const { id } = await params; const body = await jsonBody(request); const outcome = await runCommand(businessId, expectedVersion(request, body), (workspace) => ({ row: workspace.services.banking.unmatch(businessId, id, requiredString(body, "reason"), auth?.userId) })); return setCors(apiOk(jsonSafe(outcome.result), { version: outcome.version.toString() })); } catch (error) { return setCors(handleApiError(error)); } }
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { businessId, auth } = await requireApiOrSession(request, "bank.reconcile");
+    const { id } = await params;
+    const body = await jsonBody(request);
+    const reason = requiredString(body, "reason");
+    const key = idempotencyKey(request);
+    const version = requiredExpectedVersion(request, body);
+    const operation = `bank.row.unmatch:${id}`;
+    const outcome = await runCommand(businessId, version, (workspace) => {
+      const res = executeIdempotent(workspace, businessId, operation, key, body, () => ({
+        row: workspace.services.banking.unmatch(businessId, id, reason, auth?.userId),
+      }));
+      return { ...res.result, replayed: res.replayed };
+    }, idempotencyReplay(operation, key, body));
+    return setCors(apiOk(jsonSafe(outcome.result), { version: outcome.version.toString() }));
+  } catch (error) { return setCors(handleApiError(error)); }
+}

@@ -44,6 +44,28 @@ curl -H "x-api-key: YOUR_API_KEY" \\
   <table>
     <tr><th>Header</th><th>Type</th><th>Description</th></tr>
     <tr><td><code>x-api-key</code></td><td>string</td><td>Per-business API key created by an administrator</td></tr>
+    <tr><td><code>authorization</code></td><td>string</td><td><code>Bearer YOUR_API_KEY</code>; equivalent to <code>x-api-key</code></td></tr>
+    <tr><td><code>x-business-id</code></td><td>string</td><td>Optional. Must match the key's business; a mismatch fails with 403</td></tr>
+    <tr><td><code>x-csrf-token</code></td><td>string</td><td>Required for cookie-session writes; must match the <code>finos_csrf</code> cookie</td></tr>
+    <tr><td><code>x-workspace-version</code></td><td>string</td><td>Required for every financial write. Send the <code>meta.version</code> your view was loaded at</td></tr>
+    <tr><td><code>idempotency-key</code></td><td>string</td><td>Identifies one retriable write. Reuse it after a lost response; use a new key for a new intent</td></tr>
+  </table>
+
+  <h2>Write preconditions</h2>
+  <p>Every state-changing financial request must send <code>x-workspace-version</code>. If the header or body version is absent the API fails closed with <code>428 PRECONDITION_REQUIRED</code> before running a domain command. If the workspace has changed since that version the API returns <code>409 VERSION_CONFLICT</code> with the current version in <code>error.currentVersion</code>.</p>
+  <p>Send an <code>idempotency-key</code> for writes that a client may retry. The same key and the same request body map to one committed financial operation, including after a lost response; a replay returns <code>"replayed": true</code>. Request identity is canonicalized, so JSON object key order and irrelevant <code>version</code> fields do not create a new operation. Reusing a key with different content fails with <code>409 IDEMPOTENCY_CONFLICT</code>. A retry that still carries the older workspace version may replay the committed result instead of returning a version conflict. Keys are required for inventory mutations and background jobs.</p>
+
+  <h2>Business dates</h2>
+  <p>Date fields are the Asia/Kolkata calendar date, <code>YYYY-MM-DD</code>; a date is never a UTC timestamp shortened to ten characters. The API validates every supplied date before a domain mutation: an impossible day (for example <code>2026-02-30</code>) or a malformed value fails with <code>400 BAD_REQUEST</code>.</p>
+  <table>
+    <tr><th>Field</th><th>Endpoints</th></tr>
+    <tr><td><code>invoiceDate</code>, <code>dueDate</code></td><td>POST /invoices, POST /invoices/preview</td></tr>
+    <tr><td><code>billDate</code>, <code>dueDate</code></td><td>POST /bills</td></tr>
+    <tr><td><code>businessDate</code></td><td>POST /receipts, /bill-payments, /bills/{id}/payments, /bills/{id}/returns, /invoices/{id}/credit-notes, /allocations, /supplier-adjustments</td></tr>
+    <tr><td><code>effectiveDate</code></td><td>POST /journals</td></tr>
+    <tr><td><code>from</code>, <code>to</code></td><td>POST /gst/snapshots</td></tr>
+    <tr><td><code>cutoffDate</code>, <code>dueDate</code></td><td>POST /imports/opening-balances</td></tr>
+    <tr><td><code>valueDate</code></td><td>POST /bank/statements</td></tr>
   </table>
 
   <h2>Endpoints</h2>
@@ -63,7 +85,28 @@ curl -H "x-api-key: YOUR_API_KEY" \\
     <tr><td><span class="pill post">POST</span></td><td><code>/upi-link</code></td><td>Generate UPI payment link + QR (body: <code>{upi_id, payee_name, amount_paise, txn_note, txn_ref}</code>)</td></tr>
     <tr><td><span class="pill post">POST</span></td><td><code>/upi-link/verify</code></td><td>Simulated gateway webhook — verify a receipt by txnRef (body: <code>{ txnRef, receiptId?, amountPaise? }</code>)</td></tr>
     <tr><td><span class="pill get">GET</span></td><td><code>/invoices/{id}/pdf</code></td><td>Render invoice as GST tax-invoice PDF (UPI scan-to-pay QR + e-invoice QR)</td></tr>
-    <tr><td><span class="pill post">POST</span></td><td><code>/einvoice</code></td><td>Generate IRN via NIC-compatible simulator (body: <code>{ invoiceId }</code>) — real SHA-256 derivation + GSTIN checksum validation</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/invoices</code></td><td>Create, validate and post an invoice. Body: <code>{ partyId, invoiceDate, dueDate?, placeOfSupply, supplyType, lines }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/invoices/preview</code></td><td>Read-only line and tax preview (no version or idempotency header)</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/invoices/{id}/post</code></td><td>Post a saved draft invoice</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/invoices/{id}/credit-notes</code></td><td>Issue a credit note; body: <code>{ businessDate, reason, lines: [{ invoiceLineId, quantity }] }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bills</code></td><td>Post a supplier bill. Body: <code>{ supplierPartyId, billDate, dueDate?, supplyType?, lines }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bills/{id}/payments</code></td><td>Record a bill payment; body: <code>{ amount, businessDate, method? }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bills/{id}/returns</code></td><td>Record a purchase return; body: <code>{ businessDate, reason, lines }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bill-payments</code></td><td>Pay one or more bills atomically; body: <code>{ businessDate, method, items }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/receipts</code></td><td>Record a customer receipt and optional allocations</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/journals</code></td><td>Post a balanced manual adjustment journal; body: <code>{ effectiveDate, description, reason, lines }</code></td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/allocations</code></td><td>Allocate a receipt to invoices or an advance</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/items</code>, <code>/parties</code></td><td>Create a catalogue item or party</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/supplier-adjustments</code></td><td>Post a purchase debit or credit note</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/periods</code>, <code>/periods/{key}/close</code>, <code>/periods/{key}/reopen</code></td><td>Open, close or reopen an accounting period</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/gst/snapshots</code>, <code>/gst/snapshots/{id}/review</code></td><td>Prepare or review a GSTR-1/GSTR-3B snapshot</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bank/accounts</code>, <code>/bank/statements</code>, <code>/bank/match</code></td><td>Create a bank account, import a statement or match a statement row</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/bank/rows/{id}/exclude</code>, <code>/bank/rows/{id}/unmatch</code></td><td>Exclude or unmatch a bank statement row with a reason</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/imports/opening-balances</code></td><td>Commit opening balances and open items at a cutoff date</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/einvoice</code></td><td>Generate an IRN for a posted invoice — body: <code>{ invoiceId }</code>; <code>{ invoiceId, action: "reconcile" }</code> reconciles a pending outcome</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/inventory/{resource}</code></td><td>Godown, batch, reservation and transfer commands; <code>Idempotency-Key</code> is required</td></tr>
+    <tr><td><span class="pill get">GET</span></td><td><code>/jobs</code></td><td>List durable background jobs for the business</td></tr>
+    <tr><td><span class="pill post">POST</span></td><td><code>/jobs</code></td><td>Queue a PDF, reminder or GST snapshot job; <code>Idempotency-Key</code> is required</td></tr>
     <tr><td><span class="pill get">GET</span></td><td><code>/state</code></td><td>Authenticated full workspace snapshot</td></tr>
   </table>
 
@@ -74,6 +117,16 @@ curl -H "x-api-key: YOUR_API_KEY" \\
   <pre>{ "data": { ... } }</pre>
   <p>Errors:</p>
   <pre>{ "error": { "code": "unauthorized", "message": "..." } }</pre>
+
+  <h2>Example: create and post an invoice</h2>
+  <pre>curl -X POST https://your-domain.in/api/v1/invoices \\
+     -H "x-api-key: YOUR_API_KEY" \\
+     -H "x-workspace-version: 42" \\
+     -H "Idempotency-Key: $(uuidgen)" \\
+     -H "Content-Type: application/json" \\
+     -d '{"partyId":"party-id","invoiceDate":"2026-11-05","placeOfSupply":"27","supplyType":"INTRASTATE",
+          "lines":[{"description":"Widget","hsn":"8479","quantity":"1","unit":"NOS","unitPrice":"100.00"}]}'</pre>
+  <p>Retry the same key and body after a network failure. Do not reuse the key for a different invoice.</p>
 
   <h2>Example: GSTR-1 download</h2>
   <pre>curl -H "x-api-key: YOUR_API_KEY" \\

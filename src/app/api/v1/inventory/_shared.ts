@@ -1,7 +1,7 @@
 import { apiOk, handleApiError, requireApiOrSession, setCors } from "../_lib";
 import { domainError, type StockLocation } from "@finos/domain";
 import { loadWorkspace, runCommand, type Workspace } from "@/lib/server/workspace";
-import { InputError, decimal, idempotencyKey, idempotencyReplay, jsonBody, optionalBusinessDate, optionalEnum, optionalString, requestHash, requiredBusinessDate, requiredExpectedVersion, requiredString } from "@/lib/server/commands";
+import { InputError, decimal, executeIdempotent, idempotencyKey, idempotencyReplay, jsonBody, optionalBusinessDate, optionalEnum, optionalString, requiredBusinessDate, requiredExpectedVersion, requiredString } from "@/lib/server/commands";
 
 type Resource = "locations" | "batches" | "reservations" | "transfers" | "stock" | "movements";
 export type InventoryAction = "location.create" | "location.update" | "batch.create" | "batch.status" | "reservation.create" | "reservation.status" | "transfer.create" | "transfer.ship" | "transfer.receive" | "transfer.cancel";
@@ -129,7 +129,7 @@ export async function mutateInventory(request: Request, action: InventoryAction,
     if (!key?.trim()) throw new InputError("Idempotency-Key is required");
     const operation = `inventory.${action}${id ? `:${id}` : ""}`;
     const outcome = await runCommand(businessId,requiredExpectedVersion(request,body),workspace => {
-      const result = workspace.services.idempotency.run(businessId,operation,key,requestHash(body),() => execute(workspace,businessId,action,body,id));
+      const result = executeIdempotent(workspace, businessId, operation, key, body, () => execute(workspace, businessId, action, body, id));
       return { ...result,...(result.result.location ? { location: result.result.location } : {}) };
     },idempotencyReplay(operation,key,body));
     return setCors(apiOk(outcome.result,{ version: outcome.version.toString() }));

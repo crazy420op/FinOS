@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { handleApiError, requireApiOrSession } from "./_lib";
 import { PayloadTooLargeError } from "@/lib/server/requestBody";
-import { InputError } from "@/lib/server/commands";
+import { InputError, MissingWorkspaceVersionError } from "@/lib/server/commands";
+import { VersionConflictError } from "@finos/database";
 
 describe("requireApiOrSession", () => {
   it("keeps unexpected internal messages out of API responses", async () => {
@@ -19,6 +20,18 @@ describe("requireApiOrSession", () => {
     const response = handleApiError(new PayloadTooLargeError(12000));
     expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
+  });
+  it("maps a missing workspace version to HTTP 428 PRECONDITION_REQUIRED", async () => {
+    const response = handleApiError(new MissingWorkspaceVersionError());
+    expect(response.status).toBe(428);
+    expect(await response.json()).toMatchObject({ error: { code: "PRECONDITION_REQUIRED" } });
+  });
+  it("maps a stale workspace version to HTTP 409 VERSION_CONFLICT with the current version", async () => {
+    const response = handleApiError(new VersionConflictError("biz-1", BigInt(4), BigInt(2)));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: "VERSION_CONFLICT", currentVersion: "4" },
+    });
   });
   it("preserves the session error when no API-key credentials were supplied", async () => {
     await expect(
